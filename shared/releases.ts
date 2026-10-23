@@ -4,7 +4,7 @@ import { tagVersion } from './versions.ts'
 // listed in the Updates window and installed by electron/updater.ts.
 
 export const GITHUB_OWNER = 'ipavlovski'
-export const GITHUB_REPO = 'logcadence'
+export const GITHUB_REPO = 'logtracker'
 
 export interface Release {
   tag: string

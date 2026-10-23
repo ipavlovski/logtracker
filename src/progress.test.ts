@@ -1,49 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import type { EntryDTO } from '../shared/types.ts'
-import { UNTAGGED, groupProgress, progressLabels, progressRows, sortProjects } from './progress.ts'
+import type { ProgressItem, ProjectDTO } from '../shared/types.ts'
+import { groupProgress, progressRows, sortProjects } from './progress.ts'
 
-const entry = (id: string, date: string, tags: string[]): EntryDTO => ({
-  id,
-  date,
-  title: id,
-  position: 1,
-  archived: false,
-  tags,
-  nodes: [],
-  chat: null,
-  createdAt: 0,
-  updatedAt: 0,
-})
+const item = (id: string, projectId: string, date: string, kind: ProgressItem['kind'] = 'task'): ProgressItem => ({ id, projectId, date, kind, text: id })
+const project = (id: string, position: number, archived = false): ProjectDTO => ({ id, title: id, color: null, archived, position })
 
 describe('progress', () => {
-  it('groups tasks:progress entries by their full primary tag, then by day', () => {
-    const map = groupProgress([
-      entry('a', '2026-09-06', ['hp-d1', 'tasks:progress']),
-      entry('b', '2026-09-06', ['tasks:progress', 'dev']),
-      entry('c', '2026-09-04', ['project:coop', 'misc', 'tasks:progress']),
-      entry('d', '2026-09-06', ['hp-d1', 'tasks:progress']),
-      entry('e', '2026-09-05', ['hp-d1', 'tasks', 'tasks:progress:x']),
-      entry('f', '2026-09-05', ['home:coop', 'tasks:progress']),
-    ])
-    expect([...map.keys()].sort()).toEqual([UNTAGGED, 'home:coop', 'hp-d1', 'project:coop'])
-    expect(map.get('hp-d1')!.get('2026-09-06')!.map((e) => e.id)).toEqual(['a', 'd'])
-    expect(map.get(UNTAGGED)!.get('2026-09-06')!.map((e) => e.id)).toEqual(['b'])
-    expect([...map.get('project:coop')!.keys()]).toEqual(['2026-09-04'])
-    expect([...map.get('home:coop')!.keys()]).toEqual(['2026-09-05'])
+  it('groups by project, then by day, tasks before notes', () => {
+    const map = groupProgress([item('n', 'a', '2026-09-06', 'note'), item('t1', 'a', '2026-09-06'), item('t2', 'b', '2026-09-04'), item('t3', 'a', '2026-09-05')])
+    expect([...map.keys()].sort()).toEqual(['a', 'b'])
+    expect(map.get('a')!.get('2026-09-06')!.map((i) => i.id)).toEqual(['t1', 'n'])
+    expect([...map.get('b')!.keys()]).toEqual(['2026-09-04'])
   })
 
-  it('labels projects by their last segment, prepending parents only to break ties', () => {
-    const projects = sortProjects(['project:coop', 'hp-d1', 'home:coop', UNTAGGED, 'a:x:y', 'b:x:y', 'garden:shed'])
-    expect(projects).toEqual(['home:coop', 'project:coop', 'hp-d1', 'garden:shed', UNTAGGED, 'a:x:y', 'b:x:y'])
-    expect(Object.fromEntries(progressLabels(projects))).toEqual({
-      'home:coop': 'home:coop',
-      'project:coop': 'project:coop',
-      'hp-d1': 'hp-d1',
-      'garden:shed': 'shed',
-      [UNTAGGED]: 'untagged',
-      'a:x:y': 'a:x:y',
-      'b:x:y': 'b:x:y',
-    })
+  it('orders projects as the Tasks tab does, archived ones last', () => {
+    expect(sortProjects([project('c', 1, true), project('b', 2), project('a', 3)]).map((p) => p.id)).toEqual(['b', 'a', 'c'])
   })
 
   it('lays out true scale with gaps and compact without, ending today', () => {

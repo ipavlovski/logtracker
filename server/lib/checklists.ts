@@ -1,15 +1,13 @@
-import { and, asc, eq, gte, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm'
 import { isDue, type ChecklistBody, type ChecklistDayDTO, type ChecklistDTO, type ChecklistItemBody, type ChecklistSource } from '../../shared/checklists.ts'
 import { shiftDate, toIsoDate, today } from '../../shared/dates.ts'
 import { newId } from '../../shared/id.ts'
-import { db, eventsDb } from '../db/client.ts'
-import { captures, checklistItems, checklistMarks, checklists } from '../db/content-schema.ts'
-import { events } from '../db/events-schema.ts'
-import { logEvent } from './events.ts'
+import { db } from '../db/client.ts'
+import { aiChats, checklistItems, checklistMarks, checklists, tasks, webVisits, ytWatches } from '../db/schema.ts'
 import { notFound } from './validate.ts'
 
 // Daily checklists: the lists and their items, what was done of each item per day, and the counts sourced items
-// take from the app's data (Reddit and Bookmarks captures, YouTube edits).
+// take from logtracker's data (AI prompts, YouTube watches, Chrome visits, tasks done).
 
 type ListRow = typeof checklists.$inferSelect
 type ItemRow = typeof checklistItems.$inferSelect
@@ -82,7 +80,6 @@ export function createChecklist(b: ChecklistBody): ChecklistDTO {
     // Items of a new checklist count from its first day, so earlier days can be filled in too.
     saveItems(id, items, b.startDate)
   })
-  logEvent('checklist', id, 'create', { ...b })
   return getChecklist(id)
 }
 
@@ -104,20 +101,16 @@ export function updateChecklist(id: string, b: Partial<ChecklistBody> & { archiv
     // Items added later count from today (or its first day, if that's still ahead).
     if (items) saveItems(id, items, today() > start ? today() : start)
   })
-  const op = b.archived === undefined || b.archived === before.archived ? 'edit' : b.archived ? 'archive' : 'unarchive'
-  logEvent('checklist', id, op, { ...b })
   return getChecklist(id)
 }
 
 export function reorderChecklists(ids: string[]) {
   db.transaction(() => ids.forEach((id, i) => db.update(checklists).set({ position: i + 1 }).where(eq(checklists.id, id)).run()))
-  logEvent('checklist', 'order', 'edit', { ids })
 }
 
 export function deleteChecklist(id: string) {
-  const before = getChecklist(id)
+  listRow(id)
   db.delete(checklists).where(eq(checklists.id, id)).run()
-  logEvent('checklist', id, 'delete', { ...before })
 }
 
 /** What was done of an item on a day, by hand. */
@@ -129,53 +122,45 @@ export function setMark(itemId: string, date: string, count: number) {
       .values({ itemId, date, count, updatedAt: Date.now() })
       .onConflictDoUpdate({ target: [checklistMarks.itemId, checklistMarks.date], set: { count, updatedAt: Date.now() } })
       .run()
-  logEvent('checklist-mark', itemId, 'edit', { date, count })
 }
 
 const localMidnight = (date: string) => new Date(date + 'T00:00:00').getTime()
 
-/** Per source, per day in [from, to]: what the app's data counts for it. */
+/** Per source, per day in [from, to]: what logtracker's data counts for it. */
 function autoCounts(sources: Set<string>, from: string, to: string): Map<string, Map<string, number>> {
   const out = new Map<string, Map<string, number>>()
-  const put = (source: string, date: string, n: number) => {
-    if (!out.has(source)) out.set(source, new Map())
-    out.get(source)!.set(date, n)
+  const start = localMidnight(from)
+  const end = localMidnight(shiftDate(to, 1))
+  const tallyDays = (source: string, times: Iterable<number>) => {
+    const days = new Map<string, number>()
+    for (const t of times) if (t >= start && t < end) days.set(toIsoDate(new Date(t)), (days.get(toIsoDate(new Date(t))) ?? 0) + 1)
+    out.set(source, days)
   }
-  if (sources.has('reddit-posts') || sources.has('reddit-subreddits') || sources.has('bookmarks')) {
-    const rows = db
-      .select({ date: captures.capturedDate, kind: captures.kind, n: sql<number>`count(*)`, sites: sql<number>`count(distinct ${captures.site})` })
-      .from(captures)
-      .where(and(gte(captures.capturedDate, from), lte(captures.capturedDate, to)))
-      .groupBy(captures.capturedDate, captures.kind)
-      .all()
-    for (const r of rows) {
-      if (r.kind === 'bookmark') put('bookmarks', r.date, r.n)
-      else put('reddit-posts', r.date, r.n), put('reddit-subreddits', r.date, r.sites)
-    }
+  if (sources.has('ai-prompts')) {
+    // A chat started before `from` can have prompts in the range.
+    const rows = db.select({ times: aiChats.promptTimes }).from(aiChats).where(gte(aiChats.updatedAt, start)).all()
+    tallyDays('ai-prompts', rows.flatMap((r) => r.times))
   }
-  // A video counts on the days its notes, comments or tags were edited or an image (a gif or clip) was added to it.
-  if (sources.has('youtube-videos')) {
-    const rows = eventsDb
-      .select({ ts: events.ts, entity: events.entity, op: events.op, nodeId: events.nodeId, payload: events.payload })
-      .from(events)
-      .where(
-        and(
-          gte(events.ts, localMidnight(from)),
-          lt(events.ts, localMidnight(shiftDate(to, 1))),
-          or(and(eq(events.entity, 'yt-video'), eq(events.op, 'edit')), and(eq(events.entity, 'yt-image'), eq(events.op, 'create'))),
-        ),
-      )
-      .all()
-    const videos = new Map<string, Set<string>>()
-    for (const r of rows) {
-      const video = r.entity === 'yt-video' ? r.nodeId : (r.payload.videoId as string | undefined)
-      if (!video) continue
-      const date = toIsoDate(new Date(r.ts))
-      if (!videos.has(date)) videos.set(date, new Set())
-      videos.get(date)!.add(video)
-    }
-    for (const [date, set] of videos) put('youtube-videos', date, set.size)
-  }
+  if (sources.has('youtube-watched'))
+    tallyDays(
+      'youtube-watched',
+      db.select({ at: ytWatches.at }).from(ytWatches).where(and(gte(ytWatches.at, start), lt(ytWatches.at, end))).all().map((r) => r.at),
+    )
+  if (sources.has('chrome-pages'))
+    tallyDays(
+      'chrome-pages',
+      db.select({ at: webVisits.at }).from(webVisits).where(and(gte(webVisits.at, start), lt(webVisits.at, end))).all().map((r) => r.at),
+    )
+  if (sources.has('tasks-done'))
+    tallyDays(
+      'tasks-done',
+      db
+        .select({ at: tasks.doneAt })
+        .from(tasks)
+        .where(and(isNotNull(tasks.doneAt), gte(tasks.doneAt, start), lt(tasks.doneAt, end)))
+        .all()
+        .map((r) => r.at!),
+    )
   return out
 }
 

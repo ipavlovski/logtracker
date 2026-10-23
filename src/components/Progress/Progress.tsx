@@ -1,18 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { formatJournalDate, today } from '../../../shared/dates.ts'
-import type { EntryDTO } from '../../../shared/types.ts'
+import type { ProgressItem } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
-import type { CanvasPluginProps } from '../../canvas/plugins.ts'
 import { useFetch } from '../../hooks/useFetch.ts'
 import { useRevision } from '../../state/bus.ts'
-import { useFollowJournal } from '../../state/canvasDay.ts'
-import { requestReveal } from '../../state/journal.ts'
-import { openDate } from '../../state/panes.ts'
 import { useStore } from '../../state/store.ts'
-import { PROGRESS_TAG, groupProgress, progressLabels, progressRows, sortProjects } from '../../progress.ts'
+import { openTab } from '../../state/ui.ts'
+import { groupProgress, progressRows, sortProjects } from '../../progress.ts'
 import { progressStore, setProgressScale, toggleProject } from '../../state/progress.ts'
-import { MediaThumb } from '../ImageGallery/ImageGallery.tsx'
-import { Markdown } from '../Markdown/Markdown.tsx'
 import styles from './Progress.module.css'
 
 const ROW_H = 40
@@ -26,20 +21,21 @@ interface Hover {
   rect: DOMRect
 }
 
-/** Canvas "Progress" tab: one vertical line per project, one circle per day with "tasks:progress" entries. */
-export function Progress(_: CanvasPluginProps) {
+/** The Progress tab: one vertical line per project, one circle per day with tasks ticked or progress notes written. */
+export function Progress() {
   const rev = useRevision()
   const scale = useStore(progressStore, (s) => s.scale)
   const hidden = useStore(progressStore, (s) => s.hidden)
-  const { data, error } = useFetch(`progress|${rev}`, (signal) =>
-    unwrap(api.tags.entries.$get({ query: { tag: PROGRESS_TAG, archived: '0', sub: '0' } }, { init: { signal } })),
-  )
+  const { data, error } = useFetch(`progress|${rev}`, async (signal) => {
+    const [items, projects] = await Promise.all([unwrap(api.progress.$get({ query: {} }, { init: { signal } })), unwrap(api.projects.$get({}, { init: { signal } }))])
+    return { items: items.items, projects: projects.projects }
+  })
 
-  const progress = useMemo(() => groupProgress(data?.entries ?? []), [data])
-  const projects = useMemo(() => sortProjects([...progress.keys()]), [progress])
-  const labels = useMemo(() => progressLabels(projects), [projects])
-  const label = (p: string) => labels.get(p)!
-  const color = (p: string) => PALETTE[projects.indexOf(p) % PALETTE.length]!
+  const progress = useMemo(() => groupProgress(data?.items ?? []), [data])
+  const all = useMemo(() => sortProjects(data?.projects ?? []), [data])
+  const projects = useMemo(() => all.map((p) => p.id).filter((id) => progress.has(id)), [all, progress])
+  const label = (p: string) => all.find((x) => x.id === p)?.title ?? 'deleted project'
+  const color = (p: string) => all.find((x) => x.id === p)?.color ?? PALETTE[all.findIndex((x) => x.id === p) % PALETTE.length]!
   const visible = useMemo(() => projects.filter((p) => !hidden.includes(p)), [projects, hidden])
   const activeDays = useMemo(() => new Set(visible.flatMap((p) => [...progress.get(p)!.keys()])), [progress, visible])
   const end = today()
@@ -84,17 +80,6 @@ export function Progress(_: CanvasPluginProps) {
     updateFade()
   }, [rows, scale])
 
-  // Following the journal's day (ctrl+l): its row (or the nearest earlier one) in the middle of the view.
-  useFollowJournal(
-    (d) => {
-      const sc = scroller.current
-      const i = rows.findLastIndex((r) => r <= d)
-      if (!sc || !timeline.current) return
-      sc.scrollTop = timeline.current.offsetTop + Math.max(0, i) * ROW_H - sc.clientHeight / 2
-    },
-    { ready: rows.length > 0 },
-  )
-
   const width = DATE_W + visible.length * COL_W
   const y = (date: string) => rowOf.get(date)! * ROW_H + ROW_H / 2
   const x = (i: number) => DATE_W + i * COL_W + COL_W / 2
@@ -118,7 +103,7 @@ export function Progress(_: CanvasPluginProps) {
               key={p}
               className={`${styles.project} ${hidden.includes(p) ? styles.off : ''}`}
               style={{ '--c': color(p) } as CSSProperties}
-              title={`${hidden.includes(p) ? 'Show' : 'Hide'} ${p || 'untagged'}`}
+              title={`${hidden.includes(p) ? 'Show' : 'Hide'} ${label(p)}`}
               onClick={() => toggleProject(p)}
             >
               <span className={styles.swatch} />
@@ -139,8 +124,11 @@ export function Progress(_: CanvasPluginProps) {
         {error && <p className={styles.error}>{error.message}</p>}
         {data && !projects.length && (
           <p className={styles.muted}>
-            No progress yet. Tag a journal entry <code>#tasks:progress</code> to mark progress for the day on the project named by its primary tag
-            (e.g. <code>#project:coop</code>); entries without one go under untagged.
+            No progress yet. Tick tasks in the{' '}
+            <button className={styles.inlineLink} onClick={() => openTab('tasks')}>
+              Tasks
+            </button>{' '}
+            tab, or write a progress note there: each project gets a line, and each day with something done a circle.
           </p>
         )}
         {data && projects.length > 0 && !visible.length && <p className={styles.muted}>All projects are hidden.</p>}
@@ -152,8 +140,7 @@ export function Progress(_: CanvasPluginProps) {
                 key={d}
                 className={`${styles.date} ${activeDays.has(d) ? '' : styles.idle} ${d === end ? styles.today : ''}`}
                 style={{ top: i * ROW_H, height: ROW_H, width: DATE_W - 16 }}
-                title="Open in journal (ctrl+click: new tab)"
-                onClick={(e) => openDate(d, { newTab: e.ctrlKey || e.metaKey, focus: true })}
+                tabIndex={-1}
               >
                 {formatJournalDate(d)}
               </button>
@@ -185,7 +172,6 @@ export function Progress(_: CanvasPluginProps) {
                     setHover({ project: p, date: d, rect: e.currentTarget.getBoundingClientRect() })
                   }}
                   onMouseLeave={closeSoon}
-                  onClick={(e) => revealIn(list[0]!, undefined, e.ctrlKey || e.metaKey)}
                 />
               )),
             )}
@@ -194,18 +180,13 @@ export function Progress(_: CanvasPluginProps) {
       </div>
 
       {hover && hoverEntries && (
-        <DonePopover key={`${hover.project}|${hover.date}`} hover={hover} label={label(hover.project)} color={color(hover.project)} entries={hoverEntries} onEnter={keepOpen} onLeave={closeSoon} />
+        <DonePopover key={`${hover.project}|${hover.date}`} hover={hover} label={label(hover.project)} color={color(hover.project)} items={hoverEntries} onEnter={keepOpen} onLeave={closeSoon} />
       )}
     </div>
   )
 }
 
-function revealIn(entry: EntryDTO, nodeId?: string, newTab = false) {
-  openDate(entry.date, { newTab, focus: true })
-  requestReveal({ date: entry.date, entryId: entry.id, nodeId, mode: 'flash' })
-}
-
-function DonePopover({ hover, label, color, entries, onEnter, onLeave }: { hover: Hover; label: string; color: string; entries: EntryDTO[]; onEnter: () => void; onLeave: () => void }) {
+function DonePopover({ hover, label, color, items, onEnter, onLeave }: { hover: Hover; label: string; color: string; items: ProgressItem[]; onEnter: () => void; onLeave: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ left: hover.rect.right + 10, top: hover.rect.top - 8 })
 
@@ -228,33 +209,14 @@ function DonePopover({ hover, label, color, entries, onEnter, onLeave }: { hover
         <strong>{label}</strong>
         <span className={styles.muted}>{formatJournalDate(hover.date)}</span>
       </div>
-      {entries.map((entry) => {
-        const thumb = entry.nodes.find((n) => n.images.length)?.images[0]
-        const nodes = entry.nodes.filter((n) => n.content.trim())
-        return (
-          <article key={entry.id} className={styles.done} title="Open in journal" onClick={() => revealIn(entry)}>
-            <div className={styles.doneHead}>
-              <div className={styles.doneTitle}>{entry.title || <span className={styles.muted}>untitled</span>}</div>
-              {thumb && <MediaThumb item={thumb} className={styles.thumb} />}
-            </div>
-            {nodes.length > 0 && (
-              <ul className={styles.nodes}>
-                {nodes.map((n) => (
-                  <li
-                    key={n.id}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      revealIn(entry, n.id)
-                    }}
-                  >
-                    <Markdown source={n.content} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </article>
-        )
-      })}
+      <ul className={styles.nodes}>
+        {items.map((i) => (
+          <li key={i.id}>
+            {i.kind === 'task' ? '✓ ' : '✎ '}
+            {i.text || <span className={styles.muted}>untitled</span>}
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

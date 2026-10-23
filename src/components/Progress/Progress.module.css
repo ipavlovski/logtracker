@@ -235,3 +235,12 @@
 .nodes li:hover {
   color: var(--text);
 }
+
+.inlineLink {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+}

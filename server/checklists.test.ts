@@ -4,8 +4,8 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { listProgress, WEEKDAYS_ONLY, type ChecklistDayDTO, type ChecklistDTO } from '../shared/checklists.ts'
 
-const dataDir = mkdtempSync(path.join(os.tmpdir(), 'logcadence-checklists-'))
-process.env.LOGCADENCE_DATA_DIR = dataDir
+const dataDir = mkdtempSync(path.join(os.tmpdir(), 'logtracker-checklists-'))
+process.env.LOGTRACKER_DATA_DIR = dataDir
 let app: typeof import('./app.ts').app
 
 beforeAll(async () => {
@@ -16,8 +16,8 @@ beforeAll(async () => {
 })
 afterAll(async () => {
   vi.useRealTimers()
-  const { closeDbs } = await import('./db/client.ts')
-  closeDbs()
+  const { closeDb } = await import('./db/client.ts')
+  closeDb()
   rmSync(dataDir, { recursive: true, force: true })
 })
 
@@ -44,7 +44,7 @@ describe('checklists', () => {
       weekdays: 127,
       items: [
         { label: 'Review subreddits', target: 25, source: null },
-        { label: 'Save posts', target: 50, source: 'reddit-posts' },
+        { label: 'Save posts', target: 50, source: 'youtube-watched' },
       ],
     })
     work = await req<ChecklistDTO>('POST', '/api/checklists', {
@@ -71,16 +71,21 @@ describe('checklists', () => {
     })
   })
 
-  it('records marks and adds sourced counts from the app data', async () => {
+  it('records marks and adds sourced counts from logtracker data', async () => {
     const [review, save] = reddit.items
     await mark(review!.id, '2026-10-08', 25)
     await mark(save!.id, '2026-10-08', 2)
     const { db } = await import('./db/client.ts')
-    const { captures } = await import('./db/content-schema.ts')
-    for (const [i, site] of ['r/a', 'r/a', 'r/b'].entries())
-      db.insert(captures)
-        .values({ id: `c${i}`, kind: 'reddit', key: `k${i}`, url: 'u', title: 't', site, screenshot: 's', capturedAt: 0, capturedDate: '2026-10-08', updatedAt: 0 })
-        .run()
+    const { aiChats, projects, tasks, ytWatches } = await import('./db/schema.ts')
+    const at = (h: number) => new Date(`2026-10-08T${String(h).padStart(2, '0')}:00:00`).getTime()
+    db.insert(ytWatches)
+      .values([
+        { at: at(9), videoId: 'aaaaaaaaaaa', title: 'a', channel: null, source: 'chrome' },
+        { at: at(10), videoId: 'bbbbbbbbbbb', title: 'b', channel: 'c', source: 'takeout' },
+        { at: at(11), videoId: 'ccccccccccc', title: 'c', channel: null, source: 'chrome' },
+        { at: at(9) - 86_400_000, videoId: 'ddddddddddd', title: 'd', channel: null, source: 'chrome' },
+      ])
+      .run()
 
     const list = (await day('2026-10-08')).lists.find((l) => l.id === reddit.id)!
     expect(list.items.map((i) => [i.count, i.auto])).toEqual([
@@ -89,23 +94,30 @@ describe('checklists', () => {
     ])
     expect(listProgress(list.items)).toBeCloseTo((1 + 5 / 50) / 2)
 
-    // YouTube: videos edited or given an image that day, each once; an import (create) doesn't count.
-    const { eventsDb } = await import('./db/client.ts')
-    const { events } = await import('./db/events-schema.ts')
-    const at = (h: number) => new Date(`2026-10-08T${String(h).padStart(2, '0')}:00:00`).getTime()
-    eventsDb
-      .insert(events)
+    // Tasks ticked that day, and AI prompts sent that day (a chat started the day before counts its later prompts).
+    db.insert(projects).values({ id: 'p', title: 'P', position: 1, createdAt: 0 }).run()
+    db.insert(tasks)
       .values([
-        { ts: at(9), entity: 'yt-video', nodeId: 'v1', op: 'edit', payload: {} },
-        { ts: at(10), entity: 'yt-image', nodeId: 'img', op: 'create', payload: { videoId: 'v1' } },
-        { ts: at(11), entity: 'yt-image', nodeId: 'img2', op: 'create', payload: { videoId: 'v2' } },
-        { ts: at(12), entity: 'yt-video', nodeId: 'v3', op: 'create', payload: {} },
-        { ts: at(9) - 86_400_000, entity: 'yt-video', nodeId: 'v4', op: 'edit', payload: {} },
+        { id: 't1', projectId: 'p', text: 'a', doneAt: at(9), position: 1, createdAt: 0, updatedAt: 0 },
+        { id: 't2', projectId: 'p', text: 'b', doneAt: at(9) - 86_400_000, position: 2, createdAt: 0, updatedAt: 0 },
+        { id: 't3', projectId: 'p', text: 'c', doneAt: null, position: 3, createdAt: 0, updatedAt: 0 },
       ])
       .run()
-    const yt = await req<ChecklistDTO>('POST', '/api/checklists', { title: 'YouTube', startDate: '2026-10-08', endDate: '2026-10-08', weekdays: 127, items: [{ label: 'Videos', target: 30, source: 'youtube-videos' }] })
-    expect((await day('2026-10-08')).lists.find((l) => l.id === yt.id)!.items[0]!.auto).toBe(2)
-    await req('DELETE', `/api/checklists/${yt.id}`)
+    db.insert(aiChats)
+      .values({ id: 'claude:x', source: 'claude', externalId: 'x', title: 't', startedAt: at(20) - 86_400_000, updatedAt: at(12), turns: 3, promptTimes: [at(20) - 86_400_000, at(10), at(12)], importedAt: 0 })
+      .run()
+    const auto = await req<ChecklistDTO>('POST', '/api/checklists', {
+      title: 'Auto',
+      startDate: '2026-10-08',
+      endDate: '2026-10-08',
+      weekdays: 127,
+      items: [
+        { label: 'Tasks', target: 3, source: 'tasks-done' },
+        { label: 'Prompts', target: 5, source: 'ai-prompts' },
+      ],
+    })
+    expect((await day('2026-10-08')).lists.find((l) => l.id === auto.id)!.items.map((i) => i.auto)).toEqual([1, 2])
+    await req('DELETE', `/api/checklists/${auto.id}`)
 
     await mark(review!.id, '2026-10-08', 0)
     expect((await day('2026-10-08')).lists[0]!.items[0]!.count).toBe(0)
@@ -115,7 +127,7 @@ describe('checklists', () => {
     const [review, save] = reddit.items
     await mark(review!.id, '2026-10-06', 10)
     const edited = await req<ChecklistDTO>('PATCH', `/api/checklists/${reddit.id}`, {
-      items: [{ id: save!.id, label: 'Save posts', target: 40, source: 'reddit-posts' }, { label: 'Write comments', target: 20, source: null }],
+      items: [{ id: save!.id, label: 'Save posts', target: 40, source: 'youtube-watched' }, { label: 'Write comments', target: 20, source: null }],
     })
     expect(edited.items.map((i) => i.label)).toEqual(['Save posts', 'Write comments'])
     expect(edited.items[0]!.id).toBe(save!.id)
@@ -125,7 +137,7 @@ describe('checklists', () => {
     expect(await labels('2026-10-07')).toEqual(['Review subreddits', 'Save posts'])
     expect(await labels('2026-10-08')).toEqual(['Save posts', 'Write comments'])
     const { db } = await import('./db/client.ts')
-    const { checklistItems } = await import('./db/content-schema.ts')
+    const { checklistItems } = await import('./db/schema.ts')
     // Kept for its ticks (Oct 6th), out of the list from today.
     expect(db.select().from(checklistItems).all().find((i) => i.id === review!.id)?.removedDate).toBe('2026-10-08')
   })

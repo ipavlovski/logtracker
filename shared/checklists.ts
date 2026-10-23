@@ -1,15 +1,15 @@
-// Daily checklists (the dashboard's Checklists section). A checklist is due on the days between its start and end
-// date (none: ongoing) that fall on one of its weekdays. Each item has a target: 1 is a checkbox, more is a counter
-// ("save 50 posts"). An item can count on its own from the app's data (a source); +/− then add to that by hand.
+// Daily checklists (the Checklists tab). A checklist is due on the days between its start and end date (none:
+// ongoing) that fall on one of its weekdays. Each item has a target: 1 is a checkbox, more is a counter ("watch 3
+// talks"). An item can count on its own from logtracker's data (a source); +/− then add to that by hand.
 
-export const CHECKLIST_SOURCES = ['reddit-posts', 'reddit-subreddits', 'bookmarks', 'youtube-videos'] as const
+export const CHECKLIST_SOURCES = ['ai-prompts', 'youtube-watched', 'chrome-pages', 'tasks-done'] as const
 export type ChecklistSource = (typeof CHECKLIST_SOURCES)[number]
 
 export const SOURCE_LABELS: Record<ChecklistSource, string> = {
-  'reddit-posts': 'Reddit posts saved',
-  'reddit-subreddits': 'Subreddits saved from',
-  bookmarks: 'Bookmarks added',
-  'youtube-videos': 'YouTube videos annotated',
+  'ai-prompts': 'AI prompts sent',
+  'youtube-watched': 'YouTube videos watched',
+  'chrome-pages': 'Web pages visited',
+  'tasks-done': 'Tasks done',
 }
 
 /** Bit i is weekday i, Sunday first (Date.getDay()). */

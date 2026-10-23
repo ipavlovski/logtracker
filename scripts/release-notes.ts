@@ -32,4 +32,4 @@ const commits: Commit[] = git('log', '--format=%h%x1f%s%x1f%b%x1e', previous ? `
 const devTags = dev ? [] : sortDevTags(earlier).filter((t) => tagVersion(t)!.startsWith(`${version}-`))
 
 writeFileSync(notesFile, releaseNotes({ tag, previous, commits, devTags, release }))
-console.log(`version=${version}\ntitle=Logcadence ${versionLabel(version)}${dev ? ' (dev build)' : ''}\nprerelease=${dev}`)
+console.log(`version=${version}\ntitle=Logtracker ${versionLabel(version)}${dev ? ' (dev build)' : ''}\nprerelease=${dev}`)

@@ -4,9 +4,9 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { GpsDriveStatus } from '../shared/types.ts'
 
-const root = mkdtempSync(path.join(os.tmpdir(), 'logcadence-gpsdrive-'))
+const root = mkdtempSync(path.join(os.tmpdir(), 'logtracker-gpsdrive-'))
 const dataDir = path.join(root, 'data')
-process.env.LOGCADENCE_DATA_DIR = dataDir
+process.env.LOGTRACKER_DATA_DIR = dataDir
 const gpsDir = path.join(dataDir, 'gps')
 let app: typeof import('./app.ts').app
 let drive: typeof import('./lib/gps/drive.ts')
@@ -56,8 +56,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   vi.unstubAllGlobals()
-  const { closeDbs } = await import('./db/client.ts')
-  closeDbs()
+  const { closeDb } = await import('./db/client.ts')
+  closeDb()
   rmSync(root, { recursive: true, force: true })
 })
 

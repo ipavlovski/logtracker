@@ -1,7 +1,7 @@
 import type { ProgressScale } from '../progress.ts'
 import { persistedStore } from './store.ts'
 
-// Progress canvas tab: timeline scale and the projects hidden from it.
+// Progress tab: timeline scale and the projects (ids) hidden from it.
 
 interface ProgressState {
   scale: ProgressScale

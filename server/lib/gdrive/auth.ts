@@ -16,7 +16,7 @@ const TOKEN = 'https://oauth2.googleapis.com/token'
 // Read-only access to all of Drive: GPSLogger uploads the files, so the narrower drive.file scope can't see them.
 const SCOPES = ['https://www.googleapis.com/auth/drive.readonly']
 
-export const REDIRECT_URI = `http://127.0.0.1:${Number(process.env.PORT ?? 3002)}/api/gps/drive/callback`
+export const REDIRECT_URI = `http://127.0.0.1:${Number(process.env.PORT ?? 3012)}/api/gps/drive/callback`
 
 interface Stored {
   clientId?: string

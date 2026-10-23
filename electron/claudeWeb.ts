@@ -16,7 +16,7 @@ let ses: Session | undefined
 function claudeSession(): Session {
   if (ses) return ses
   ses = session.fromPartition(PARTITION)
-  ses.setUserAgent(ses.getUserAgent().replace(/ (Electron|logcadence\w*)\/\S+/gi, ''))
+  ses.setUserAgent(ses.getUserAgent().replace(/ (Electron|logtracker\w*)\/\S+/gi, ''))
   return ses
 }
 

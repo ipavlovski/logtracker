@@ -309,7 +309,7 @@ function Editor({ draft, onChange }: { draft: Draft; onChange: (d: Draft) => voi
       {draft.archived && <p className={styles.archivedNote}>Archived: hidden from the dashboard. Its history is kept.</p>}
 
       <h3>Items</h3>
-      <p className={styles.hint}>A target of 1 is a checkbox; more is a counter. An item can count on its own from the app’s Reddit, Bookmarks and YouTube tabs, and +/− add to that.</p>
+      <p className={styles.hint}>A target of 1 is a checkbox; more is a counter. An item can count on its own from logtracker’s data (AI prompts, YouTube, web pages, tasks done), and +/− add to that.</p>
       <ul className={styles.itemEditor}>
         <li className={styles.itemHead} aria-hidden>
           <span>Item</span>

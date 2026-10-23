@@ -3,7 +3,7 @@
 // GitHub pre-releases, until `pnpm release` rolls them up into v0.2.0.
 //
 // The app's own version must be semver, so 0.2.0.3 is 0.2.0-dev.3 inside the app (a prerelease of 0.2.0: newer
-// than 0.1.0 and every earlier dev build, older than 0.2.0). LogcadenceDev previews are 0.2.0-preview.3.
+// than 0.1.0 and every earlier dev build, older than 0.2.0). LogtrackerDev previews are 0.2.0-preview.3.
 
 export type Bump = 'major' | 'minor' | 'patch'
 

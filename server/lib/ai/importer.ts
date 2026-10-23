@@ -1,16 +1,12 @@
-import { randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { and, desc, eq, inArray, like, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, like, lt } from 'drizzle-orm'
 import { toIsoDate } from '../../../shared/dates.ts'
-import { chatTag } from '../../../shared/tags.ts'
-import type { ChatDTO, ChatMessage, ChatSource, ChatSummary, DayCount, ImportCounts, ImportReport } from '../../../shared/types.ts'
+import type { AiChatDTO, ChatSource, DayCount, ImportCounts, ImportReport } from '../../../shared/types.ts'
 import { db } from '../../db/client.ts'
-import { chats, entries, nodes } from '../../db/content-schema.ts'
-import { entryPositionAfter, setEntryTags } from '../content.ts'
-import { logEvent } from '../events.ts'
-import { touchDates } from '../journalFiles.ts'
+import { aiChats } from '../../db/schema.ts'
+import { isZip, withZip, type ZipMember } from '../zip.ts'
 import { listAntigravity, parseAntigravity } from './antigravity.ts'
 import { oneLine, type ParsedChat } from './chat.ts'
 import { CLAUDE_RENDER_VERSION, isClaudeExport, parseClaudeConversation, parseClaudeExport } from './claudeConversation.ts'
@@ -18,167 +14,53 @@ import { fetchConversation, listConversations, NotSignedInError } from './claude
 import { desktopTitles, parseClaudeCode } from './claudeCode.ts'
 import { isGeminiActivity, parseGeminiActivity } from './geminiTakeout.ts'
 import { antigravityRoots, claudeCodeFiles, claudeDesktopSessionFiles, exportFiles } from './sources.ts'
-import { isZip, withZip, type ZipMember } from '../zip.ts'
 
-// Imported chats become read-only journal entries: titled like the chat, tagged ai:<source>, dated
-// the day the chat started, one node per prompt. Replies stay out of the journal; the canvas AI tab
-// shows the transcript.
-
-const PROMPT_MAX = 600
-
-interface Turn {
-  prompt: ChatMessage
-  replies: ChatMessage[]
-}
-
-function toTurns(messages: ChatMessage[]): Turn[] {
-  const turns: Turn[] = []
-  for (const m of messages) {
-    if (m.role === 'user') turns.push({ prompt: m, replies: [] })
-    else turns.at(-1)?.replies.push(m)
-  }
-  return turns
-}
-
-/** Cuts long markdown, closing a code fence left open by the cut. */
-function clipMarkdown(text: string, max: number): string {
-  if (text.length <= max) return text
-  let cut = text.slice(0, max)
-  const br = Math.max(cut.lastIndexOf('\n'), cut.lastIndexOf(' '))
-  if (br > max * 0.6) cut = cut.slice(0, br)
-  const fences = cut.split('\n').filter((l) => l.startsWith('```')).length
-  return fences % 2 ? `${cut.trimEnd()}\n\`\`\`\n…` : `${cut.trimEnd()}…`
-}
-
-/** A node for one turn: just the prompt, and the names of the files sent with it. */
-export function turnContent(t: Turn): string {
-  const files = (t.prompt.attachments ?? []).map((a) => `📎 ${a.name}`).join('\n')
-  return clipMarkdown([t.prompt.text, files].filter(Boolean).join('\n\n'), PROMPT_MAX)
-}
-
-/** Earlier imports appended a "→ reply preview" line to each prompt node; drop it. */
-export function stripReplyPreviews() {
-  const stale = db
-    .select({ id: nodes.id, entryId: nodes.entryId, content: nodes.content })
-    .from(nodes)
-    .where(and(inArray(nodes.entryId, db.select({ id: chats.entryId }).from(chats)), like(nodes.content, '%\n\n→ %')))
-    .all()
-  const now = Date.now()
-  const dates = new Set<string>()
-  for (const n of stale) {
-    const content = n.content.replace(/\n\n→ [^\n]*$/, '')
-    if (content === n.content) continue
-    db.update(nodes).set({ content, updatedAt: now }).where(eq(nodes.id, n.id)).run()
-    logEvent('node', n.id, 'edit', { content })
-    const date = db.select({ date: entries.date }).from(entries).where(eq(entries.id, n.entryId)).get()?.date
-    if (date) dates.add(date)
-  }
-  if (dates.size) touchDates(...dates)
-}
-
-const titleOf = (p: ParsedChat, turns: Turn[]) => oneLine(p.title || turns[0]!.prompt.text, 120)
+// The AI history: every chat found on this machine (Claude Code, Antigravity, claude.ai, Gemini Takeout), kept as what
+// it was (source, model, title, when each prompt was sent) rather than its transcript, which logcadence's AI tab keeps.
+// The sources and parsers are the same as logcadence's (copied, not shared: the two apps are separate projects).
 
 type Outcome = 'created' | 'updated' | 'unchanged' | 'skipped'
 
 /** sourceStamp prefix of chats synced live from claude.ai (the render version and the conversation's updated_at follow). */
 const LIVE_STAMP = 'live:'
 
-export function upsertChat(p: ParsedChat, stamp: string | null = null): Outcome {
-  const id = `${p.source}:${p.externalId}`
-  const turns = toTurns(p.messages)
-  if (!turns.length) return 'skipped'
-  const title = titleOf(p, turns)
-  const contents = turns.map(turnContent)
-  const now = Date.now()
-  const existing = db.select().from(chats).where(eq(chats.id, id)).get()
-  const row = { title, startedAt: p.startedAt, updatedAt: p.updatedAt, turns: turns.length, messages: p.messages, meta: p.meta, sourceStamp: stamp, importedAt: now }
+/** Where a chat lives at its source; only claude.ai chats have an address. */
+function sourceUrl(source: string, externalId: string): string | null {
+  return source === 'claude' ? `https://claude.ai/chat/${externalId}` : null
+}
 
+/** The chat in logcadence's AI tab. */
+export const logcadenceUrl = (id: string) => `logcadence://ai/${encodeURIComponent(id)}`
+
+export function upsertChat(p: ParsedChat, stamp: string | null = null): Outcome {
+  const prompts = p.messages.filter((m) => m.role === 'user')
+  if (!prompts.length) return 'skipped'
+  const id = `${p.source}:${p.externalId}`
+  const row = {
+    title: oneLine(p.title || prompts[0]!.text, 120),
+    model: p.meta.model ?? null,
+    startedAt: p.startedAt,
+    updatedAt: p.updatedAt,
+    turns: prompts.length,
+    promptTimes: prompts.map((m) => m.ts ?? p.startedAt),
+    sourceStamp: stamp,
+    importedAt: Date.now(),
+  }
+  const existing = db.select().from(aiChats).where(eq(aiChats.id, id)).get()
   if (!existing) {
-    const date = toIsoDate(new Date(p.startedAt))
-    const entryId = randomUUID()
-    const nodeIds = contents.map(() => randomUUID())
-    const tags = db.transaction(() => {
-      db.insert(entries)
-        .values({ id: entryId, date, title, position: entryPositionAfter(date, undefined), createdAt: now, updatedAt: now })
-        .run()
-      contents.forEach((content, i) =>
-        db
-          .insert(nodes)
-          .values({ id: nodeIds[i]!, entryId, content, position: i + 1, createdAt: now, updatedAt: now })
-          .run(),
-      )
-      db.insert(chats)
-        .values({ id, source: p.source, externalId: p.externalId, entryId, nodeIds, ...row })
-        .run()
-      return setEntryTags(entryId, [chatTag(p.source)])
-    })
-    logEvent('entry', entryId, 'create', { date, title, tags, chatId: id })
-    contents.forEach((content, i) => logEvent('node', nodeIds[i]!, 'create', { entryId, content }))
-    touchDates(date)
+    db.insert(aiChats)
+      .values({ id, source: p.source, externalId: p.externalId, ...row })
+      .run()
     return 'created'
   }
-
-  const same = existing.title === title && existing.turns === turns.length && JSON.stringify(existing.messages) === JSON.stringify(p.messages)
-  // An export never replaces a live sync of the same moment: it lacks the current branch and the model.
+  const same = existing.title === row.title && existing.turns === row.turns && existing.model === row.model
+  // An export never replaces a live sync of the same moment: it lacks the model.
   const outdated = p.updatedAt < existing.updatedAt || (!stamp && !!existing.sourceStamp?.startsWith(LIVE_STAMP) && p.updatedAt <= existing.updatedAt)
   if (same || outdated) {
-    if (stamp && stamp !== existing.sourceStamp) db.update(chats).set({ sourceStamp: stamp }).where(eq(chats.id, id)).run()
+    if (stamp && stamp !== existing.sourceStamp) db.update(aiChats).set({ sourceStamp: stamp }).where(eq(aiChats.id, id)).run()
     return 'unchanged'
   }
-
-  // Refresh the entry, but never over edits made before chat entries became read-only: only a title
-  // or node that still reads exactly as the previous import wrote it is rewritten. New turns are appended.
-  const entry = existing.entryId ? db.select().from(entries).where(eq(entries.id, existing.entryId)).get() : undefined
-  const oldContents = toTurns(existing.messages).map(turnContent)
-  const nodeIds = [...existing.nodeIds]
-  const edits: { id: string; content: string }[] = []
-  const inserts: { id: string; content: string; position: number }[] = []
-  const retitle = !!entry && entry.title === existing.title && title !== existing.title
-  if (entry) {
-    const current = new Map(
-      db
-        .select({ id: nodes.id, content: nodes.content })
-        .from(nodes)
-        .where(inArray(nodes.id, nodeIds.length ? nodeIds : ['']))
-        .all()
-        .map((n) => [n.id, n.content]),
-    )
-    let position =
-      db
-        .select({ p: sql<number | null>`max(${nodes.position})` })
-        .from(nodes)
-        .where(eq(nodes.entryId, entry.id))
-        .get()?.p ?? 0
-    contents.forEach((content, i) => {
-      if (i < nodeIds.length) {
-        if (current.get(nodeIds[i]!) === oldContents[i] && content !== oldContents[i]) edits.push({ id: nodeIds[i]!, content })
-      } else {
-        const node = { id: randomUUID(), content, position: ++position }
-        inserts.push(node)
-        nodeIds.push(node.id)
-      }
-    })
-  }
-
-  db.transaction(() => {
-    db.update(chats)
-      .set({ ...row, nodeIds })
-      .where(eq(chats.id, id))
-      .run()
-    if (!entry) return
-    if (retitle) db.update(entries).set({ title, updatedAt: now }).where(eq(entries.id, entry.id)).run()
-    for (const e of edits) db.update(nodes).set({ content: e.content, updatedAt: now }).where(eq(nodes.id, e.id)).run()
-    for (const n of inserts)
-      db.insert(nodes)
-        .values({ id: n.id, entryId: entry.id, content: n.content, position: n.position, createdAt: now, updatedAt: now })
-        .run()
-  })
-  if (entry) {
-    if (retitle) logEvent('entry', entry.id, 'edit', { title })
-    for (const e of edits) logEvent('node', e.id, 'edit', { content: e.content })
-    for (const n of inserts) logEvent('node', n.id, 'create', { entryId: entry.id, content: n.content })
-    touchDates(entry.date)
-  }
+  db.update(aiChats).set(row).where(eq(aiChats.id, id)).run()
   return 'updated'
 }
 
@@ -199,16 +81,8 @@ function fail(report: ImportReport, source: ChatSource, what: string, err: unkno
   counts(report, source).errors.push(`${what}: ${(err as Error).message}`)
 }
 
-/** Imports one chat; what went wrong rebuilding it is reported when it is new or changed. */
-function record(report: ImportReport, p: ParsedChat, stamp: string | null = null) {
-  const outcome = upsertChat(p, stamp)
-  tally(report, p.source, outcome)
-  if ((outcome === 'created' || outcome === 'updated') && p.meta.warnings)
-    for (const w of p.meta.warnings.split('\n')) counts(report, p.source).errors.push(`${oneLine(p.title || p.externalId, 60)}: ${w}`)
-}
-
 function importParsed(report: ImportReport, list: ParsedChat[]) {
-  for (const p of [...list].sort((a, b) => a.startedAt - b.startedAt)) record(report, p)
+  for (const p of [...list].sort((a, b) => a.startedAt - b.startedAt)) tally(report, p.source, upsertChat(p))
 }
 
 const stampOf = (file: string) => {
@@ -220,9 +94,9 @@ const storedStamps = (ids: string[]) =>
   new Map(
     ids.length
       ? db
-          .select({ id: chats.id, stamp: chats.sourceStamp })
-          .from(chats)
-          .where(inArray(chats.id, ids))
+          .select({ id: aiChats.id, stamp: aiChats.sourceStamp })
+          .from(aiChats)
+          .where(inArray(aiChats.id, ids))
           .all()
           .map((r) => [r.id, r.stamp])
       : [],
@@ -230,7 +104,6 @@ const storedStamps = (ids: string[]) =>
 
 // ── exports (Claude data export, Google Takeout) ───────────────────────────
 
-/** Imports chats from export files (zip or JSON); members that are not chat exports are ignored. */
 function importMembers(report: ImportReport, members: ZipMember[], label: string) {
   let recognized = false
   for (const m of members) {
@@ -290,7 +163,6 @@ export function scanLocal(): Promise<ImportReport> {
 async function doScan(): Promise<ImportReport> {
   const report: ImportReport = {}
 
-  // Claude Code: skip transcripts whose file has not changed since the last import.
   const files = claudeCodeFiles()
   const titles = desktopTitles(claudeDesktopSessionFiles())
   const known = storedStamps(files.map((f) => `claude-code:${f.sessionId}`))
@@ -339,7 +211,6 @@ async function doScan(): Promise<ImportReport> {
     }
   }
 
-  // After the exports, so a chat in both ends up as claude.ai has it now.
   await syncClaudeWeb(report)
   return report
 }
@@ -362,7 +233,7 @@ async function syncClaudeWeb(report: ImportReport) {
     }
     try {
       const p = parseClaudeConversation(await fetchConversation(listed.org, c.uuid))
-      if (p) record(report, p, stamp)
+      if (p) tally(report, 'claude', upsertChat(p, stamp))
     } catch (err) {
       if (err instanceof NotSignedInError) return fail(report, 'claude', 'claude.ai', err)
       fail(report, 'claude', c.name || c.uuid, err)
@@ -372,53 +243,39 @@ async function syncClaudeWeb(report: ImportReport) {
 
 // ── queries ────────────────────────────────────────────────────────────────
 
-const summaryCols = {
-  id: chats.id,
-  source: chats.source,
-  title: chats.title,
-  startedAt: chats.startedAt,
-  updatedAt: chats.updatedAt,
-  turns: chats.turns,
-  entryId: chats.entryId,
-  entryDate: entries.date,
-}
-
-type SummaryRow = { id: string; source: string; title: string; startedAt: number; updatedAt: number; turns: number; entryId: string | null; entryDate: string | null }
-
-const toSummary = ({ entryDate, ...r }: SummaryRow): ChatSummary => ({
-  ...r,
+const toDTO = (r: typeof aiChats.$inferSelect): AiChatDTO => ({
+  id: r.id,
   source: r.source as ChatSource,
-  date: entryDate ?? toIsoDate(new Date(r.startedAt)),
+  model: r.model,
+  title: r.title,
+  startedAt: r.startedAt,
+  updatedAt: r.updatedAt,
+  turns: r.turns,
+  url: sourceUrl(r.source, r.externalId),
+  logcadenceUrl: logcadenceUrl(r.id),
 })
 
-export function listChats(): ChatSummary[] {
-  return db.select(summaryCols).from(chats).leftJoin(entries, eq(entries.id, chats.entryId)).orderBy(desc(chats.startedAt)).all().map(toSummary)
+/** Chats active in [from, to) (epoch ms), newest first. */
+export function listChats(from: number, to: number, q?: string, limit = 2000): AiChatDTO[] {
+  return db
+    .select()
+    .from(aiChats)
+    .where(and(gte(aiChats.updatedAt, from), lt(aiChats.startedAt, to), q ? like(aiChats.title, `%${q}%`) : undefined))
+    .orderBy(desc(aiChats.startedAt))
+    .limit(limit)
+    .all()
+    .map(toDTO)
 }
 
-/** Prompts sent per local day from `from` on, across all chats; a prompt without a time counts on its chat's start. */
+/** Prompts sent per local day from `from` on, across all chats. */
 export function promptDays(from: string): DayCount[] {
   const since = new Date(from + 'T00:00:00').getTime()
-  const rows = db.all<{ ts: number }>(sql`
-    SELECT coalesce(json_extract(m.value, '$.ts'), c.started_at) AS ts
-    FROM ${chats} c, json_each(c.messages) m
-    WHERE json_extract(m.value, '$.role') = 'user'`)
   const counts = new Map<string, number>()
-  for (const { ts } of rows) {
-    if (ts < since) continue
-    const date = toIsoDate(new Date(ts))
-    counts.set(date, (counts.get(date) ?? 0) + 1)
-  }
+  for (const r of db.select({ times: aiChats.promptTimes }).from(aiChats).where(gte(aiChats.updatedAt, since)).all())
+    for (const ts of r.times) {
+      if (ts < since) continue
+      const date = toIsoDate(new Date(ts))
+      counts.set(date, (counts.get(date) ?? 0) + 1)
+    }
   return [...counts].map(([date, count]) => ({ date, count }))
-}
-
-export function getChat(id: string): ChatDTO | undefined {
-  const r = db
-    .select({ ...summaryCols, messages: chats.messages, meta: chats.meta })
-    .from(chats)
-    .leftJoin(entries, eq(entries.id, chats.entryId))
-    .where(eq(chats.id, id))
-    .get()
-  if (!r) return undefined
-  const { messages, meta, ...rest } = r
-  return { ...toSummary(rest), messages, meta }
 }

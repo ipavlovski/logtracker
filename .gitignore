@@ -2,15 +2,7 @@ node_modules
 dist
 data/
 *.log
-
-# design-sync
-.ds-sync/
-ds-bundle/
-.design-sync/.cache/
-.design-sync/learnings/
-.design-sync/node_modules
 dist-electron
 release
 release-dev
-vendor/ffmpeg
 *.tsbuildinfo

@@ -12,7 +12,7 @@ const { ELECTRON_RUN_AS_NODE: _, ...env } = process.env
 const children = [
   spawn('vite', [], { stdio: 'inherit', shell: true }),
   spawn('tsx', ['scripts/build-electron.ts', '--watch'], { stdio: 'inherit', shell: true }),
-  spawn(electronBin, ['.'], { stdio: 'inherit', env: { ...env, ELECTRON_DEV_URL: 'http://localhost:5174' } }),
+  spawn(electronBin, ['.'], { stdio: 'inherit', env: { ...env, ELECTRON_DEV_URL: 'http://localhost:5175' } }),
 ]
 const stop = () => children.forEach((c) => c.kill())
 children[2]!.on('exit', () => (stop(), process.exit(0)))

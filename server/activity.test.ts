@@ -3,12 +3,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { bin, BIN_MS, dayBounds, partOfDay, sessions, union, type ActivitySpansDTO } from '../shared/activity.ts'
-import { activitySpans } from './db/content-schema.ts'
-import { openContentDb, type ContentDb } from './db/open.ts'
+import { activitySpans } from './db/schema.ts'
+import { openTrackerDb, type TrackerDb } from './db/open.ts'
 import { ActivityRecorder, POLL_MS, spansBetween } from './lib/activity.ts'
 
-const root = mkdtempSync(path.join(os.tmpdir(), 'logcadence-activity-'))
-process.env.LOGCADENCE_DATA_DIR = path.join(root, 'data')
+const root = mkdtempSync(path.join(os.tmpdir(), 'logtracker-activity-'))
+process.env.LOGTRACKER_DATA_DIR = path.join(root, 'data')
 let app: typeof import('./app.ts').app
 
 const [DAY0, DAY1] = dayBounds('2026-09-17')
@@ -56,7 +56,7 @@ describe('binning and sessions', () => {
 })
 
 describe('recorder', () => {
-  let db: ContentDb
+  let db: TrackerDb
   let t: number
   let lastInput: number
   const rec = () => new ActivityRecorder(db, () => Math.max(0, Math.floor((t - lastInput) / 1000)), 'pc', () => t)
@@ -77,7 +77,7 @@ describe('recorder', () => {
       .map((r) => [r.startAt, r.endAt])
 
   beforeAll(() => {
-    db = openContentDb(mkdtempSync(path.join(root, 'rec-')))
+    db = openTrackerDb(mkdtempSync(path.join(root, 'rec-')))
   })
   afterAll(() => db.$client.close())
 
@@ -147,8 +147,8 @@ describe('activity route', () => {
     app = (await import('./app.ts')).app
   })
   afterAll(async () => {
-    const { closeDbs } = await import('./db/client.ts')
-    closeDbs()
+    const { closeDb } = await import('./db/client.ts')
+    closeDb()
     rmSync(root, { recursive: true, force: true })
   })
 

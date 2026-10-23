@@ -1,22 +1,18 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, powerMonitor, session, shell, type WebContents } from 'electron'
-import { createWriteStream, rmSync } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
+import { app, BrowserWindow, ipcMain, Menu, powerMonitor, session, shell, dialog, type WebContents } from 'electron'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { today } from '../shared/dates.ts'
-import type { ActionResult, AppInfo, ClipboardFile, TransferProgress, UpdateStatus } from '../shared/desktop.ts'
+import type { AppInfo, TrayPrefs, UpdateStatus } from '../shared/desktop.ts'
 import type { RunningServer } from '../server/start.ts'
 import { APP_NAME, BUILD_LABEL, IS_DEV_CHANNEL, PORT } from './channel.ts'
-import { configuredLibrary, readConfig, writeConfig } from './config.ts'
 import { claudeWebClient, connectClaude, disconnectClaude } from './claudeWeb.ts'
-import { chooseImport, chooseLibrary, runImport } from './library.ts'
-import { setMenu } from './menu.ts'
+import { dataDir, readConfig, writeConfig } from './config.ts'
+import { createTray, destroyTray } from './tray.ts'
 import { checkForUpdates, initUpdater, installRelease, installUpdate, updateStatus } from './updater.ts'
 
-// The desktop app: runs the API server in this process (server/start.ts) on 127.0.0.1:PORT (3002, or 3003 for
-// LogcadenceDev, see channel.ts) and shows the web app from it, so the renderer is the unchanged web build.
+// The desktop app, meant to run in the background: it runs the API server in this process (server/start.ts) on
+// 127.0.0.1:PORT (3012, or 3013 for LogtrackerDev, see channel.ts), records activity, and lives in the tray. Closing
+// the window hides it; Quit in the tray menu (or an update, or Windows shutting down) is what ends the app.
 
-// LogcadenceDev keeps its settings (and so its library and single-instance lock) apart from the released app's.
+// LogtrackerDev keeps its settings (and so its data folder and single-instance lock) apart from the released app's.
 if (IS_DEV_CHANNEL) {
   app.setName(APP_NAME)
   app.setPath('userData', path.join(app.getPath('appData'), APP_NAME))
@@ -28,31 +24,26 @@ const DEV_URL = process.env.ELECTRON_DEV_URL
 const APP_URL = DEV_URL ?? `http://127.0.0.1:${PORT}`
 const RESOURCES = app.isPackaged ? process.resourcesPath : app.getAppPath()
 // Read lazily by server/db/open.ts.
-process.env.LOGCADENCE_MIGRATIONS_DIR = app.isPackaged ? path.join(RESOURCES, 'migrations') : path.join(RESOURCES, 'server/db/migrations')
-// The bundled ffmpeg (scripts/fetch-ffmpeg.ts), which turns uploaded gifs into mp4s (server/lib/media.ts); unpackaged, the one on PATH.
-if (app.isPackaged) process.env.LOGCADENCE_FFMPEG = path.join(RESOURCES, 'ffmpeg', 'ffmpeg.exe')
+process.env.LOGTRACKER_MIGRATIONS_DIR = app.isPackaged ? path.join(RESOURCES, 'migrations') : path.join(RESOURCES, 'server/db/migrations')
+// Started with Windows: stay in the tray.
+const START_HIDDEN = process.argv.includes('--hidden')
 
 let server: RunningServer | undefined
 let win: BrowserWindow | undefined
-let setup: { win: BrowserWindow; resolve: (library: string | null) => void; done?: boolean } | undefined
+let quitting = false
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('second-instance', () => {
-    const w = win ?? setup?.win
-    if (w?.isMinimized()) w.restore()
-    w?.focus()
-  })
+  // Launching it again (Start menu, a second click) brings the window back.
+  app.on('second-instance', () => showWindow())
   app.whenReady().then(main, (err: Error) => fatal(err))
 }
 
 async function main() {
   registerIpc()
-  const library = process.env.LOGCADENCE_DATA_DIR ?? configuredLibrary() ?? (await runSetup())
-  if (!library) return app.quit()
-  process.env.LOGCADENCE_DATA_DIR = library
+  process.env.LOGTRACKER_DATA_DIR ??= dataDir()
 
-  // Imported only now: the server opens the library's databases when it loads.
+  // Imported only now: the server opens the database when it loads.
   const { startServer } = await import('../server/start.ts')
   try {
     server = await startServer({
@@ -63,45 +54,47 @@ async function main() {
     })
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'EADDRINUSE')
-      return fatal(new Error(`Port ${PORT} is in use. Is the app (or the web server from \`pnpm dev\`) already running?`))
+      return fatal(new Error(`Port ${PORT} is in use. Is the app (or the dev server from \`pnpm dev\`) already running?`))
     throw err
   }
-
+  if (readConfig().recordingPaused) server.activity?.stop()
   watchPower()
 
-  setMenu({
-    exportData: (opts) => void exportData(opts),
-    openLibrary: () => void switchLibrary(),
-    importLibrary: () => void importLibrary(),
-    showLibraryFolder: () => void shell.openPath(library),
-    checkForUpdates: () => void checkForUpdates(),
+  setMenu()
+  createTray({
+    show: showWindow,
+    quit: () => app.quit(),
+    paused: () => !!readConfig().recordingPaused,
+    setPaused,
+    launchAtLogin: () => app.getLoginItemSettings().openAtLogin,
+    setLaunchAtLogin,
   })
   await clearCacheAfterUpdate()
-  createWindow()
-  // Closed only now, so the app never has zero windows (which would quit it).
-  const setupWin = setup?.win
-  setup = undefined
-  setupWin?.close()
+  if (!START_HIDDEN) showWindow()
   if (!IS_DEV_CHANNEL) initUpdater((s) => send('update-status', s))
 }
 
-/**
- * The first start of a new version drops the web cache: versions before 0.2.0.2 served the page without
- * Cache-Control, so the window could keep showing the previous version's page and scripts.
- */
+/** A new version's first start drops the web cache, so the window can't keep showing the previous version's page. */
 async function clearCacheAfterUpdate() {
   if (readConfig().lastVersion === app.getVersion()) return
   await session.defaultSession.clearCache()
   writeConfig({ lastVersion: app.getVersion() })
 }
 
-function createWindow() {
+function showWindow() {
+  if (win) {
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    return
+  }
   win = new BrowserWindow({
-    width: 1440,
-    height: 900,
+    width: 1280,
+    height: 860,
     show: false,
     backgroundColor: '#282c34',
     autoHideMenuBar: true,
+    title: APP_NAME,
     webPreferences: { preload: path.join(import.meta.dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   })
   if (IS_DEV_CHANNEL) {
@@ -109,6 +102,12 @@ function createWindow() {
     win.setTitle(`${APP_NAME} ${BUILD_LABEL}`)
   }
   win.once('ready-to-show', () => win?.show())
+  // Closing hides it to the tray; the app keeps recording.
+  win.on('close', (e) => {
+    if (quitting) return
+    e.preventDefault()
+    win?.hide()
+  })
   win.on('closed', () => (win = undefined))
   guardNavigation(win.webContents)
   win.webContents.on('did-finish-load', () => send('update-status', updateStatus()))
@@ -117,13 +116,13 @@ function createWindow() {
   void win.loadURL(APP_URL)
 }
 
-/** The app's own pages only; every other link opens in the browser. */
+/** The app's own pages only; web links and logcadence:// links open outside. */
 function guardNavigation(wc: WebContents) {
   const allowed = (url: string) => {
     const u = new URL(url)
     return u.origin === new URL(APP_URL).origin || u.origin === `http://127.0.0.1:${PORT}`
   }
-  const external = (url: string) => /^https?:/.test(url) && void shell.openExternal(url)
+  const external = (url: string) => /^(https?|logcadence):/.test(url) && void shell.openExternal(url)
   wc.on('will-navigate', (e, url) => {
     if (!allowed(url)) e.preventDefault(), external(url)
   })
@@ -133,100 +132,38 @@ function guardNavigation(wc: WebContents) {
   })
 }
 
-// ── first run ───────────────────────────────────────────────────────────────
-
-/** Shows the setup window until a library is opened, created or imported (null when it is closed). */
-function runSetup(): Promise<string | null> {
-  return new Promise((resolve) => {
-    const w = new BrowserWindow({
-      width: 560,
-      height: 460,
-      resizable: false,
-      backgroundColor: '#282c34',
-      autoHideMenuBar: true,
-      title: APP_NAME,
-      webPreferences: { preload: path.join(import.meta.dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
-    })
-    w.setMenu(null)
-    const s: NonNullable<typeof setup> = { win: w, resolve }
-    setup = s
-    w.on('closed', () => {
-      if (s.done) return
-      setup = undefined
-      resolve(null)
-    })
-    void w.loadFile(path.join(import.meta.dirname, 'setup.html'))
-  })
+function setMenu() {
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      { label: 'File', submenu: [{ label: 'Close window', accelerator: 'CmdOrCtrl+W', click: () => win?.hide() }, { type: 'separator' }, { label: `Quit ${APP_NAME}`, accelerator: 'CmdOrCtrl+Q', click: () => app.quit() }] },
+      { label: 'View', submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
+      {
+        label: 'Help',
+        submenu: [
+          { label: 'Check for updates…', click: () => void checkForUpdates() },
+          { label: 'Show data folder', click: () => void shell.openPath(process.env.LOGTRACKER_DATA_DIR!) },
+          { label: `Version ${app.getVersion()}`, enabled: false },
+        ],
+      },
+    ]),
+  )
 }
 
-/** Continues startup with `library`; the setup window stays up until the main window exists. */
-function finishSetup(library: string) {
-  writeConfig({ libraryPath: library })
-  setup!.done = true
-  setup!.resolve(library)
+// ── tray settings ───────────────────────────────────────────────────────────
+
+function setPaused(paused: boolean) {
+  writeConfig({ recordingPaused: paused })
+  if (paused) server?.activity?.stop()
+  else server?.activity?.start()
 }
 
-// ── library actions ─────────────────────────────────────────────────────────
-
-/** From the menu: open another library (the app restarts into it). */
-async function switchLibrary() {
-  const dir = await chooseLibrary(win)
-  if (dir) relaunchInto(dir)
+function setLaunchAtLogin(on: boolean) {
+  // Unpackaged (pnpm dev:electron) there is no installed exe to start.
+  if (!app.isPackaged) return
+  app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] })
 }
 
-async function importLibrary(): Promise<ActionResult> {
-  const parent = setup?.win ?? win
-  const job = await chooseImport(parent)
-  if (!job) return { ok: false, cancelled: true }
-  try {
-    await runImport(job, (p) => progress(parent, p))
-  } catch (err) {
-    progress(parent, null)
-    await dialog.showMessageBox(parent!, { type: 'error', message: 'The import failed.', detail: (err as Error).message })
-    return { ok: false, error: (err as Error).message }
-  }
-  progress(parent, null)
-  if (setup) finishSetup(job.dataDir)
-  else relaunchInto(job.dataDir)
-  return { ok: true }
-}
-
-function relaunchInto(library: string) {
-  writeConfig({ libraryPath: library })
-  app.relaunch()
-  app.quit() // before-quit stops the server first
-}
-
-async function exportData(opts: { assets?: boolean; gps?: boolean } = {}): Promise<ActionResult> {
-  const r = await dialog.showSaveDialog(win!, {
-    title: 'Export data',
-    defaultPath: path.join(app.getPath('documents'), `logcadence-${today()}.zip`),
-    filters: [{ name: 'Data export', extensions: ['zip'] }],
-  })
-  if (r.canceled || !r.filePath) return { ok: false, cancelled: true }
-  const file = r.filePath
-  // Already loaded by the server, so these resolve to its open databases.
-  const { db, eventsDb, DATA_DIR } = await import('../server/db/client.ts')
-  const { GPS_DIR } = await import('../server/lib/gps/scan.ts')
-  const { exportTo } = await import('../server/lib/transfer/export.ts')
-  try {
-    await exportTo(createWriteStream(file), { db, eventsDb, dataDir: DATA_DIR, gpsDir: GPS_DIR }, { ...opts, onProgress: (p) => progress(win, p) })
-    return { ok: true }
-  } catch (err) {
-    rmSync(file, { force: true })
-    await dialog.showMessageBox(win!, { type: 'error', message: 'The export failed.', detail: (err as Error).message })
-    return { ok: false, error: (err as Error).message }
-  } finally {
-    progress(win, null)
-  }
-}
-
-/** Taskbar progress plus the page's own indicator; null clears both. */
-function progress(w: BrowserWindow | undefined, p: TransferProgress | null) {
-  if (!w || w.isDestroyed()) return
-  w.setProgressBar(p ? (p.phase === 'tables' ? 0.02 : p.done / Math.max(1, p.total)) : -1)
-  if (p) w.webContents.send('transfer-progress', p)
-}
+const trayPrefs = (): TrayPrefs => ({ launchAtLogin: app.getLoginItemSettings().openAtLogin, recordingPaused: !!readConfig().recordingPaused })
 
 /** Screen locks and sleep end the open activity spans; while locked, input doesn't count. */
 function watchPower() {
@@ -238,75 +175,26 @@ function watchPower() {
 // ── plumbing ────────────────────────────────────────────────────────────────
 
 function registerIpc() {
-  ipcMain.handle('export-data', (_e, opts?: { assets?: boolean; gps?: boolean }) => exportData(opts))
-  ipcMain.handle('app-info', (): AppInfo => ({ version: app.getVersion(), channel: IS_DEV_CHANNEL ? 'dev' : 'release' }))
+  ipcMain.handle('app-info', (): AppInfo => ({ version: app.getVersion(), channel: IS_DEV_CHANNEL ? 'dev' : 'release', dataDir: process.env.LOGTRACKER_DATA_DIR ?? dataDir() }))
   ipcMain.handle('check-for-updates', () => checkForUpdates())
   ipcMain.handle('install-release', (_e, tag: string) => installRelease(tag))
   ipcMain.handle('install-update', async () => {
+    quitting = true
     await stopServer()
     installUpdate()
   })
-  ipcMain.handle('open-library', async (): Promise<ActionResult> => {
-    const dir = await chooseLibrary(setup?.win ?? win)
-    if (!dir) return { ok: false, cancelled: true }
-    if (setup) finishSetup(dir)
-    else relaunchInto(dir)
-    return { ok: true }
+  ipcMain.handle('tray-prefs', () => trayPrefs())
+  ipcMain.handle('set-tray-prefs', (_e, p: Partial<TrayPrefs>) => {
+    if (p.recordingPaused !== undefined) setPaused(p.recordingPaused)
+    if (p.launchAtLogin !== undefined) setLaunchAtLogin(p.launchAtLogin)
+    return trayPrefs()
   })
-  ipcMain.handle('import-library', () => importLibrary())
-  ipcMain.handle('clipboard-file', () => clipboardFile())
+  ipcMain.handle('show-data-folder', () => void shell.openPath(process.env.LOGTRACKER_DATA_DIR ?? dataDir()))
   ipcMain.handle('claude-connect', () => connectClaude(win))
   ipcMain.handle('claude-disconnect', () => disconnectClaude())
 }
 
-const MEDIA_TYPES: Record<string, string> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  webp: 'image/webp',
-  mp4: 'video/mp4',
-  webm: 'video/webm',
-  mov: 'video/quicktime',
-  mkv: 'video/x-matroska',
-}
-const MAX_CLIPBOARD_FILE = 500 * 1024 * 1024
-
-// Windows keeps a copied file's path as the raw FileNameW format (UTF-16, null-terminated); elsewhere a file:// uri-list.
-const FILE_NAME_W = 'electron application/osclipboard;format="FileNameW"'
-
-async function clipboardPath(): Promise<string> {
-  for (const item of await clipboard.read()) {
-    try {
-      if (process.platform === 'win32') {
-        const raw = Buffer.from(await ((await item.getType(FILE_NAME_W)) as Blob).arrayBuffer())
-        return raw.toString('utf16le').replace(/\0.*$/s, '')
-      }
-      if (item.types.includes('text/uri-list')) {
-        const uri = (await ((await item.getType('text/uri-list')) as Blob).text()).split(/\r?\n/)[0]?.trim() ?? ''
-        if (uri.startsWith('file:')) return fileURLToPath(uri)
-      }
-    } catch {
-      // Not on this item.
-    }
-  }
-  return ''
-}
-
-/** The file a copy in Explorer (or ShareX's "copy file to clipboard") left on the clipboard, if it is an image or video. */
-async function clipboardFile(): Promise<ClipboardFile | null> {
-  const file = await clipboardPath()
-  const type = MEDIA_TYPES[path.extname(file).slice(1).toLowerCase()]
-  if (!file || !type) return null
-  try {
-    if ((await stat(file)).size > MAX_CLIPBOARD_FILE) return null
-    return { name: path.basename(file), type, data: await readFile(file) }
-  } catch {
-    return null
-  }
-}
-
-function send(channel: string, value: UpdateStatus | TransferProgress) {
+function send(channel: string, value: UpdateStatus) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, value)
 }
 
@@ -316,15 +204,15 @@ async function stopServer() {
   await s?.stop()
 }
 
-// Flush the journal mirror and close the databases before quitting.
+// Close the activity spans and the database before quitting.
 app.on('before-quit', (e) => {
-  if (!server) return
+  quitting = true
+  if (!server) return destroyTray()
   e.preventDefault()
   void stopServer().finally(() => app.quit())
 })
-app.on('window-all-closed', () => {
-  if (!setup) app.quit()
-})
+// The window closing (it's hidden, not closed, unless quitting) never ends the app: it lives in the tray.
+app.on('window-all-closed', () => {})
 
 function fatal(err: Error) {
   dialog.showErrorBox(APP_NAME, err.message)

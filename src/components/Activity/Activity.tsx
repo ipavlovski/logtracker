@@ -2,9 +2,8 @@ import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, typ
 import { bin, BIN_MS, dayBounds, partOfDay, sessions, union, type ActivitySpansDTO, type Session, type Span } from '../../../shared/activity.ts'
 import { formatJournalDate, shiftDate, today, weekday } from '../../../shared/dates.ts'
 import { api, unwrap } from '../../api.ts'
-import type { CanvasPluginProps } from '../../canvas/plugins.ts'
 import { useFetch, useTicker } from '../../hooks/useFetch.ts'
-import { useCanvasDay } from '../../state/canvasDay.ts'
+import { useDay } from '../../state/day.ts'
 import { clock, duration } from '../Map/kinds.ts'
 import styles from './Activity.module.css'
 
@@ -41,9 +40,9 @@ function buildDay(date: string, data: ActivitySpansDTO): Day {
   }
 }
 
-/** Canvas "Activity" tab: keyboard/mouse activity of a day in 5-minute slots, grouped into sessions. The day is the canvas's own, or the journal's (ctrl+l). */
-export function Activity(_: CanvasPluginProps) {
-  const [date, setDate] = useCanvasDay()
+/** The Activity tab: keyboard/mouse activity of a day in 5-minute slots, grouped into sessions. The day is shared with the Map tab. */
+export function Activity() {
+  const [date, setDate] = useDay()
   const isToday = date === today()
   const tick = useTicker(REFRESH_MS)
   const first = shiftDate(date, -(OVERVIEW_DAYS - 1))

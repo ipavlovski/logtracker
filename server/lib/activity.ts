@@ -1,8 +1,8 @@
 import { and, eq, gt, lt } from 'drizzle-orm'
 import os from 'node:os'
 import { union, type ActivitySpansDTO, type Span } from '../../shared/activity.ts'
-import { activitySpans } from '../db/content-schema.ts'
-import type { ContentDb } from '../db/open.ts'
+import { activitySpans } from '../db/schema.ts'
+import type { TrackerDb } from '../db/open.ts'
 
 // Records keyboard/mouse activity by polling the OS's "seconds since the last input" (the desktop app passes
 // Electron's powerMonitor.getSystemIdleTime). That counter can't tell the mouse from the keyboard, but needs
@@ -29,7 +29,7 @@ export class ActivityRecorder {
   private timer?: NodeJS.Timeout
 
   constructor(
-    private db: ContentDb,
+    private db: TrackerDb,
     /** Seconds since the last keyboard/mouse input. */
     private idleSeconds: () => number,
     private device = os.hostname(),
@@ -103,7 +103,7 @@ export class ActivityRecorder {
 
 let recorder: ActivityRecorder | undefined
 
-export function startRecorder(db: ContentDb, idleSeconds: () => number): ActivityRecorder {
+export function startRecorder(db: TrackerDb, idleSeconds: () => number): ActivityRecorder {
   recorder?.stop()
   recorder = new ActivityRecorder(db, idleSeconds)
   recorder.start()
@@ -116,7 +116,7 @@ export function stopRecorder() {
 }
 
 /** Spans overlapping [from, to), clipped to it and merged across devices. */
-export function spansBetween(db: ContentDb, from: number, to: number): ActivitySpansDTO {
+export function spansBetween(db: TrackerDb, from: number, to: number): ActivitySpansDTO {
   const rows = db
     .select({ kind: activitySpans.kind, startAt: activitySpans.startAt, endAt: activitySpans.endAt })
     .from(activitySpans)

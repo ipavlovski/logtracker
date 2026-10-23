@@ -1,27 +1,24 @@
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import type { Context } from 'hono'
-import { readdirSync } from 'node:fs'
 import path from 'node:path'
 import { app } from './app.ts'
-import { closeDbs, db, JOURNALS_DIR } from './db/client.ts'
-import { entries } from './db/content-schema.ts'
+import { closeDb, db } from './db/client.ts'
 import { startRecorder, stopRecorder, type ActivityRecorder } from './lib/activity.ts'
+import { scanLocal } from './lib/ai/importer.ts'
 import { setClaudeWeb, type ClaudeWebClient } from './lib/ai/claudeWeb.ts'
+import { scanChrome } from './lib/digital/chrome.ts'
+import { fillChannels } from './lib/digital/youtube.ts'
 import { autoReady, importNew } from './lib/gps/drive.ts'
 import { scanGps } from './lib/gps/scan.ts'
-import { flushJournalFiles, touchDates } from './lib/journalFiles.ts'
-import { importAll as importYoutube } from './lib/youtube/library.ts'
-import { loadSettings as youtubeSettings } from './lib/youtube/settings.ts'
-import { downloadThumbs } from './lib/youtube/thumbs.ts'
 
-// Starts the API (and, given staticDir, the built web app) plus the background jobs. Shared by the web
-// server (server/index.ts) and the desktop app, which runs it inside Electron's main process.
+// Starts the API (and, given staticDir, the built web app) plus the background jobs. Shared by the dev server
+// (server/index.ts) and the desktop app, which runs it inside Electron's main process.
 
 // GPS files from Google Drive: GPSLogger uploads on its own schedule, so every half hour is plenty.
 const GPS_DRIVE_SYNC_MS = 30 * 60_000
-// YouTube playlists: new videos count as discovered on the day an import sees them, so check a few times a day.
-const YOUTUBE_SYNC_MS = 3 * 60 * 60_000
+// Chrome history and AI chats: the digital activity tab should be close to current whenever it's opened.
+const DIGITAL_SYNC_MS = 15 * 60_000
 
 export interface StartOptions {
   port: number
@@ -31,17 +28,21 @@ export interface StartOptions {
   idleSeconds?: () => number
   /** The claude.ai session the desktop app signs in to; given, the AI scan syncs claude.ai chats. */
   claudeWeb?: ClaudeWebClient
+  /** Off for tests: no background imports. */
+  background?: boolean
 }
 
 export interface RunningServer {
   port: number
-  /** Set when recording activity, for the desktop app to report screen locks and sleep. */
+  /** Set when recording activity, for the desktop app to report screen locks, sleep and pauses. */
   activity?: ActivityRecorder
-  /** Writes pending journal files, stops the server and closes the databases. */
+  /** Stops the jobs and the server and closes the database. */
   stop(): Promise<void>
 }
 
-export function startServer({ port, staticDir, idleSeconds, claudeWeb }: StartOptions): Promise<RunningServer> {
+const warn = (what: string) => (err: Error) => console.warn(`${what}: ${err.message}`)
+
+export function startServer({ port, staticDir, idleSeconds, claudeWeb, background = true }: StartOptions): Promise<RunningServer> {
   setClaudeWeb(claudeWeb)
   if (staticDir) {
     const root = path.relative(process.cwd(), staticDir)
@@ -53,45 +54,37 @@ export function startServer({ port, staticDir, idleSeconds, claudeWeb }: StartOp
     app.get('*', serveStatic({ path: path.join(root, 'index.html'), onFound }))
   }
 
-  // The markdown mirror is derived from the database: rebuild it when it is missing (e.g. after a data import).
-  if (!readdirSync(JOURNALS_DIR).length) {
-    const dates = db.selectDistinct({ date: entries.date }).from(entries).all()
-    if (dates.length) touchDates(...dates.map((d) => d.date))
+  const timers: NodeJS.Timeout[] = []
+  const every = (ms: number, fn: () => void) => {
+    const t = setInterval(fn, ms)
+    t.unref()
+    timers.push(t)
   }
 
-  // GPS days dropped into the gps folder while the app was off, then new ones from Google Drive.
-  const gpsDriveTick = () => {
-    if (autoReady())
-      importNew().then(
-        (r) => r.downloaded && console.log(`gps drive: ${r.downloaded} file(s) imported`),
-        (err: Error) => console.warn(`gps drive import: ${err.message}`),
-      )
-  }
-  scanGps()
-    .then(
-      (r) => r.processed && console.log(`gps: ${r.processed} day(s) classified`),
-      (err: Error) => console.warn(`gps scan: ${err.message}`),
-    )
-    .finally(gpsDriveTick)
-  const gpsDriveTimer = setInterval(gpsDriveTick, GPS_DRIVE_SYNC_MS)
-  gpsDriveTimer.unref()
+  if (background) {
+    // GPS days dropped into the gps folder while the app was off, then new ones from Google Drive.
+    const gpsDriveTick = () => {
+      if (autoReady()) importNew().then((r) => r.downloaded && console.log(`gps drive: ${r.downloaded} file(s) imported`), warn('gps drive import'))
+    }
+    scanGps()
+      .then((r) => r.processed && console.log(`gps: ${r.processed} day(s) classified`), warn('gps scan'))
+      .finally(gpsDriveTick)
+    every(GPS_DRIVE_SYNC_MS, gpsDriveTick)
 
-  const youtubeTick = () => {
-    if (!youtubeSettings().auto) return
-    importYoutube().then(
-      (rs) => {
-        const added = rs.reduce((n, r) => n + r.added, 0)
-        if (added) console.log(`youtube: ${added} new video(s)`)
-        for (const r of rs) if (r.error) console.warn(`youtube import of ${r.title}: ${r.error}`)
-      },
-      (err: Error) => console.warn(`youtube import: ${err.message}`),
-    )
+    const digitalTick = () => {
+      scanChrome()
+        .then((r) => {
+          if (r.added) console.log(`chrome: ${r.added} visit(s)`)
+          for (const e of r.errors) console.warn(`chrome history: ${e}`)
+          return fillChannels()
+        })
+        .catch(warn('chrome history'))
+      scanLocal().catch(warn('ai scan'))
+    }
+    // A moment after start, so the window comes up first.
+    setTimeout(digitalTick, 10_000).unref()
+    every(DIGITAL_SYNC_MS, digitalTick)
   }
-  const youtubeTimer = setInterval(youtubeTick, YOUTUBE_SYNC_MS)
-  youtubeTimer.unref()
-  youtubeTick()
-  // Thumbnails left over from an interrupted run (app closed, offline), when no import is due to start them.
-  if (!youtubeSettings().auto) downloadThumbs().catch((err: Error) => console.warn(`youtube thumbnails: ${err.message}`))
 
   const activity = idleSeconds && startRecorder(db, idleSeconds)
 
@@ -107,12 +100,10 @@ export function startServer({ port, staticDir, idleSeconds, claudeWeb }: StartOp
         activity,
         stop: () =>
           (stopped ??= new Promise<void>((done) => {
-            clearInterval(gpsDriveTimer)
-            clearInterval(youtubeTimer)
+            for (const t of timers) clearInterval(t)
             stopRecorder()
-            flushJournalFiles()
             server.close(() => {
-              closeDbs()
+              closeDb()
               done()
             })
             // Open keep-alive connections would hold close() back.

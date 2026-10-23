@@ -1,12 +1,14 @@
 import { app } from 'electron'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { APP_NAME } from './channel.ts'
 
-// The desktop app's own settings (userData/config.json): just which library folder to open.
+// The desktop app's own settings (userData/config.json).
 
 interface Config {
-  libraryPath?: string
+  /** Where tracker.db and the GPS files live; defaults to userData/data. */
+  dataDir?: string
+  /** Activity recording paused from the tray. */
+  recordingPaused?: boolean
   /** The version that last ran, to notice an update (main.ts clears the web cache then). */
   lastVersion?: string
 }
@@ -27,10 +29,4 @@ export function writeConfig(c: Config) {
   writeFileSync(file(), JSON.stringify({ ...readConfig(), ...c }, null, 2))
 }
 
-/** The configured library, if its folder still exists (an unplugged drive sends the user to setup). */
-export function configuredLibrary(): string | null {
-  const p = readConfig().libraryPath
-  return p && existsSync(p) ? p : null
-}
-
-export const defaultLibraryPath = () => path.join(app.getPath('documents'), APP_NAME)
+export const dataDir = () => readConfig().dataDir ?? path.join(app.getPath('userData'), 'data')

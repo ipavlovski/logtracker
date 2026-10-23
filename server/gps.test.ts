@@ -6,8 +6,8 @@ import type { GpsDayDTO, TravelDay } from '../shared/types.ts'
 import { classifyDay, detectStays, simplify, totals, type Place } from './lib/gps/classify.ts'
 import { parseGpx, type GpsPoint } from './lib/gps/gpx.ts'
 
-const root = mkdtempSync(path.join(os.tmpdir(), 'logcadence-gps-'))
-process.env.LOGCADENCE_DATA_DIR = path.join(root, 'data')
+const root = mkdtempSync(path.join(os.tmpdir(), 'logtracker-gps-'))
+process.env.LOGTRACKER_DATA_DIR = path.join(root, 'data')
 const gpsDir = path.join(root, 'data', 'gps')
 let app: typeof import('./app.ts').app
 
@@ -129,8 +129,8 @@ beforeAll(async () => {
 })
 // Databases closed first: Windows can't delete open database files.
 afterAll(async () => {
-  const { closeDbs } = await import('./db/client.ts')
-  closeDbs()
+  const { closeDb } = await import('./db/client.ts')
+  closeDb()
   rmSync(root, { recursive: true, force: true })
 })
 

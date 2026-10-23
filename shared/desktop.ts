@@ -1,5 +1,5 @@
-// The desktop app's bridge (electron/preload.ts → window.desktop). Only the Electron build has it: the web
-// app (and later the mobile one) feature-detect it, so nothing outside electron/ depends on Electron.
+// The desktop app's bridge (electron/preload.ts → window.desktop). Only the Electron build has it: the page
+// served by `pnpm dev` feature-detects it, so nothing outside electron/ depends on Electron.
 
 export type UpdateStatus =
   | { state: 'checking' | 'none' }
@@ -7,59 +7,40 @@ export type UpdateStatus =
   | { state: 'downloading'; percent: number }
   | { state: 'error'; message: string }
 
-export interface TransferProgress {
-  phase: 'tables' | 'assets' | 'gps'
-  done: number
-  total: number
-}
-
-export interface ActionResult {
-  ok: boolean
-  /** Set when the user cancelled a dialog. */
-  cancelled?: boolean
-  error?: string
-}
-
 export interface AppInfo {
-  /** Semver: 0.1.0, 0.2.0-dev.3 (a dev build), 0.2.0-preview.3 (LogcadenceDev). */
+  /** Semver: 0.1.0, 0.2.0-dev.3 (a dev build), 0.2.0-preview.3 (LogtrackerDev). */
   version: string
-  /** "dev" is LogcadenceDev, which is updated by pnpm preview rather than from GitHub. */
+  /** "dev" is LogtrackerDev, which is updated by pnpm preview rather than from GitHub. */
   channel: 'release' | 'dev'
+  /** Where the database and GPS files are. */
+  dataDir: string
 }
 
-export interface ClipboardFile {
-  name: string
-  type: string
-  data: Uint8Array
+/** The tray app's own settings (electron/config.ts). */
+export interface TrayPrefs {
+  /** Started with Windows, hidden in the tray. */
+  launchAtLogin: boolean
+  /** Activity recording paused from the tray menu. */
+  recordingPaused: boolean
 }
 
 export interface DesktopApi {
   platform: string
   appInfo(): Promise<AppInfo>
-  /** Writes an export zip to a file picked in a save dialog. */
-  exportData(opts?: { assets?: boolean; gps?: boolean }): Promise<ActionResult>
   checkForUpdates(): Promise<void>
   /** Downloads one release (by tag, e.g. a dev build) as the next update; progress comes through onUpdate. */
   installRelease(tag: string): Promise<void>
   /** Restarts into a downloaded update. */
   installUpdate(): Promise<void>
   onUpdate(cb: (s: UpdateStatus) => void): () => void
-  onProgress(cb: (p: TransferProgress) => void): () => void
-  /**
-   * The image or video file copied to the clipboard as a file (Explorer, ShareX), for pastes where the
-   * page sees no file; null when the clipboard holds no such file.
-   */
-  clipboardFile(): Promise<ClipboardFile | null>
+  trayPrefs(): Promise<TrayPrefs>
+  setTrayPrefs(prefs: Partial<TrayPrefs>): Promise<TrayPrefs>
+  /** Shows the data folder in Explorer. */
+  showDataFolder(): Promise<void>
   /** Opens claude.ai's sign-in for live chat sync; true once signed in, false if the window was closed first. */
   connectClaude(): Promise<boolean>
   /** Signs the app out of claude.ai. */
   disconnectClaude(): Promise<void>
-
-  // First-run setup window.
-  /** Picks a folder: an existing library is opened, an empty one becomes a new library. */
-  openLibrary(): Promise<ActionResult>
-  /** Picks an export zip and an empty folder, and imports into it. */
-  importLibrary(): Promise<ActionResult>
 }
 
 declare global {

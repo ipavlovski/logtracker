@@ -2,21 +2,39 @@ import { useCallback, useMemo, useRef, useState, type CSSProperties, type MouseE
 import { itemDone, itemTotal, listProgress, SOURCE_LABELS, type ChecklistDayDTO, type ChecklistDayItem } from '../../../shared/checklists.ts'
 import { formatJournalDate, shiftDate, today, weekday } from '../../../shared/dates.ts'
 import { api, unwrap } from '../../api.ts'
-import { useFetch } from '../../hooks/useFetch.ts'
+import { useFetch, useTicker } from '../../hooks/useFetch.ts'
 import { bumpChecklists, checklistsVersion, writeMark } from '../../state/checklists.ts'
 import { useStore } from '../../state/store.ts'
 import { ChecklistManager } from './ChecklistManager.tsx'
 import { starterBody, STARTERS } from './starters.ts'
+import tab from '../Tab/Tab.module.css'
 import styles from './Checklists.module.css'
 
-// The dashboard's Checklists section: the checklists due on a day (today unless stepped back), one card each, with
-// the last 7 days of each as dots. Ticks are applied at once and saved in the background.
+// The Checklists tab: the checklists due on a day (today unless stepped back), one card each, with the last 7 days of
+// each as dots. Ticks are applied at once and saved in the background.
 
 const WEEK = 7
+// Sourced items count from data that keeps coming in (Chrome visits, AI prompts…).
+const REFRESH_MS = 60_000
 
 type Lists = ChecklistDayDTO['lists']
 
-export function ChecklistsSection({ tick }: { tick: number }) {
+export function Checklists() {
+  const tick = useTicker(REFRESH_MS)
+  return (
+    <div className={tab.frame}>
+      <header className={tab.header}>
+        <h2>Checklists</h2>
+        <span className={tab.muted}>{weekday(today())}, {formatJournalDate(today())}</span>
+      </header>
+      <div className={styles.page}>
+        <ChecklistsSection tick={tick} />
+      </div>
+    </div>
+  )
+}
+
+function ChecklistsSection({ tick }: { tick: number }) {
   const version = useStore(checklistsVersion, (v) => v)
   const t = today()
   const [picked, setPicked] = useState<string | null>(null)
@@ -109,7 +127,7 @@ export function ChecklistsSection({ tick }: { tick: number }) {
         <p className={styles.error}>{days.error.message}</p>
       ) : none ? (
         <div className={styles.empty}>
-          <p>Checklists you fill out every day show up here: checkboxes, and counters with a target (“save 50 posts”) that can count Reddit posts, bookmarks and YouTube videos on their own.</p>
+          <p>Checklists you fill out every day show up here: checkboxes, and counters with a target (“watch 3 talks”) that can count AI prompts, YouTube videos, web pages and tasks done on their own.</p>
           <div className={styles.emptyActions}>
             <button data-primary onClick={() => setManaging('new')}>
               New checklist

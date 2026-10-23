@@ -1,25 +1,14 @@
-import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { logger } from 'hono/logger'
-import path from 'node:path'
-import { ASSETS_DIR } from './db/client.ts'
-import { stripReplyPreviews } from './lib/ai/importer.ts'
 import { activityRoutes } from './routes/activity.ts'
-import { boardRoutes } from './routes/board.ts'
-import { aiRoutes } from './routes/ai.ts'
-import { captureRoutes } from './routes/captures.ts'
+import { calendarRoutes } from './routes/calendar.ts'
 import { checklistRoutes } from './routes/checklists.ts'
-import { entryRoutes } from './routes/entries.ts'
+import { commsRoutes } from './routes/comms.ts'
+import { digitalRoutes } from './routes/digital.ts'
+import { financeRoutes } from './routes/finance.ts'
 import { gpsRoutes } from './routes/gps.ts'
-import { journalRoutes } from './routes/journal.ts'
-import { nodeRoutes } from './routes/nodes.ts'
-import { searchRoutes } from './routes/search.ts'
-import { tagRoutes } from './routes/tags.ts'
-import { transferRoutes } from './routes/transfer.ts'
-import { youtubeRoutes } from './routes/youtube.ts'
-
-stripReplyPreviews()
+import { taskRoutes } from './routes/tasks.ts'
 
 export const app = new Hono()
 if (process.env.NODE_ENV !== 'test') app.use('/api/*', logger())
@@ -30,18 +19,13 @@ app.onError((err, c) => {
   return c.json({ error: 'internal error' }, 500)
 })
 
-const routes = app.route('/api', journalRoutes).route('/api', entryRoutes).route('/api', nodeRoutes).route('/api', tagRoutes).route('/api', searchRoutes).route('/api', aiRoutes).route('/api', gpsRoutes).route('/api', transferRoutes).route('/api', activityRoutes).route('/api', youtubeRoutes).route('/api', captureRoutes).route('/api', checklistRoutes).route('/api', boardRoutes)
+const routes = app
+  .route('/api', activityRoutes)
+  .route('/api', gpsRoutes)
+  .route('/api', checklistRoutes)
+  .route('/api', taskRoutes)
+  .route('/api', calendarRoutes)
+  .route('/api', financeRoutes)
+  .route('/api', commsRoutes)
+  .route('/api', digitalRoutes)
 export type AppType = typeof routes
-
-// Asset file names are server-generated uuids and never change, so cache them forever.
-app.use(
-  '/assets/*',
-  serveStatic({
-    root: path.relative(process.cwd(), ASSETS_DIR),
-    rewriteRequestPath: (p) => {
-      const rel = p.slice('/assets'.length)
-      return rel.split('/').some((seg) => seg === '..') ? '/__invalid__' : rel
-    },
-    onFound: (_p, c) => c.header('Cache-Control', 'public, max-age=31536000, immutable'),
-  }),
-)

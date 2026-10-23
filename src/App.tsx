@@ -1,167 +1,120 @@
-import { Fragment, useEffect, type MouseEvent } from 'react'
-import { shiftDate } from '../shared/dates.ts'
+import { lazy, Suspense, useEffect, type ComponentType } from 'react'
 import { versionLabel } from '../shared/versions.ts'
-import { newEntryWithDialog } from './actions.ts'
-import { Modal } from './components/Modal/Modal.tsx'
-import { NewEntryDialog } from './components/NewEntryDialog/NewEntryDialog.tsx'
-import { Pane } from './components/Pane/Pane.tsx'
+import { Activity } from './components/Activity/Activity.tsx'
+import { Calendar } from './components/Calendar/Calendar.tsx'
+import { Checklists } from './components/Checklists/Checklists.tsx'
+import { Comms } from './components/Comms/Comms.tsx'
+import { Dashboard } from './components/Dashboard/Dashboard.tsx'
+import { Digital } from './components/Digital/Digital.tsx'
+import { Finance } from './components/Finance/Finance.tsx'
+import { Progress } from './components/Progress/Progress.tsx'
 import { Settings } from './components/Settings/Settings.tsx'
-import { AppShortcuts } from './components/Shortcuts/Shortcuts.tsx'
-import { Splitter } from './components/Splitter/Splitter.tsx'
-import { Spotlight } from './components/Spotlight/Spotlight.tsx'
-import { TagOpDialog } from './components/Tags/TagOpDialog.tsx'
+import { Tasks } from './components/Tasks/Tasks.tsx'
 import { Updates } from './components/Updates/Updates.tsx'
-import { BINDINGS, EDITOR_KEYS, formatCombo, handleGlobalKey } from './shortcuts.ts'
-import { runCommand } from './state/commands.ts'
-import { dayFoldStore } from './state/fold.ts'
-import { journalDateOf, openDate, panesStore, PANES } from './state/panes.ts'
+import { SETTINGS_ICON, TAB_ICONS } from './icons.tsx'
 import { useStore } from './state/store.ts'
-import { openSettings, openSpotlight, prefsStore, toggleHelp, uiStore } from './state/ui.ts'
+import { openSettings, openTab, prefsStore, TABS, uiStore, type TabId } from './state/ui.ts'
 import { updatesStore } from './state/updates.ts'
 import styles from './App.module.css'
 
+// One window, one tab at a time: the tab bar on the left, the tab filling the rest.
+
+const TAB_TITLES: Record<TabId, string> = {
+  dashboard: 'Dashboard',
+  checklists: 'Checklists',
+  tasks: 'Tasks',
+  progress: 'Progress',
+  calendar: 'Calendar',
+  finance: 'Finance',
+  comms: 'Communications',
+  digital: 'Digital activity',
+  activity: 'Activity',
+  map: 'Map',
+}
+
+// MapLibre + deck.gl are large: loaded only when the tab opens.
+const MapTab = lazy(() => import('./components/Map/MapTab.tsx').then((m) => ({ default: m.MapTab })))
+
+const VIEWS: Record<TabId, ComponentType> = {
+  dashboard: Dashboard,
+  checklists: Checklists,
+  tasks: Tasks,
+  progress: Progress,
+  calendar: Calendar,
+  finance: Finance,
+  comms: Comms,
+  digital: Digital,
+  activity: Activity,
+  map: MapTab,
+}
+
 export function App() {
-  const open = useStore(panesStore, (s) => s.open)
-  const weights = useStore(panesStore, (s) => s.weights)
   const theme = useStore(prefsStore, (s) => s.theme)
+  const tab = useStore(prefsStore, (s) => s.tab)
+  const View = VIEWS[tab]
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
   }, [theme])
 
+  // Ctrl+1…9, 0 switch tabs; Ctrl+, opens Settings.
   useEffect(() => {
-    window.addEventListener('keydown', handleGlobalKey)
-    return () => window.removeEventListener('keydown', handleGlobalKey)
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
+      if (e.key === ',') {
+        e.preventDefault()
+        openSettings(!uiStore.get().settings)
+      }
+      const n = '1234567890'.indexOf(e.key)
+      if (n >= 0 && TABS[n]) {
+        e.preventDefault()
+        openTab(TABS[n])
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
   }, [])
 
   return (
     <div className={styles.app}>
-      <header className={styles.topBar}>
-        <span className={styles.brand}>logcadence</span>
-        <div className={styles.actions}>
-          <DayNav />
-          <FoldButton />
-          <button onClick={() => openSpotlight('search')} title="Search everything (Ctrl+Shift+F)">
-            search
+      <nav className={styles.tabs} role="tablist" aria-orientation="vertical">
+        <span className={styles.brand}>logtracker</span>
+        {TABS.map((t, i) => (
+          <button key={t} role="tab" aria-selected={t === tab} className={t === tab ? styles.active : ''} onClick={() => openTab(t)} title={`${TAB_TITLES[t]} (Ctrl+${(i + 1) % 10})`}>
+            {TAB_ICONS[t]}
+            <span>{TAB_TITLES[t]}</span>
           </button>
-          <button onClick={() => openSpotlight('tags')} title="Tag spotlight (Ctrl+K)">
-            #tags
-          </button>
-          <button onClick={newEntryWithDialog} title="New entry (Ctrl+Shift+N / Alt+Shift+N)">
-            + entry
-          </button>
-          <SettingsButton />
-        </div>
-      </header>
-      <main className={styles.panes}>
-        {PANES.map((id, i) => (
-          <Fragment key={id}>
-            {i > 0 && <Splitter left={PANES[i - 1]!} right={id} />}
-            {/* A minimized side pane is just its tab bar; drag its splitter out or click a tab to restore it. */}
-            <div className={open[id] ? styles.paneSlot : styles.paneBar} data-slot={id} style={open[id] ? { flexGrow: weights[id] } : undefined}>
-              <Pane id={id} />
-            </div>
-          </Fragment>
         ))}
+        <span className={styles.spacer} />
+        <SettingsButton />
+      </nav>
+      <main className={styles.main}>
+        <Suspense fallback={null}>
+          <View key={tab} />
+        </Suspense>
       </main>
-      <Spotlight />
-      <NewEntryDialog />
-      <TagOpDialog />
-      <Help />
-      <Toast />
       <Settings />
-      <AppShortcuts />
       <Updates />
       <UpdatePrompt />
+      <Toast />
     </div>
   )
 }
 
-/** Folds or unfolds all entries of the open journal day; the chevron points right when they're all folded. */
-function FoldButton() {
-  const allFolded = useStore(dayFoldStore, (s) => s.allFolded)
-  return (
-    <button
-      className={styles.foldButton}
-      disabled={allFolded === null}
-      onClick={() => runCommand('journal.toggleFoldAll')}
-      title={allFolded ? 'Unfold all entries (Ctrl+.)' : 'Fold all entries (Ctrl+.); Shift+click a title folds one'}
-    >
-      <i className={allFolded ? styles.chevron : `${styles.chevron} ${styles.chevronOpen}`} />
-      fold
-    </button>
-  )
-}
-
-/** Journal day picker: steps the journal pane's active day (ctrl+click opens a new tab). */
-function DayNav() {
-  const date = useStore(panesStore, journalDateOf)
-  const nav = (e: MouseEvent, d: string) => openDate(d, { newTab: e.ctrlKey || e.metaKey })
-  return (
-    <nav className={styles.dayNav}>
-      <button title="Previous day (Ctrl+[; Ctrl+click: new tab)" onClick={(e) => nav(e, shiftDate(date, -1))}>
-        ‹
-      </button>
-      <input type="date" value={date} onChange={(e) => e.target.value && openDate(e.target.value)} aria-label="Journal date" />
-      <button title="Next day (Ctrl+]; Ctrl+click: new tab)" onClick={(e) => nav(e, shiftDate(date, 1))}>
-        ›
-      </button>
-    </nav>
-  )
-}
-
-function Help() {
-  const open = useStore(uiStore, (s) => s.help)
-  if (!open) return null
-  const groups = [...new Set(BINDINGS.map((b) => b.group))]
-  return (
-    <Modal title="Keyboard shortcuts" onClose={() => toggleHelp(false)}>
-      {groups.map((g) => (
-        <section key={g} className={styles.helpGroup}>
-          <h3>{g}</h3>
-          {[...new Set(BINDINGS.filter((b) => b.group === g).map((b) => b.label))].map((label) => (
-            <div key={label} className={styles.helpRow}>
-              <span>{label}</span>
-              <span>
-                {BINDINGS.filter((b) => b.label === label).flatMap((b) => b.keys).map((k) => (
-                  <kbd key={k}>{formatCombo(k)}</kbd>
-                ))}
-              </span>
-            </div>
-          ))}
-        </section>
-      ))}
-      <section className={styles.helpGroup}>
-        <h3>Editing</h3>
-        {EDITOR_KEYS.map(([k, label]) => (
-          <div key={k} className={styles.helpRow}>
-            <span>{label}</span>
-            <kbd>{k}</kbd>
-          </div>
-        ))}
-      </section>
-      <p className={styles.helpNote}>Browsers reserve Ctrl+W / Ctrl+N / Ctrl+T / Ctrl+Tab / Ctrl+1…; use the Alt variants on the web where there are some. The desktop app gets the Ctrl ones.</p>
-    </Modal>
-  )
-}
-
-/** Opens Settings (theme, shortcuts, updates…); the dot means an update is downloading or ready. */
+/** Opens Settings (theme, tray, updates…); the dot means an update is downloading or ready. */
 function SettingsButton() {
   const state = useStore(updatesStore, (s) => s.status?.state)
   const pending = state === 'available' || state === 'downloading' || state === 'ready'
   return (
-    <button className={styles.iconButton} onClick={() => openSettings('general')} title={pending ? 'Settings (Ctrl+,): an update is downloading or ready' : 'Settings (Ctrl+,)'} aria-label="Settings">
-      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <circle cx="12" cy="12" r="3" />
-        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-      </svg>
+    <button onClick={() => openSettings(true)} title={pending ? 'Settings (Ctrl+,): an update is downloading or ready' : 'Settings (Ctrl+,)'}>
+      {SETTINGS_ICON}
+      <span>Settings</span>
       {pending && <i className={styles.badge} />}
     </button>
   )
 }
 
 /** Desktop app only: offers a restart once an update has downloaded (it also installs on quit). */
-
 function UpdatePrompt() {
   const status = useStore(updatesStore, (s) => s.status)
   if (status?.state !== 'ready') return null

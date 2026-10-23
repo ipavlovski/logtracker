@@ -1,4 +1,4 @@
-import { RetryableError, withRetry } from '../youtube/http.ts'
+import { RetryableError, withRetry } from '../http.ts'
 import { isClaudeConversation, type ClaudeConversation } from './claudeConversation.ts'
 
 // Live sync of claude.ai chats (what Claude Desktop shows: it keeps nothing on disk). The desktop app signs in

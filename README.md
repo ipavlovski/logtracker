@@ -1,125 +1,121 @@
-# logcadence
+# logtracker
 
-Logcadence (a cadence of daily logs) is a journaling knowledge base with three panes: **canvas | journal | tags**. See [PROJECT.md](PROJECT.md) for the product spec.
+Logtracker is an activity tracker that runs in the background: computer activity, travel, daily checklists, tasks and
+their progress, a calendar, finances, communications and digital activity (Chrome, YouTube, AI chats). It split off from
+[logcadence](../logcadence), which stays the knowledge base; the two are separate projects with no API between them.
 
-Stack: TypeScript, React + CSS modules (Vite), Hono, SQLite via drizzle (better-sqlite3).
+Stack: TypeScript, React + CSS modules (Vite), Hono, SQLite via drizzle (better-sqlite3), Electron.
+
+See [PROJECT.md](PROJECT.md) for the product spec.
+
+## Status
+
+First pass (0.1.0 dev builds). Activity, Map, Progress, the dashboard and checklists came over from logcadence working.
+Finance, Tasks, Communications, Calendar and Digital activity are rough but working end to end: each has its storage,
+routes, importers with tests, and a plain UI. Next steps are listed per tab in PROJECT.md. The GitHub repository
+(`ipavlovski/logtracker`) that releases publish to doesn't exist yet.
 
 ## Run
 
 ```sh
 pnpm install
-pnpm seed      # optional: sample entries (only if the database is empty)
-pnpm dev       # API on :3002, web on http://localhost:5174
-pnpm test      # server API + parser tests
-pnpm build && pnpm start   # production: one server on :3002
-pnpm dev:electron          # desktop app with the renderer from Vite (restart it after electron/ or server changes)
-pnpm dist:win              # Windows installer into release/ (on Windows; see Desktop app)
+pnpm dev            # API on :3012, web on http://localhost:5175
+pnpm test
+pnpm dev:electron   # desktop app with the renderer from Vite (restart it after electron/ or server changes)
+pnpm preview        # builds LogtrackerDev and (re)starts it on Windows (see Desktop app)
+pnpm import:logcadence <logcadence library>   # once: GPS, activity and checklists from logcadence (see below)
 ```
 
-Data lives in `data/` (override with `LOGCADENCE_DATA_DIR`):
+Data lives in one folder (`data/` under `pnpm dev`; `%APPDATA%/Logtracker/data` in the desktop app; `LOGTRACKER_DATA_DIR`
+overrides both): `db/tracker.db`, `gps/` (raw GPS days) and `google.json` (the Google Drive login). After changing the
+schema (`server/db/schema.ts`): `pnpm db:generate`; migrations run on start.
 
-| path | contents |
-| --- | --- |
-| `db/content.db` | entries, nodes, tags, images |
-| `db/events.db` | append-only log of every mutation (`{node_id, op, payload}`) |
-| `journals/YYYY_MM_DD.md` | markdown mirror of each day (the DB is the source of truth) |
-| `assets/` | pasted images |
+## Tabs
 
-After changing a schema: `pnpm db:generate` (writes migrations for both databases; they run on server start).
+`Ctrl+1` … `Ctrl+0` switch between them.
 
-## Model
+- **Dashboard**: charts. Computer activity and travel for the last 7 days; a year of AI prompts, web pages and YouTube
+  videos as heatmaps; tasks done this week, what's coming up in the calendar and this month's spending.
+- **Checklists**: the daily checklists (from logcadence's dashboard), with counters that can count on their own:
+  AI prompts sent, YouTube videos watched, web pages visited, tasks done.
+- **Tasks**: one bullet list per project. Enter adds a task below, Tab / Shift+Tab indent, Backspace on an empty task
+  deletes it, a click on the bullet ticks it. A project's "progress today" line logs a progress note.
+- **Progress**: one line per project, one circle per day with tasks ticked or progress notes written.
+- **Calendar**: a month of events (daily, weekly or monthly repeats; a monthly one on the 31st skips shorter months) and
+  the picked day's agenda. Double-click a day to add an event.
+- **Finance**: transactions by month with totals by category; expenses logged by hand; bank statements imported from CSV
+  (date, description and amount, or debit + credit columns, are detected; a preview shows what's new, and lines imported
+  before are left out); scheduled payments, which log a transaction and move to their next due date when marked paid.
+  Imported lines take the category their payee last had when categorized by hand.
+- **Communications**: what was sent (and, toggled, received), by day: SMS Backup & Restore XML (texts and calls),
+  WhatsApp "Export chat" `.txt` files and `.mbox` mail (Gmail Takeout; headers and the start of plain-text bodies), plus
+  calls and messages logged by hand. Set your WhatsApp name and email addresses under **me** first, so outgoing can be
+  told from incoming.
+- **Digital activity**:
+  - **Chrome**: timestamp, title, url, read from each Chrome profile's `History` file (on a copy, as Chrome keeps it
+    locked) under every Windows profile and the WSL home, incrementally from the last visit seen. Chrome keeps about 90
+    days, so regular scans keep the whole history.
+  - **YouTube**: timestamp, channel, title, url: watch pages from the Chrome history (channels looked up through
+    YouTube's oEmbed, no API key) and Google Takeout's watch history (drop it on the tab), which has channels and other
+    devices. Visits to one video within 30 minutes are one watch.
+  - **AI**: timestamp, AI/model, title, url: the same sources as logcadence's AI tab (Claude Code, Antigravity, claude.ai
+    exports or live sync in the desktop app, Gemini Takeout), with the import logic copied rather than shared. Only what
+    each chat was is kept, not its transcript. The url is a `logcadence://ai/<chat id>` link (both apps key chats as
+    `source:externalId`) and, for claude.ai, the chat's address. Logcadence doesn't register that link yet.
+  Chrome and AI are scanned 10 s after start and every 15 minutes; **Scan** does it now.
+- **Activity**, **Map**: as they were in logcadence, below.
 
-- **Entry**: belongs to a journal day, has a title and ordered tags. The first tag is primary and groups the entry in the journal.
-- **Node**: an entry's children (markdown text + image gallery). Edits happen in memory and are pushed when editing ends.
-- **Tag**: a colon-separated path (`system:windows:powertoys`). Ancestors are implicit. Tags no entry uses are pruned.
-- **Archive**: entries and nodes can be archived. The tags pane hides archived items unless “archived” is on.
+The **Activity** tab shows computer use for a day. While the desktop app runs it polls the OS's time since the last keyboard/mouse input every 5 s (Electron's `powerMonitor.getSystemIdleTime`, so no native hooks; it can't tell the mouse from the keyboard) and stores spans of input in `activity_spans`: input less than a minute apart is one span, a locked screen doesn't count, and sleep ends the spans. It also stores when it was recording, so idle time reads differently from time the app was closed. The tab bins the day into 5-minute slots (input minutes per slot), groups input into sessions (pauses under 20 min stay inside a session, sessions with under 10 min of input are dropped; named morning/afternoon/evening/night by their midpoint; click a session's band or table row to zoom the chart into it at 48 slots, or 4 hours, across, scrolling sideways when it's longer), and shows the last 14 days as strips. `pnpm dev` doesn't record; the tray menu can pause recording.
+
+The **Map** tab turns a day of GPS into a timetable of stays and trips (the day is shared with Activity). Drop GPSLogger files (`YYYYMMDD.zip` or `.gpx`) into the data folder's `gps/` (`LOGTRACKER_GPS_DIR` overrides), or connect a Google Drive folder with the ⚙ button: the server classifies new and changed files at startup and on **Scan**. Staying within 120 m for 5+ minutes is a place; the place slept at (around 03:00) is the homebase **A**, others are **B**; trips between them are **A→B**, **B→B**, **B→A**, or **A→A** for a round trip without a stop, and missing data shows as gaps. Rows tile the day, so the durations sum to 24 h. Places are shared across days and can be named by clicking them; a place can be made the day's homebase (a hotel while travelling). Rows can be grouped into trips: click a row, Shift+click another to select the rows between, and press the **+** that appears in the unlabelled first column; the trip shows as a bracket there (overlapping trips merge). Click a bracket to select its trip and **×** to remove it. Trips are stored as time ranges, so they survive the day being classified again. The map uses free OpenFreeMap tiles with deck.gl layers on MapLibre (kept on 5.x until deck.gl supports MapLibre 6).
 
 ## Desktop app
 
-The desktop app (Windows) is Electron around the same code: its main process runs the API server in-process on `127.0.0.1:3002` and the window shows the web app from it, so the renderer is the web build unchanged. 3002 is fixed because the Chrome extension and Google Drive's login redirect use it, so the desktop app and `pnpm dev` can't run at the same time.
+The desktop app (Windows) is Electron around the same code: the main process runs the API server in-process on
+`127.0.0.1:3012` (LogtrackerDev: 3013) and the window shows the web app from it.
 
-- **Library**: on first run the app asks for a library folder (an existing one, an empty one for a new library, or an empty one to import an export into), remembered in `%APPDATA%/Logcadence/config.json`. File → Open or create library / Import an export into a new library switch to another (the app restarts). `LOGCADENCE_DATA_DIR` overrides it.
-- **Desktop-only features** go through `window.desktop` (`electron/preload.ts`, typed in `shared/desktop.ts`); the renderer feature-detects it, so `src/` never imports Electron. Ctrl+W / Ctrl+N and the other browser-reserved shortcuts work here, since the menu leaves them alone.
-- **Build**: `scripts/build-electron.ts` bundles `electron/` with the server into `dist-electron/` (packages stay external: `dependencies` in package.json are exactly what the main process needs, renderer libraries are devDependencies). `electron-builder.yml` packages it with `dist/` and the migrations as resources. better-sqlite3's Node-API prebuilds load in both Node and Electron, so no native rebuild is needed. The NSIS installer has to be built on Windows (on Linux it needs Wine).
-- **Dev previews**: work happens on the `dev` branch. `pnpm preview` (from WSL or Windows) builds the working tree as **LogcadenceDev** and installs it to `%LOCALAPPDATA%\Programs\LogcadenceDev`. If it's running it's closed gracefully first (taskkill without `/F`, so the databases are flushed), and then it's started again, in about 15 s. LogcadenceDev runs next to Logcadence: its own settings (`%APPDATA%\LogcadenceDev`), library (picked on its first run), port 3003 and window title with its version, and no auto-update.
-- **Versions**: releases are `X.Y.Z`. Dev builds count towards the next minor: with the release at 0.1.0 they are 0.2.0.1, 0.2.0.2, … (`shared/versions.ts`; inside the app, where versions must be semver, 0.2.0.3 is `0.2.0-dev.3`). Previews are labelled with the dev build they lead up to (`0.2.0.3-preview`) and aren't tagged.
-- **Dev builds**: `pnpm release:dev` (on `dev` with the sources committed) tags HEAD as the next `v0.2.0.N` after showing the commits since the previous build, and pushes `dev` and the tag. Tag only commits that are ready to test in the main app; ordinary commits aren't tagged. The release workflow publishes it as a GitHub **pre-release**.
-- **Releases**: `pnpm release [minor|patch|major]` (default minor) bumps package.json, fast-forwards `main` to `dev`, tags `vX.Y.Z` (listing the dev builds it rolls up) and pushes main, dev and the tags. Both commands run the tests first and ask before pushing.
-- **Publishing**: a pushed tag runs `.github/workflows/release.yml`. It checks the tag against package.json, builds the installer on a Windows runner with the tag's version, and publishes a GitHub Release of `ipavlovski/logcadence`. Its notes are the commits since the previous release, each with its body's bullets (`scripts/release-notes.ts`). The installer is unsigned, so Windows SmartScreen asks for "More info → Run anyway" on first install.
-- **Updates**: installed apps check for releases 10 s after start and every 6 h, download in the background, and offer a restart (or install on quit). Pre-releases are left out, so dev builds only come from the **Updates** window: the top bar's ⤓ button lists releases and dev builds with their notes, with **Update** next to any newer than the installed version (`electron/updater.ts` points the updater at that release's files). Older releases aren't offered, since a database migrated by a newer version can't go back.
+- **Tray**: closing the window hides it; the app keeps running in the tray, recording and importing. The tray menu opens
+  the window, pauses activity recording, turns **Start with Windows** on or off (it then starts hidden) and quits. A
+  second launch brings the window back.
+- **Dev previews**: `pnpm preview` (from WSL or Windows) builds the working tree as **LogtrackerDev** into
+  `%LOCALAPPDATA%\Programs\LogtrackerDev`, closing a running one first (gracefully, so the database is closed), and
+  starts it. It has its own settings and data folder (`%APPDATA%\LogtrackerDev`), port 3013 and no auto-update.
+- **Releases**: the same pipeline as logcadence (`shared/versions.ts`, `scripts/release.ts`, `.github/workflows/release.yml`):
+  `pnpm release:dev` tags dev builds, `pnpm release` tags releases, and a pushed tag builds the installer and publishes
+  it to the GitHub Releases of `ipavlovski/logtracker`, which installed apps update from. That repository has to exist
+  first.
 
-## Data export / import
+## Moving data from logcadence
 
-An export is one zip holding the whole library: `manifest.json` (format version, schema version, row counts and checksums), one NDJSON file per table under `tables/`, the media under `assets/` and the raw GPS files under `gps/`. The journal markdown mirror is left out; the server rebuilds it on start when `journals/` is empty. The zip uses zip64 throughout, so a multi-GB library is fine.
+Logcadence's GPS days, places and trips, activity spans and checklists (with their items and ticks) move here, with the
+raw GPS files, the Google Drive login and the GPS Drive folder settings:
 
-- **Export**: "Export everything" on the canvas dashboard (streams `GET /api/export`; `?assets=0&gps=0` leaves media and GPS out), or `pnpm export:data [out.zip] [--no-assets] [--no-gps]`. Both are safe while the app runs.
-- **Import**: `pnpm import:data <export.zip> [--data-dir <dir>]`, into an **empty** library only (no entries, events or assets) and with the app not running on it. The databases and assets are built in `<dir>/.importing` and moved into place when complete, so a failed import changes nothing.
+```sh
+# for example
+pnpm import:logcadence "/mnt/c/Users/IP/Documents/Logcadence" --data-dir "/mnt/c/Users/IP/AppData/Roaming/Logtracker/data"
+```
 
-This is how data moves from the web app into the desktop app. The format (see `server/lib/transfer/format.ts`) is plain JSON and media files, so later builds (mobile included) can read it; `formatVersion` only changes when existing rows change meaning.
-
-## AI chats
-
-The canvas **AI** tab imports chats as journal entries: titled like the chat, tagged `ai:<source>`, dated the day the chat started, one node per prompt. These entries are read-only apart from their tags, and their `ai:<source>` tag stays locked as the primary tag; clicking a prompt shows it with its reply in the AI tab, and “transcript ↗” on the entry opens the whole chat. Opening the tab scans automatically; **Scan** forces it; export files can also be dropped on the tab.
-
-The canvas **Map** tab turns a day of GPS into a timetable of stays and trips for the journal's active day. Drop GPSLogger files (`YYYYMMDD.zip` or `.gpx`) into `data/gps/` (git-ignored; `LOGCADENCE_GPS_DIR` overrides): the server classifies new and changed files at startup and on **Scan**. Staying within 120 m for 5+ minutes is a place; the place slept at (around 03:00) is the homebase **A**, others are **B**; trips between them are **A→B**, **B→B**, **B→A**, or **A→A** for a round trip without a stop, and missing data shows as gaps. Rows tile the day, so the durations sum to 24 h. Places are shared across days and can be named by clicking them; a place can be made the day's homebase (a hotel while travelling). Rows can be grouped into trips: click a row, Shift+click another to select the rows between, and press the **+** that appears in the unlabelled first column; the trip shows as a bracket there (overlapping trips merge). Click a bracket to select its trip and **×** to remove it. Trips are stored as time ranges, so they survive the day being classified again. The map uses free OpenFreeMap tiles with deck.gl layers on MapLibre (kept on 5.x until deck.gl supports MapLibre 6).
-
-The canvas **Activity** tab shows computer use for the journal's active day. While the desktop app runs it polls the OS's time since the last keyboard/mouse input every 5 s (Electron's `powerMonitor.getSystemIdleTime`, so no native hooks; it can't tell the mouse from the keyboard) and stores spans of input in `activity_spans`: input less than a minute apart is one span, a locked screen doesn't count, and sleep ends the spans. It also stores when it was recording, so idle time reads differently from time the app was closed. The tab bins the day into 5-minute slots (input minutes per slot), groups input into sessions (pauses under 20 min stay inside a session, sessions with under 10 min of input are dropped; named morning/afternoon/evening/night by their midpoint; click a session's band or table row to zoom the chart into it at 48 slots, or 4 hours, across, scrolling sideways when it's longer), and shows the last 14 days as strips. The web server doesn't record.
-
-The canvas **Shortcuts** tab draws an app's hotkeys on a keyboard. They come from entries whose primary tag is `shortcuts:<app>` (e.g. `#shortcuts:illustrator`), one per line: `- ctrl+shift+s -> save as`. A line ending in `:` starts a section; `b -> brush + blob brush` puts the second action on Shift; `- [ ] …` marks a planned binding and `-> ?` a key whose action is still undecided; `[]` binds both brackets. Toggle Shift/Ctrl/Alt/Win, or hold the real keys, to see that layer; combos bound to two different actions are flagged as clashes.
-
-| source | where it comes from |
-| --- | --- |
-| Claude Code | `~/.claude/projects/*/*.jsonl` in the WSL home and every Windows profile under `/mnt/c/Users`: the VS Code extension, the CLI and the desktop app's Code tab (titles from the app's session metadata) |
-| Antigravity | `~/.gemini/antigravity` (titles from `conversation_summaries.db`, turns decoded from each conversation's protobuf steps) |
-| Claude (claude.ai) | the data export (Settings → Privacy → Export data), picked up from Downloads (`data-*.zip`, `conversations*.zip`) |
-| Gemini | Google Takeout → My Activity → Gemini Apps, **JSON** format (`takeout-*.zip` in Downloads). Takeout has no conversations or titles, so prompts are grouped by 30-minute gaps and titled after the first prompt |
-
-Re-imports append new turns and refresh nodes and titles that still read as imported; anything edited by hand is left alone, and a deleted entry is not recreated. `LOGCADENCE_AI_HOMES` (path-delimited) overrides the home directories that are scanned.
-
-## Chrome extension: Reddit and Bookmarks
-
-The canvas **Reddit** and **Bookmarks** tabs are filled by the Chrome extension in `extension/`, which sends a screenshot of the page with its url, title and favicon to the running app. A Reddit post goes to **Reddit** as one screenshot of the whole post, scrolled through and stitched, with its subreddit, author, points, comment count and post date. Any other page goes to **Bookmarks** as what's on screen. Each capture gets tags and notes in the app, and Reddit posts also get comments. Capturing a page again replaces its screenshot and keeps the rest.
-
-**Install**
-
-1. Run `pnpm preview`. It copies `extension/` to `%LOCALAPPDATA%\LogcadenceChromeExtension`, since Chrome on Windows doesn't load an unpacked extension reliably from a WSL path.
-2. In Chrome, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick `%LOCALAPPDATA%\LogcadenceChromeExtension`.
-3. Pin the extension to the toolbar (optional).
-4. In the popup, set **Send to** to the app that should receive captures: Logcadence (port 3002) or LogcadenceDev (port 3003). A green dot means that app is running.
-
-After `pnpm preview` brings a change to the extension, click its reload button on `chrome://extensions`.
-
-**Shortcuts**
-
-| keys | what it does |
-| --- | --- |
-| `Alt+Shift+S` | Opens the popup (same as the toolbar button). On a Reddit post it offers **Capture post → Reddit**, **Add as comment** and **Save as bookmark instead**; on any other page, **Bookmark this page** |
-| `Alt+Shift+D` | Captures right away: a Reddit post to Reddit, any other page to Bookmarks. The toolbar icon shows ✓ or !; hover it for the message |
-
-Both can be changed at `chrome://extensions/shortcuts`.
-
-**Add as comment** puts what's on screen into the Comments of a post captured before: scroll to a comment thread on the post, then capture it. Screenshots can also be pasted or dropped into a capture's Notes or Comments in the app.
-
-The extension POSTs to `http://127.0.0.1:<port>/api/capture` (body: `CaptureRequest` in `shared/types.ts`, images as jpeg `data:` urls) with an `x-logcadence-capture` header. A web page can't add that header to a request to another origin without a CORS preflight, which the server never answers, so pages open in the browser can't send captures. An open tab picks up new captures within a few seconds, or as soon as the app window gets focus.
+It opens the library's `content.db` read-only and refuses to import into a database that already has those rows. Checklist
+items that counted Reddit posts, bookmarks or YouTube annotations become items ticked by hand (their ticks are kept). Run
+it **before** a logcadence build with migration `0013_drop_tracker_tables` opens the library: that migration drops the
+tables. Compare the row counts it prints with the library first.
 
 ## Layout
 
 ```
-electron/        desktop app: main process (runs the server), preload bridge, setup window, import worker, updater
-extension/       Chrome extension (Manifest V3, no build step) that captures pages for the Reddit and Bookmarks tabs
-shared/          domain types, tag paths, dates, ids, desktop bridge types (shared with the electron / future react-native apps)
+electron/        desktop app: main process (runs the server, records activity), tray, preload bridge, updater, claude.ai sign-in
+shared/          domain types, dates, ids, activity binning, checklists, desktop bridge types, versions
 server/
-  db/            schemas + migrations for content.db and events.db
-  lib/           queries, tag operations, event log, markdown mirror
-  lib/ai/        AI chat import: one parser per source, zip and protobuf readers
+  db/            schema + migrations for tracker.db
+  lib/           activity recorder, checklists, tasks, calendar, settings
+  lib/gps/       GPS classification and Google Drive import (lib/gdrive/)
+  lib/finance/   statements (csv.ts) and the ledger
+  lib/comms/     message importers (parsers.ts) and storage
+  lib/digital/   Chrome history and YouTube watches
+  lib/ai/        AI chat sources and parsers (copied from logcadence), importer
   routes/        Hono routes; `AppType` feeds the typed `hc` client
 src/
-  state/         panes/tabs store, change bus, journal cursor, UI state
-  components/    Journal, Tags, Canvas (frame only), Pane, Spotlight, dialogs
-  canvas/        canvas plugin registry (AI chats, Progress, Shortcuts, Map, YouTube, Reddit and Bookmarks are built; Images is a placeholder)
-  shortcuts.ts   every keyboard shortcut, used by the handler and the help overlay (press ?)
+  components/    one folder per tab; Tab/ holds the shared tab layout
+  state/         small stores: open tab and prefs, the day shared by Activity and Map, progress, updates
+scripts/         build, dev, preview, release, import-logcadence
 ```
-
-## Keyboard
-
-Press `?` in the app for the full list. Journal entries fold to their title and tags: the top bar's **fold** button (its chevron points right when the day's entries are all folded) or `Ctrl+.` folds or unfolds all of the open day's entries, and `Shift+click` on a title folds one (with Shift held, titles show a fold or unfold cursor). Folds are remembered per entry; a find (`Ctrl+F`) shows its matches inside folded entries. Browsers reserve `Ctrl+W`, `Ctrl+N`, `Ctrl+Shift+N` and `Ctrl+Shift+W`, so each also has an `Alt+` binding.

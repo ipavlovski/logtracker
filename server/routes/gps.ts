@@ -20,7 +20,7 @@ async function drive<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /** The page the Google login ends on, in the system browser (Google won't sign in inside the desktop app). */
-const callbackPage = (ok: boolean, message: string) => `<!doctype html><meta charset="utf-8"><title>Logcadence</title>
+const callbackPage = (ok: boolean, message: string) => `<!doctype html><meta charset="utf-8"><title>Logtracker</title>
 <body style="font:15px system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0;color:#333">
 <p style="max-width:420px;text-align:center">${ok ? '<b>Google Drive connected.</b><br>' : ''}${message.replace(/[<>&]/g, (c) => `&#${c.charCodeAt(0)};`)}</p>`
 
@@ -115,7 +115,7 @@ export const gpsRoutes = new Hono()
     const q = c.req.query()
     try {
       await handleCallback(q.code, q.state, q.error)
-      return c.html(callbackPage(true, 'You can close this tab and go back to Logcadence.'))
+      return c.html(callbackPage(true, 'You can close this tab and go back to Logtracker.'))
     } catch (err) {
       return c.html(callbackPage(false, (err as Error).message), 400)
     }

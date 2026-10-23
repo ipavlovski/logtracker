@@ -4,7 +4,7 @@ import path from 'node:path'
 import { and, asc, between, eq, gt, inArray, lt } from 'drizzle-orm'
 import type { GpsDayDTO, GpsKind, GpsPlaceDTO, TravelDay } from '../../../shared/types.ts'
 import { DATA_DIR, db } from '../../db/client.ts'
-import { gpsDays, gpsPlaces, gpsSegments, gpsTrips } from '../../db/content-schema.ts'
+import { gpsDays, gpsPlaces, gpsSegments, gpsTrips } from '../../db/schema.ts'
 import { bad, notFound } from '../validate.ts'
 import { withZip } from '../zip.ts'
 import { classifyDay, totals } from './classify.ts'
@@ -13,7 +13,7 @@ import { parseGpx } from './gpx.ts'
 // GPS files land in data/gps/, dropped by hand or imported from Google Drive (./drive.ts): one file per
 // day named YYYYMMDD(.zip|.gpx), as GPSLogger writes them. Each changed file is classified once.
 
-export const GPS_DIR = process.env.LOGCADENCE_GPS_DIR ? path.resolve(process.env.LOGCADENCE_GPS_DIR) : path.join(DATA_DIR, 'gps')
+export const GPS_DIR = process.env.LOGTRACKER_GPS_DIR ? path.resolve(process.env.LOGTRACKER_GPS_DIR) : path.join(DATA_DIR, 'gps')
 
 /** The day a GPS file covers, from its name; null for other files. */
 export function gpsFileDate(name: string): string | null {

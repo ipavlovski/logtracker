@@ -1,209 +1,12 @@
-// Domain types shared by the server and every client (web now; electron and react-native later).
+// Domain types shared by the server and the renderer.
 
-/** A gallery item: an image, gif or (in journal nodes) a video, told apart by `mime`. */
-export interface ImageDTO {
-  id: string
-  url: string
-  mime: string
-}
-
-/** An image, gif or video on the image board, in a row under a day. */
-export interface BoardItemDTO {
-  id: string
-  date: string
-  row: number
-  position: number
-  url: string
-  /** A smaller still (a video's poster); null when the original is shown as is (gifs, small images). */
-  thumbUrl: string | null
-  mime: string
-  width: number
-  height: number
-}
-
-export interface BoardDayDTO {
-  date: string
-  items: BoardItemDTO[]
-}
-
-export interface BoardPageDTO {
-  days: BoardDayDTO[]
-  /** Pass as `before` for older days; null when there are none. */
-  next: string | null
-}
-
-export interface MoveBoardItemBody {
-  date: string
-  row: number
-  position: number
-}
-
-export const isVideo = (m: { mime: string }) => m.mime.startsWith('video/')
-
-export interface NodeDTO {
-  id: string
-  entryId: string
-  content: string
-  /** Fractional order within the entry. */
-  position: number
-  archived: boolean
-  /** Image shown in the large preview; `images[0]` is the node's thumbnail. */
-  activeImageId: string | null
-  images: ImageDTO[]
-  createdAt: number
-  updatedAt: number
-}
-
-export interface EntryDTO {
-  id: string
-  /** Journal day, YYYY-MM-DD. */
-  date: string
-  title: string
-  /** Fractional order within the day. */
-  position: number
-  archived: boolean
-  /** Tag paths; the first one is the primary tag that groups the entry in the journal. */
-  tags: string[]
-  nodes: NodeDTO[]
-  /**
-   * Set when the entry was imported from an AI chat. Such entries are read-only in the journal; the full
-   * transcript lives in the AI canvas tab. `nodeIds[i]` is the node for the chat's i-th prompt.
-   */
-  chat: { id: string; source: ChatSource; nodeIds: string[] } | null
-  createdAt: number
-  updatedAt: number
-}
-
-export const CHAT_SOURCES = ['claude', 'claude-code', 'gemini', 'antigravity'] as const
-export type ChatSource = (typeof CHAT_SOURCES)[number]
-
-export interface ChatTool {
-  name: string
-  /** Short description of the call (command, file, query…). */
-  summary: string
-}
-
-export interface ChatMessage {
-  role: 'user' | 'assistant'
-  /** Markdown. */
-  text: string
-  /** Epoch ms, when the source records it. */
-  ts: number | null
-  tools?: ChatTool[]
-  /** Files sent with a prompt. */
-  attachments?: ChatAttachment[]
-}
-
-export interface ChatAttachment {
-  name: string
-  /** Kind, type, size or pages, e.g. "document · 3 pages". */
-  meta?: string
-  /** Text the AI app extracted from the file (.md, .docx, .txt…). */
-  text?: string
-}
-
-export interface ChatSummary {
-  id: string
-  source: ChatSource
-  title: string
-  startedAt: number
-  updatedAt: number
-  /** Number of user prompts. */
-  turns: number
-  /** Journal entry created for the chat; null once the entry is deleted. */
-  entryId: string | null
-  /** Journal day of the entry (the day the chat started). */
-  date: string
-}
-
-export interface ChatDTO extends ChatSummary {
-  messages: ChatMessage[]
-  meta: Record<string, string>
-}
-
-export interface ImportCounts {
-  found: number
-  created: number
-  updated: number
-  unchanged: number
-  errors: string[]
-}
-
-export type ImportReport = Partial<Record<ChatSource, ImportCounts>>
-
-export interface ChatSourceInfo {
-  source: ChatSource
-  /** Locations scanned automatically (existing ones only). */
-  paths: string[]
-  /** How to get chats from this source into the app. */
-  hint: string
-  /** Signed in for live sync (claude.ai, desktop app only); absent when the source has no live sync. */
-  connected?: boolean
-}
-
-export interface TagInfo {
-  path: string
-  /** Unarchived entries tagged with exactly this path. */
-  active: number
-  archived: number
-}
-
-export interface SearchHit {
-  entryId: string
-  /** Null when the entry title matched. */
-  nodeId: string | null
-  date: string
-  title: string
-  tags: string[]
-  snippet: string
-  archived: boolean
-}
-
-export interface CreateEntryBody {
-  id?: string
-  date: string
-  title?: string
-  tags?: string[]
-  /** Place right after this entry; otherwise appended to the day. */
-  afterEntryId?: string
-  /** Initial child nodes; defaults to one empty node. */
-  nodes?: { id?: string; content: string }[]
-}
-
-export interface UpdateEntryBody {
-  title?: string
-  tags?: string[]
-  archived?: boolean
-  date?: string
-  position?: number
-}
-
-export interface CreateNodeBody {
-  id?: string
-  entryId: string
-  content?: string
-  position: number
-}
-
-export interface UpdateNodeBody {
-  content?: string
-  archived?: boolean
-  activeImageId?: string | null
-  position?: number
-}
-
-export interface SelectionBody {
-  entryIds?: string[]
-  nodeIds?: string[]
-}
-
-// ── Canvas dashboard ────────────────────────────────────────────────────────
-
-/** A count for one journal day (heatmaps). */
+/** A count for one day (heatmaps). */
 export interface DayCount {
   date: string
   count: number
 }
+
+// ── Map tab (GPS) ───────────────────────────────────────────────────────────
 
 /** GPS movement on one day: the A->B, B->B, B->A and A->A rows. */
 export interface TravelDay {
@@ -289,202 +92,252 @@ export interface GpsDriveResult {
 
 // ── YouTube canvas tab ──────────────────────────────────────────────────────
 
-export interface YtPlaylistDTO {
-  id: string
-  title: string
-  channel: string | null
-  /** Videos in the playlist at the last import. */
-  count: number | null
-  lastImportAt: number | null
-  lastError: string | null
-  /** While an import runs: listing the playlist, then (Data API) fetching new videos' details. */
-  progress: { phase: 'listing' | 'details'; done: number; total: number } | null
+// ── AI chats (Digital tab) ──────────────────────────────────────────────────
+
+export const CHAT_SOURCES = ['claude', 'claude-code', 'gemini', 'antigravity'] as const
+export type ChatSource = (typeof CHAT_SOURCES)[number]
+
+export interface ChatTool {
+  name: string
+  /** Short description of the call (command, file, query…). */
+  summary: string
 }
 
-/** A video in the listing. */
-export interface YtVideoSummary {
-  id: string
-  title: string
-  channel: string
-  channelUrl: string | null
-  channelAvatar: string | null
-  /** "15:25", as YouTube shows it. */
-  duration: string | null
-  /** "3.7M views", as of the last import. */
-  views: string | null
-  /** "4 years ago" as of an import without an API key; publishedAt (epoch ms) comes from the Data API. */
-  published: string | null
-  publishedAt: number | null
-  /**
-   * The thumbnail downloaded into the library (largest YouTube has), and a 480×360 one for the grid; null until
-   * downloaded (show YouTube's own meanwhile). thumbSize: maxres = 1280×720, sd = 640×480, hq = 480×360, none =
-   * YouTube has none.
-   */
-  thumbUrl: string | null
-  thumbSmallUrl: string | null
-  thumbSize: 'maxres' | 'sd' | 'hq' | 'none' | null
-  /**
-   * When it was added to a playlist (epoch ms) and that local day: from the Data API, or without an API key,
-   * when an import first saw it.
-   */
-  addedAt: number
-  addedDate: string
-  /** First imported (epoch ms). */
-  importedAt: number
-  /** Tag paths, primary first. These are YouTube tags, separate from the journal's. */
-  tags: string[]
-  /** Notes or images were added. */
-  hasNotes: boolean
-}
-
-export type YtImageSection = 'notes' | 'comments'
-
-export interface YtVideoDTO extends YtVideoSummary {
+export interface ChatMessage {
+  role: 'user' | 'assistant'
   /** Markdown. */
-  notes: string
-  /** Notes image shown large. */
-  activeImageId: string | null
-  images: ImageDTO[]
-  /** Comments worth keeping (markdown), with their screenshots. */
-  comments: string
-  commentsActiveImageId: string | null
-  commentImages: ImageDTO[]
+  text: string
+  /** Epoch ms, when the source records it. */
+  ts: number | null
+  tools?: ChatTool[]
+  /** Files sent with a prompt. */
+  attachments?: ChatAttachment[]
 }
 
-export interface YtLibraryDTO {
-  videos: YtVideoSummary[]
-  /** Videos tagged with exactly each path (as TagInfo, with `archived` always 0). */
-  tags: TagInfo[]
+export interface ChatAttachment {
+  name: string
+  /** Kind, type, size or pages, e.g. "document · 3 pages". */
+  meta?: string
+  /** Text the AI app extracted from the file (.md, .docx, .txt…). */
+  text?: string
 }
 
-export interface YtSettingsDTO {
-  auto: boolean
-  /** The key's last characters ("…x7Qa"), or null without one. */
-  apiKey: string | null
-  /** The key comes from YOUTUBE_API_KEY, not the settings window. */
-  apiKeyFromEnv: boolean
-}
-
-export interface YtImportResult {
-  playlistId: string
-  title: string
-  /** Videos in the playlist now. */
+export interface ImportCounts {
   found: number
-  /** New to the catalog. */
-  added: number
-  /** Known videos whose added date moved earlier (a real date from the Data API). */
-  redated: number
-  /** Private or deleted videos in the playlist, left out. */
-  unavailable: number
-  /** Added dates came from the Data API (an API key is set). */
-  dated: boolean
-  error: string | null
+  created: number
+  updated: number
+  unchanged: number
+  errors: string[]
 }
 
-/** Thumbnail downloads (they run in the background after an import). */
-export interface YtThumbStatus {
-  running: boolean
-  done: number
-  total: number
-  /** Failed this run; tried again at the next import or start. */
-  failed: number
-  /** Videos still without a downloaded thumbnail. */
-  pending: number
-  error: string | null
+export type ImportReport = Partial<Record<ChatSource, ImportCounts>>
+
+export interface ChatSourceInfo {
+  source: ChatSource
+  /** Locations scanned automatically (existing ones only). */
+  paths: string[]
+  /** How to get chats from this source into the app. */
+  hint: string
+  /** Signed in for live sync (claude.ai, desktop app only); absent when the source has no live sync. */
+  connected?: boolean
 }
 
-// ── Reddit and Bookmarks canvas tabs (pages captured by the Chrome extension) ──
-
-export type CaptureKind = 'reddit' | 'bookmark'
-export type CaptureSection = 'notes' | 'comments'
-
-/** A capture in the listing. */
-export interface CaptureSummary {
+/** One chat in the AI history: what it was, not its transcript (that stays in logcadence). */
+export interface AiChatDTO {
   id: string
-  kind: CaptureKind
-  url: string
+  source: ChatSource
+  model: string | null
   title: string
-  /** A bookmark's host ("example.com"); a Reddit post's subreddit ("r/selfhosted"). */
-  site: string
-  /** Favicon, or the subreddit's icon. */
-  iconUrl: string | null
-  /** The whole screenshot, and the top of it (480 px wide) for the grid. */
-  screenshotUrl: string
-  thumbUrl: string | null
-  width: number | null
-  height: number | null
-  /** Reddit posts, as the page showed them when captured. */
-  author: string | null
-  score: number | null
-  commentCount: number | null
-  postedAt: number | null
-  /** First captured (epoch ms) and that local day. */
-  capturedAt: number
-  capturedDate: string
-  /** Last edited or captured again. */
+  startedAt: number
   updatedAt: number
-  /** Tag paths, primary first: the tab's own tags. */
-  tags: string[]
-  /** Notes or note images were added. */
-  hasNotes: boolean
-  /** Comments or comment screenshots were added. */
-  hasComments: boolean
+  /** Number of prompts. */
+  turns: number
+  /** Where the chat lives at its source (claude.ai), when it has a web address. */
+  url: string | null
+  /** The same chat in logcadence's AI tab (both apps key chats as `source:externalId`). */
+  logcadenceUrl: string
 }
 
-export interface CaptureDTO extends CaptureSummary {
-  notes: string
-  activeImageId: string | null
-  images: ImageDTO[]
-  comments: string
-  commentsActiveImageId: string | null
-  commentImages: ImageDTO[]
-}
+// ── Digital tab: browsing and YouTube ───────────────────────────────────────
 
-export interface CaptureLibraryDTO {
-  items: CaptureSummary[]
-  /** Captures tagged with exactly each path (as TagInfo, with `archived` always 0). */
-  tags: TagInfo[]
-}
-
-export interface UpdateCaptureBody {
-  notes?: string
-  comments?: string
-  tags?: string[]
-  activeImageId?: string | null
-  commentsActiveImageId?: string | null
-}
-
-/** What the extension sends to POST /api/capture. Images are data: urls (jpeg, png or webp). */
-export interface CaptureRequest {
-  /** reddit: a post; bookmark: any page; comment: a screenshot for the comments of a Reddit post already captured. */
-  target: CaptureKind | 'comment'
-  url: string
+export interface WebVisitDTO {
+  id: number
+  at: number
   title: string
-  image: string
-  /** The top of the image, 480 px wide, for the grid. */
-  thumb?: string
-  width?: number
-  height?: number
-  /** Favicon, or the subreddit's icon. */
-  icon?: string
-  /** Read from a Reddit post's page. */
-  post?: { subreddit?: string; author?: string; score?: number; comments?: number; postedAt?: number }
+  url: string
+  /** Chrome profile the visit came from ("Default", "Profile 1"…). */
+  profile: string
 }
 
-export interface CaptureResult {
-  kind: CaptureKind
+export interface YtWatchDTO {
+  id: number
+  at: number
+  videoId: string
+  title: string
+  /** Null until known: Takeout has it, a Chrome visit is filled in from YouTube's oEmbed. */
+  channel: string | null
+  url: string
+  source: 'chrome' | 'takeout'
+}
+
+export interface ScanReport {
+  added: number
+  errors: string[]
+}
+
+// ── Tasks and Progress ──────────────────────────────────────────────────────
+
+export interface ProjectDTO {
   id: string
   title: string
-  /** False when the page was captured before: its screenshot was replaced. */
-  created: boolean
-  /** The image went to the post's comments. */
-  comment: boolean
+  color: string | null
+  archived: boolean
+  position: number
 }
 
-export interface UpdateYtVideoBody {
-  notes?: string
-  comments?: string
-  tags?: string[]
-  activeImageId?: string | null
-  commentsActiveImageId?: string | null
+export interface TaskDTO {
+  id: string
+  projectId: string
+  text: string
+  done: boolean
+  /** Epoch ms it was ticked; null while open. */
+  doneAt: number | null
+  /** Bullet depth, 0 = top level. */
+  indent: number
+  position: number
+  /** YYYY-MM-DD, optional. */
+  due: string | null
+}
+
+/** A line of progress on a project, written for a day (Progress tab). */
+export interface ProgressNoteDTO {
+  id: string
+  projectId: string
+  date: string
+  text: string
+}
+
+/** A day's progress on a project: the tasks done that day and the notes written for it. */
+export interface ProgressItem {
+  projectId: string
+  date: string
+  kind: 'task' | 'note'
+  id: string
+  text: string
+}
+
+// ── Calendar ────────────────────────────────────────────────────────────────
+
+export type Recurrence = 'none' | 'daily' | 'weekly' | 'monthly'
+
+export interface EventDTO {
+  id: string
+  title: string
+  /** Epoch ms; an all-day event spans local midnights. */
+  startAt: number
+  endAt: number
+  allDay: boolean
+  location: string
+  notes: string
+  recurrence: Recurrence
+  /** Last day a recurring event repeats (YYYY-MM-DD); null runs on. */
+  until: string | null
+}
+
+/** One showing of an event in a range: recurring events have one per repeat. */
+export interface OccurrenceDTO {
+  eventId: string
+  title: string
+  startAt: number
+  endAt: number
+  allDay: boolean
+  location: string
+  recurring: boolean
+}
+
+export type EventBody = Omit<EventDTO, 'id'>
+
+// ── Finance ─────────────────────────────────────────────────────────────────
+
+export interface AccountDTO {
+  id: string
+  name: string
+  currency: string
+}
+
+export interface TransactionDTO {
+  id: string
+  accountId: string | null
+  date: string
+  /** Cents; negative is money out. */
+  amount: number
+  payee: string
+  category: string
+  notes: string
+  source: 'manual' | 'csv' | 'scheduled'
+}
+
+export type Cadence = 'weekly' | 'monthly' | 'quarterly' | 'yearly'
+
+export interface ScheduledPaymentDTO {
+  id: string
+  payee: string
+  /** Cents; negative is money out. */
+  amount: number
+  category: string
+  accountId: string | null
+  cadence: Cadence
+  /** YYYY-MM-DD of the next payment. */
+  nextDue: string
+  archived: boolean
+}
+
+/** How a bank statement's columns were read (Finance → Import). */
+export interface CsvMapping {
+  date: number
+  description: number
+  /** One signed amount column, or separate debit/credit columns. */
+  amount: number | null
+  debit: number | null
+  credit: number | null
+}
+
+export interface CsvPreview {
+  headers: string[]
+  mapping: CsvMapping
+  rows: { date: string; payee: string; amount: number; duplicate: boolean }[]
+  /** Lines that could not be read (no date or amount). */
+  skipped: number
+}
+
+export interface MonthSummary {
+  month: string // YYYY-MM
+  income: number
+  spent: number
+  byCategory: { category: string; amount: number }[]
+}
+
+// ── Communications ──────────────────────────────────────────────────────────
+
+export type Channel = 'email' | 'sms' | 'call' | 'whatsapp'
+export const CHANNELS: Channel[] = ['email', 'sms', 'call', 'whatsapp']
+
+export interface MessageDTO {
+  id: string
+  channel: Channel
+  direction: 'out' | 'in'
+  /** Who it was to (or from): a name, number or address. */
+  counterpart: string
+  subject: string
+  /** The text, or the start of it. */
+  snippet: string
+  at: number
+  /** Calls only. */
+  durationS: number | null
+}
+
+export interface CommsImportResult {
+  added: number
+  duplicates: number
+  errors: string[]
 }

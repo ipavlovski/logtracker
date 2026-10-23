@@ -44,7 +44,7 @@ function UpdatesWindow() {
         {app && (
           <span className={styles.muted}>
             Installed <b>{versionLabel(app.version)}</b>
-            {app.channel === 'dev' && ' · LogcadenceDev'}
+            {app.channel === 'dev' && ' · LogtrackerDev'}
           </span>
         )}
         <div className={styles.headerActions}>
@@ -108,7 +108,7 @@ function InstallAction({ release }: { release: Release }) {
   const { app, status } = useStore(updatesStore, (s) => s)
   const [requested, setRequested] = useState<string | null>(null)
   if (!app) return <p className={styles.note}>Updates are installed from the desktop app.</p>
-  if (app.channel === 'dev') return <p className={styles.note}>This is LogcadenceDev, which is updated by pnpm preview. Install releases in Logcadence.</p>
+  if (app.channel === 'dev') return <p className={styles.note}>This is LogtrackerDev, which is updated by pnpm preview. Install releases in Logtracker.</p>
 
   const cmp = compareVersions(release.version, app.version)
   if (cmp === 0) return <p className={styles.note}>This is the installed version.</p>

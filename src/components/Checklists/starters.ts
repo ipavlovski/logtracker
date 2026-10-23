@@ -6,36 +6,29 @@ type Starter = Pick<ChecklistBody, 'title' | 'items'>
 
 export const STARTERS: Starter[] = [
   {
-    title: 'Reddit',
+    title: 'Projects',
     items: [
-      { label: 'Review subreddits', target: 25, source: null },
-      { label: 'Save posts', target: 50, source: 'reddit-posts' },
-      { label: 'Write comments', target: 20, source: null },
+      { label: 'Finish tasks', target: 3, source: 'tasks-done' },
+      { label: 'Write a progress note', target: 1, source: null },
     ],
   },
   {
-    title: 'YouTube',
-    items: [{ label: 'Process saved videos: comments and mp4 segments', target: 30, source: 'youtube-videos' }],
+    title: 'Learning',
+    items: [
+      { label: 'Watch talks or tutorials', target: 2, source: 'youtube-watched' },
+      { label: 'Work through problems with AI', target: 5, source: 'ai-prompts' },
+    ],
   },
   {
-    title: 'Website library',
-    items: [{ label: 'Add and annotate websites', target: 10, source: 'bookmarks' }],
-  },
-  {
-    title: 'SEO',
-    items: [{ label: 'Complete the daily SEO dashboard tasks', target: 1, source: null }],
-  },
-  {
-    title: 'Logcadence',
+    title: 'Logtracker',
     items: [
       { label: 'Annotate the map', target: 1, source: null },
       { label: 'Annotate activity', target: 1, source: null },
-      { label: 'Annotate progress', target: 1, source: null },
-      { label: 'Annotate checklists', target: 1, source: null },
-      { label: 'Clean up notes', target: 1, source: null },
+      { label: 'Log expenses', target: 1, source: null },
       { label: 'Mark out sleep from the previous day', target: 1, source: null },
     ],
   },
 ]
 
+/** A starter as a new checklist, due every day from `startDate`. */
 export const starterBody = (s: Starter, startDate: string): ChecklistBody => ({ ...s, startDate, endDate: null, weekdays: EVERY_DAY })

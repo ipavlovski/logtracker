@@ -36,13 +36,13 @@ describe('versions', () => {
 
   it('reads GitHub releases, skipping drafts and other tags', () => {
     const list = [
-      { tag_name: 'v0.2.0.2', name: 'Logcadence 0.2.0.2 (dev build)', body: '## Changes', prerelease: true, draft: false, published_at: '2026-10-03T12:00:00Z', html_url: 'u' },
+      { tag_name: 'v0.2.0.2', name: 'Logtracker 0.2.0.2 (dev build)', body: '## Changes', prerelease: true, draft: false, published_at: '2026-10-03T12:00:00Z', html_url: 'u' },
       { tag_name: 'v0.2.0.3', draft: true },
       { tag_name: 'nightly', draft: false },
       { tag_name: 'v0.1.0', name: '', body: null, draft: false, published_at: '2026-10-01T12:00:00Z', html_url: 'v' },
     ]
     expect(parseReleases(list).map((r) => [r.tag, r.version, r.dev, r.title])).toEqual([
-      ['v0.2.0.2', '0.2.0-dev.2', true, 'Logcadence 0.2.0.2 (dev build)'],
+      ['v0.2.0.2', '0.2.0-dev.2', true, 'Logtracker 0.2.0.2 (dev build)'],
       ['v0.1.0', '0.1.0', false, 'v0.1.0'],
     ])
   })
