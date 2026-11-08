@@ -24,6 +24,12 @@ export interface TrayPrefs {
   recordingPaused: boolean
 }
 
+/** The window buttons Windows draws over the page's top bar. */
+export interface TitleBarColors {
+  color: string
+  symbolColor: string
+}
+
 export interface DesktopApi {
   platform: string
   appInfo(): Promise<AppInfo>
@@ -41,6 +47,8 @@ export interface DesktopApi {
   connectClaude(): Promise<boolean>
   /** Signs the app out of claude.ai. */
   disconnectClaude(): Promise<void>
+  /** Recolours the window buttons to the theme. */
+  setTitleBar(colors: TitleBarColors): Promise<void>
 }
 
 declare global {

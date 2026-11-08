@@ -5,15 +5,34 @@ import { createStore, persistedStore } from './store.ts'
 export const TABS = ['dashboard', 'checklists', 'tasks', 'progress', 'calendar', 'finance', 'comms', 'digital', 'activity', 'map'] as const
 export type TabId = (typeof TABS)[number]
 
+export const TAB_TITLES: Record<TabId, string> = {
+  dashboard: 'Dashboard',
+  checklists: 'Checklists',
+  tasks: 'Tasks',
+  progress: 'Progress',
+  calendar: 'Calendar',
+  finance: 'Finance',
+  comms: 'Communications',
+  digital: 'Digital activity',
+  activity: 'Activity',
+  map: 'Map',
+}
+
 interface UiState {
   settings: boolean
+  /** The keyboard shortcuts list (Ctrl+/). */
+  shortcuts: boolean
   toast: { id: number; message: string } | null
 }
 
-export const uiStore = createStore<UiState>({ settings: false, toast: null })
+export const uiStore = createStore<UiState>({ settings: false, shortcuts: false, toast: null })
 
 export function openSettings(open: boolean) {
   uiStore.set((s) => ({ ...s, settings: open }))
+}
+
+export function openShortcuts(open: boolean) {
+  uiStore.set((s) => ({ ...s, shortcuts: open }))
 }
 
 let toastId = 0

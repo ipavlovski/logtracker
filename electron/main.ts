@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, Menu, powerMonitor, session, shell, dialog, type WebContents } from 'electron'
 import path from 'node:path'
-import type { AppInfo, TrayPrefs, UpdateStatus } from '../shared/desktop.ts'
+import type { AppInfo, TitleBarColors, TrayPrefs, UpdateStatus } from '../shared/desktop.ts'
 import type { RunningServer } from '../server/start.ts'
 import { APP_NAME, BUILD_LABEL, IS_DEV_CHANNEL, PORT } from './channel.ts'
 import { claudeWebClient, connectClaude, disconnectClaude } from './claudeWeb.ts'
@@ -27,6 +27,8 @@ const RESOURCES = app.isPackaged ? process.resourcesPath : app.getAppPath()
 process.env.LOGTRACKER_MIGRATIONS_DIR = app.isPackaged ? path.join(RESOURCES, 'migrations') : path.join(RESOURCES, 'server/db/migrations')
 // Started with Windows: stay in the tray.
 const START_HIDDEN = process.argv.includes('--hidden')
+// Matches --topbar-h in src/styles/global.css.
+const TITLE_BAR_HEIGHT = 40
 
 let server: RunningServer | undefined
 let win: BrowserWindow | undefined
@@ -60,7 +62,7 @@ async function main() {
   if (readConfig().recordingPaused) server.activity?.stop()
   watchPower()
 
-  setMenu()
+  Menu.setApplicationMenu(null)
   createTray({
     show: showWindow,
     quit: () => app.quit(),
@@ -93,8 +95,11 @@ function showWindow() {
     height: 860,
     show: false,
     backgroundColor: '#282c34',
-    autoHideMenuBar: true,
     title: APP_NAME,
+    // The page's top bar is the title bar: Windows draws only its min/max/close buttons over it (the page
+    // recolours them to the theme through set-title-bar).
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#191c21', symbolColor: '#7f848e', height: TITLE_BAR_HEIGHT },
     webPreferences: { preload: path.join(import.meta.dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   })
   if (IS_DEV_CHANNEL) {
@@ -110,6 +115,7 @@ function showWindow() {
   })
   win.on('closed', () => (win = undefined))
   guardNavigation(win.webContents)
+  viewShortcuts(win.webContents)
   win.webContents.on('did-finish-load', () => send('update-status', updateStatus()))
   // Vite may still be starting in dev.
   if (DEV_URL) win.webContents.on('did-fail-load', () => setTimeout(() => win?.loadURL(APP_URL), 500))
@@ -132,21 +138,24 @@ function guardNavigation(wc: WebContents) {
   })
 }
 
-function setMenu() {
-  Menu.setApplicationMenu(
-    Menu.buildFromTemplate([
-      { label: 'File', submenu: [{ label: 'Close window', accelerator: 'CmdOrCtrl+W', click: () => win?.hide() }, { type: 'separator' }, { label: `Quit ${APP_NAME}`, accelerator: 'CmdOrCtrl+Q', click: () => app.quit() }] },
-      { label: 'View', submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
-      {
-        label: 'Help',
-        submenu: [
-          { label: 'Check for updates…', click: () => void checkForUpdates() },
-          { label: 'Show data folder', click: () => void shell.openPath(process.env.LOGTRACKER_DATA_DIR!) },
-          { label: `Version ${app.getVersion()}`, enabled: false },
-        ],
-      },
-    ]),
-  )
+/** No menu bar (the page's top bar is the title bar): the view shortcuts are handled here instead. Ctrl+0 is the
+ *  page's (the Map tab), so resetting the zoom is Ctrl+Shift+0. The page's Ctrl+/ list shows these too. */
+function viewShortcuts(wc: WebContents) {
+  wc.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown' || input.alt || input.meta) return
+    const ctrl = input.control
+    const zoom = (step: number) => wc.setZoomLevel(step ? Math.max(-3, Math.min(3, wc.getZoomLevel() + step)) : 0)
+    let act: (() => void) | undefined
+    if ((ctrl && !input.shift && input.code === 'KeyR') || (!ctrl && input.key === 'F5')) act = () => wc.reload()
+    else if ((ctrl && input.shift && input.code === 'KeyI') || (!ctrl && input.key === 'F12')) act = () => wc.toggleDevTools()
+    else if (ctrl && (input.code === 'Equal' || input.code === 'NumpadAdd')) act = () => zoom(0.5)
+    else if (ctrl && (input.code === 'Minus' || input.code === 'NumpadSubtract')) act = () => zoom(-0.5)
+    else if (ctrl && input.shift && input.code === 'Digit0') act = () => zoom(0)
+    else if (!ctrl && !input.shift && input.key === 'F11') act = () => win?.setFullScreen(!win.isFullScreen())
+    if (!act) return
+    e.preventDefault()
+    act()
+  })
 }
 
 // ── tray settings ───────────────────────────────────────────────────────────
@@ -192,6 +201,9 @@ function registerIpc() {
   ipcMain.handle('show-data-folder', () => void shell.openPath(process.env.LOGTRACKER_DATA_DIR ?? dataDir()))
   ipcMain.handle('claude-connect', () => connectClaude(win))
   ipcMain.handle('claude-disconnect', () => disconnectClaude())
+  ipcMain.handle('set-title-bar', (_e, c: TitleBarColors) => {
+    if (win && !win.isDestroyed()) win.setTitleBarOverlay({ color: c.color, symbolColor: c.symbolColor, height: TITLE_BAR_HEIGHT })
+  })
 }
 
 function send(channel: string, value: UpdateStatus) {

@@ -21,6 +21,7 @@ const api: DesktopApi = {
   showDataFolder: () => ipcRenderer.invoke('show-data-folder'),
   connectClaude: () => ipcRenderer.invoke('claude-connect'),
   disconnectClaude: () => ipcRenderer.invoke('claude-disconnect'),
+  setTitleBar: (colors) => ipcRenderer.invoke('set-title-bar', colors),
 }
 
 contextBridge.exposeInMainWorld('desktop', api)

@@ -9,28 +9,21 @@ import { Digital } from './components/Digital/Digital.tsx'
 import { Finance } from './components/Finance/Finance.tsx'
 import { Progress } from './components/Progress/Progress.tsx'
 import { Settings } from './components/Settings/Settings.tsx'
+import { Shortcuts } from './components/Shortcuts/Shortcuts.tsx'
 import { Tasks } from './components/Tasks/Tasks.tsx'
 import { Updates } from './components/Updates/Updates.tsx'
 import { SETTINGS_ICON, TAB_ICONS } from './icons.tsx'
 import { useStore } from './state/store.ts'
-import { openSettings, openTab, prefsStore, TABS, uiStore, type TabId } from './state/ui.ts'
+import { openSettings, openShortcuts, openTab, prefsStore, TAB_TITLES, TABS, uiStore, type TabId } from './state/ui.ts'
 import { updatesStore } from './state/updates.ts'
 import styles from './App.module.css'
 
-// One window, one tab at a time: the tab bar on the left, the tab filling the rest.
+// One window, one tab at a time: a top bar (which is also the window's title bar in the desktop app) with the
+// logo, which opens the Dashboard, and the other tabs in a row; the open tab fills the rest.
 
-const TAB_TITLES: Record<TabId, string> = {
-  dashboard: 'Dashboard',
-  checklists: 'Checklists',
-  tasks: 'Tasks',
-  progress: 'Progress',
-  calendar: 'Calendar',
-  finance: 'Finance',
-  comms: 'Communications',
-  digital: 'Digital activity',
-  activity: 'Activity',
-  map: 'Map',
-}
+// Shorter names for the top bar; the full title is the button's tooltip.
+const TAB_LABELS: Partial<Record<TabId, string>> = { comms: 'Comms', digital: 'Digital' }
+
 
 // MapLibre + deck.gl are large: loaded only when the tab opens.
 const MapTab = lazy(() => import('./components/Map/MapTab.tsx').then((m) => ({ default: m.MapTab })))
@@ -55,15 +48,22 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
+    // The window buttons Windows draws over the top bar take the theme's colours.
+    const css = getComputedStyle(document.documentElement)
+    void window.desktop?.setTitleBar({ color: css.getPropertyValue('--bg-2').trim(), symbolColor: css.getPropertyValue('--text').trim() })
   }, [theme])
 
-  // Ctrl+1…9, 0 switch tabs; Ctrl+, opens Settings.
+  // Ctrl+1…9, 0 switch tabs; Ctrl+, opens Settings; Ctrl+/ lists the shortcuts (keep Shortcuts.tsx in step).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
       if (e.key === ',') {
         e.preventDefault()
         openSettings(!uiStore.get().settings)
+      }
+      if (e.key === '/' || e.code === 'Slash') {
+        e.preventDefault()
+        openShortcuts(!uiStore.get().shortcuts)
       }
       const n = '1234567890'.indexOf(e.key)
       if (n >= 0 && TABS[n]) {
@@ -77,23 +77,29 @@ export function App() {
 
   return (
     <div className={styles.app}>
-      <nav className={styles.tabs} role="tablist" aria-orientation="vertical">
-        <span className={styles.brand}>logtracker</span>
-        {TABS.map((t, i) => (
-          <button key={t} role="tab" aria-selected={t === tab} className={t === tab ? styles.active : ''} onClick={() => openTab(t)} title={`${TAB_TITLES[t]} (Ctrl+${(i + 1) % 10})`}>
-            {TAB_ICONS[t]}
-            <span>{TAB_TITLES[t]}</span>
-          </button>
-        ))}
-        <span className={styles.spacer} />
+      <header className={styles.topbar}>
+        <button className={`${styles.brand} ${tab === 'dashboard' ? styles.active : ''}`} aria-current={tab === 'dashboard' ? 'page' : undefined} onClick={() => openTab('dashboard')} title="Dashboard (Ctrl+1)">
+          logtracker
+        </button>
+        <nav className={styles.tabs} role="tablist">
+          {TABS.map((t, i) =>
+            t === 'dashboard' ? null : (
+              <button key={t} role="tab" aria-selected={t === tab} className={t === tab ? styles.active : ''} onClick={() => openTab(t)} title={`${TAB_TITLES[t]} (Ctrl+${(i + 1) % 10})`}>
+                {TAB_ICONS[t]}
+                <span>{TAB_LABELS[t] ?? TAB_TITLES[t]}</span>
+              </button>
+            ),
+          )}
+        </nav>
         <SettingsButton />
-      </nav>
+      </header>
       <main className={styles.main}>
         <Suspense fallback={null}>
           <View key={tab} />
         </Suspense>
       </main>
       <Settings />
+      <Shortcuts />
       <Updates />
       <UpdatePrompt />
       <Toast />
@@ -106,9 +112,8 @@ function SettingsButton() {
   const state = useStore(updatesStore, (s) => s.status?.state)
   const pending = state === 'available' || state === 'downloading' || state === 'ready'
   return (
-    <button onClick={() => openSettings(true)} title={pending ? 'Settings (Ctrl+,): an update is downloading or ready' : 'Settings (Ctrl+,)'}>
+    <button className={styles.icon} onClick={() => openSettings(true)} title={pending ? 'Settings (Ctrl+,): an update is downloading or ready' : 'Settings (Ctrl+,)'}>
       {SETTINGS_ICON}
-      <span>Settings</span>
       {pending && <i className={styles.badge} />}
     </button>
   )
