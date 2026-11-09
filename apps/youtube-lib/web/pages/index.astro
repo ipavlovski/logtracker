@@ -1,0 +1,10 @@
+---
+// The catalog: every video, newest first, and the page of the open one (?v=<id>). The island fetches from /api;
+// it refetches when the window regains focus, so tags set through the MCP server show up.
+import { App } from '../components/App.tsx'
+import Page from '../layouts/Page.astro'
+---
+
+<Page title="YouTube library">
+  <App client:only="react" />
+</Page>

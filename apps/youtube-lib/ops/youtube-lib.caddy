@@ -1,0 +1,5 @@
+# Installed to /etc/caddy/conf.d/ by ops/setup-local.sh. *.localhost resolves to loopback in browsers,
+# and WSL forwards localhost to Windows, so this works from a Windows browser without a hosts entry.
+http://youtube.localhost {
+	reverse_proxy 127.0.0.1:4440
+}

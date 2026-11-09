@@ -1,0 +1,31 @@
+/* Tag operation dialogs */
+
+.dialogText {
+  margin: 0 0 10px;
+  color: var(--text-muted);
+}
+
+.dialogText b {
+  color: var(--tag);
+}
+
+.dialogInput {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  border-radius: var(--radius);
+  padding: 6px 8px;
+  outline: none;
+}
+
+.dialogInput:focus-within,
+.dialogInput:focus {
+  border-color: var(--accent);
+}
+
+.hint {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}

@@ -1,0 +1,45 @@
+{
+  "name": "youtube-lib",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A catalog of YouTube videos imported from playlists, with notes, kept comments and tags",
+  "type": "module",
+  "packageManager": "pnpm@11.20.0",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "start": "NODE_ENV=production YTLIB_ROOT=$PWD PORT=${PORT:-5200} node dist/server/entry.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "mcp": "tsx mcp/server.ts",
+    "import:logcadence": "tsx scripts/import-logcadence.ts",
+    "release": "tsx scripts/release.ts",
+    "setup:local": "bash ops/setup-local.sh"
+  },
+  "dependencies": {
+    "@astrojs/node": "^11.1.9",
+    "@astrojs/react": "^7.1.2",
+    "@fontsource-variable/newsreader": "^5.3.0",
+    "@fontsource/dm-mono": "^5.3.0",
+    "@hono/node-server": "^2.1.6",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "astro": "^7.4.5",
+    "better-sqlite3": "^13.0.3",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.16",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.0"
+  }
+}

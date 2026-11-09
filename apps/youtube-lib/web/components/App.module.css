@@ -1,0 +1,25 @@
+:global(html),
+:global(body) {
+  height: 100%;
+  overflow: hidden;
+}
+
+.scroller {
+  height: 100vh;
+  overflow-y: auto;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  z-index: 60;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 6px 12px;
+  font-size: 13px;
+}

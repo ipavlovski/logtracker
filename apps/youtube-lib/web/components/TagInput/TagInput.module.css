@@ -1,0 +1,133 @@
+.wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-height: 24px;
+  cursor: text;
+}
+
+.chip {
+  font-family: var(--font-mono);
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid color-mix(in srgb, var(--tag) 55%, transparent);
+  background: color-mix(in srgb, var(--tag) 8%, transparent);
+  border-radius: 4px;
+  font-size: 12.5px;
+  line-height: 20px;
+}
+
+.chipLabel {
+  border: none;
+  background: none;
+  color: var(--tag);
+  padding: 0 2px 0 6px;
+  font-weight: inherit;
+}
+
+.chipLabel:hover {
+  text-decoration: underline;
+}
+
+.chipBtn {
+  border: none;
+  background: none;
+  color: var(--text-faint);
+  padding: 0 4px;
+  display: none;
+  font-size: 12px;
+}
+
+.chip:hover .chipBtn,
+.wrap:focus-within .chipBtn {
+  display: inline;
+}
+
+.chipBtn:hover {
+  color: var(--text);
+}
+
+.chip:not(:hover) .chipLabel {
+  padding-right: 6px;
+}
+
+.wrap:focus-within .chip .chipLabel {
+  padding-right: 2px;
+}
+
+.inputWrap {
+  position: relative;
+  flex: 1;
+  min-width: 90px;
+}
+
+.input {
+  width: 100%;
+  border: none;
+  background: none;
+  outline: none;
+  padding: 0;
+  font-size: 12.5px;
+  color: var(--tag);
+}
+
+.input::placeholder {
+  color: var(--text-faint);
+}
+
+/* The rest of the top suggestion, after the typed text (kept invisible to line it up with the input's). */
+.ghost {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  font-size: 12.5px;
+  color: var(--text-faint);
+  white-space: pre;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.typed {
+  visibility: hidden;
+}
+
+.faint {
+  color: var(--text-faint);
+}
+
+.suggest {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 50;
+  min-width: 220px;
+  max-width: 360px;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.option {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 3px 8px;
+  border-radius: 4px;
+  color: var(--tag);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selected {
+  background: var(--selection);
+}
