@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-time setup of the local install: main checked out at ~/apps/youtube-lib, run by the `youtube-lib` systemd
-# user service, served by Caddy as http://youtube.localhost, started with Windows.
+# user service, served by Caddy as http://yt.localhost, started with Windows.
 # Safe to re-run; every step skips itself when it's already done. The last steps use sudo.
 set -euo pipefail
 
@@ -53,13 +53,13 @@ sudo loginctl enable-linger "$USER"
 
 cat <<MSG
 
-✓ http://youtube.localhost
+✓ http://yt.localhost
 
 Point Claude Desktop's MCP entry at the install (then quit it from the tray and reopen):
 
   "youtube-lib": {
     "command": "wsl.exe",
     "args": ["-d", "$WSL_DISTRO_NAME", "--", "$local_dir/node_modules/.bin/tsx", "$local_dir/mcp/server.ts"],
-    "env": { "YTLIB_WEB_URL": "http://youtube.localhost" }
+    "env": { "YTLIB_WEB_URL": "http://yt.localhost" }
   }
 MSG

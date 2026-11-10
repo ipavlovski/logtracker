@@ -57,7 +57,7 @@ brings over what changed.
 
 | Branch | Where it runs | |
 | --- | --- | --- |
-| `main` | `~/apps/youtube-lib`, served at http://youtube.localhost | The local install, the one you use. The `youtube-lib` systemd user service runs the production build (`pnpm start`) on 127.0.0.1:4440 behind Caddy, and it starts with Windows. Its `data/` holds the real catalog, and Claude Desktop's MCP server writes there. |
+| `main` | `~/apps/youtube-lib`, served at http://yt.localhost | The local install, the one you use. The `youtube-lib` systemd user service runs the production build (`pnpm start`) on 127.0.0.1:4440 behind Caddy, and it starts with Windows. Its `data/` holds the real catalog, and Claude Desktop's MCP server writes there. |
 | `dev` | this checkout, `pnpm dev` on :5200 | Development. Its `data/` is its own. |
 
 **`pnpm release`**, run from `dev`:
@@ -90,7 +90,7 @@ fully quit Claude Desktop from the tray icon and reopen it.
 "youtube-lib": {
   "command": "wsl.exe",
   "args": ["-d", "Arch", "--", "/home/ip/apps/youtube-lib/node_modules/.bin/tsx", "/home/ip/apps/youtube-lib/mcp/server.ts"],
-  "env": { "YTLIB_WEB_URL": "http://youtube.localhost" }
+  "env": { "YTLIB_WEB_URL": "http://yt.localhost" }
 }
 ```
 

@@ -2,7 +2,7 @@
  * Release the current branch (normally `dev`) to the local install:
  *
  *   pnpm release    test this checkout, merge it into `main` in ~/apps/youtube-lib, build there, back up the
- *                   database and restart the `youtube-lib` systemd user service behind http://youtube.localhost.
+ *                   database and restart the `youtube-lib` systemd user service behind http://yt.localhost.
  *
  * The install's data/ (the real catalog) is git-ignored, so there is nothing to commit; it's backed up
  * to data/backups/ instead, because the restarted server applies any new migrations on startup.
@@ -84,4 +84,4 @@ await waitForServer()
 
 // pick up a merge commit made above, so the next release fast-forwards
 if (!gitOk(here, 'merge', '--ff-only', '-q', 'main')) console.warn(`! Couldn't fast-forward ${branch} to main; merge it yourself`)
-console.log(`\n✓ main @ ${git(LOCAL, 'rev-parse', '--short', 'HEAD')} is running at http://youtube.localhost`)
+console.log(`\n✓ main @ ${git(LOCAL, 'rev-parse', '--short', 'HEAD')} is running at http://yt.localhost`)
