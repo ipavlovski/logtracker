@@ -111,20 +111,21 @@ export function Youtube() {
       {jumpOpen && <JumpBox lib={lib.data} />}
       <div className={styles.frame}>
         <TopBar ref={top} onImport={() => setImportOpen(true)} />
-        {videoId ? (
-          <VideoPage key={videoId} id={videoId} lib={lib.data} />
-        ) : (
-          <div className={styles.body}>
-            {treeOpen && lib.data && lib.data.videos.length > 0 && (
-              <div className={styles.side}>
-                <TagTree lib={lib.data} />
-              </div>
-            )}
-            <div className={styles.content}>
-              <Listing top={top} lib={lib.data} loading={lib.loading} error={lib.error} onImport={() => setImportOpen(true)} />
+        {/* The tree stays beside a video too; choosing a tag there goes back to the listing. */}
+        <div className={styles.body}>
+          {treeOpen && lib.data && lib.data.videos.length > 0 && (
+            <div className={styles.side}>
+              <TagTree lib={lib.data} />
             </div>
+          )}
+          <div className={styles.content}>
+            {videoId ? (
+              <VideoPage key={videoId} id={videoId} lib={lib.data} />
+            ) : (
+              <Listing top={top} lib={lib.data} loading={lib.loading} error={lib.error} onImport={() => setImportOpen(true)} />
+            )}
           </div>
-        )}
+        </div>
       </div>
       {importOpen && <YoutubeImport onClose={() => setImportOpen(false)} />}
     </>
@@ -330,15 +331,12 @@ function TopBar({ ref, onImport }: { ref: Ref<HTMLElement>; onImport: () => void
   const query = useStore(youtubeStore, (s) => s.query)
   const canBack = useStore(youtubeStore, (s) => s.hIndex > 0)
   const canForward = useStore(youtubeStore, (s) => s.hIndex < s.history.length - 1)
-  const listing = useStore(youtubeStore, (s) => s.videoId === null)
   const treeOpen = useStore(tagTreeStore, (s) => s.open)
   return (
     <header ref={ref} className={styles.top}>
-      {listing && (
-        <button className={styles.menuButton} onClick={toggleTagTree} aria-pressed={treeOpen} title={treeOpen ? 'Hide the tags' : 'Show the tags'}>
-          <MenuIcon />
-        </button>
-      )}
+      <button className={styles.menuButton} onClick={toggleTagTree} aria-pressed={treeOpen} title={treeOpen ? 'Hide the tags' : 'Show the tags'}>
+        <MenuIcon />
+      </button>
       <button className={styles.brand} onClick={goYtHome} title="Back to the top (Alt+← returns)">
         <PlayLogo />
         <span>YouTube</span>
