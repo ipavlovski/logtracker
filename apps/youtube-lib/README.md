@@ -7,7 +7,7 @@ with its thumbnail, notes and kept comments. Claude Desktop reads and tags the c
 The catalog used to be Logcadence's YouTube tab, and the UI is the same:
 
 - **Search**: words match the title, the channel or the tags. `@name` matches a channel.
-- **Filters**: tag chips, "untagged", and the channel bar (click a channel's avatar).
+- **Filters**: the tag tree on the left (All videos, Untagged, and every tag path with how many videos it shows; ☰ hides it), and the channel bar (click a channel's avatar).
 - **Navigation**: Alt+←/→ walk back and forward, Ctrl+J jumps to a date, and Esc on a video goes back to the listing.
 - **Tags**: on a tag's listing, **Rename / merge** and **Delete tag** change it on every video. Tags are paths like `build/well/drilling`, and a filter on `build` includes everything under it.
 - **Notes and comments**: click to write markdown. Images, gifs (stored as mp4) and screen recordings can be pasted or dropped in.

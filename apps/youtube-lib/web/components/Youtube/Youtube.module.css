@@ -243,45 +243,51 @@
   cursor: default;
 }
 
-/* ── chips ── */
+/* ── layout: the tag tree beside the listing ── */
 
-.chips {
-  position: sticky;
-  top: 56px;
-  z-index: 2;
+.body {
   display: flex;
-  gap: 12px;
-  padding: 8px 16px 12px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  background: var(--bg);
 }
 
-.chip {
+/* Stretches to the listing's height, so the tree inside it can stick under the top bar. */
+.side {
   flex-shrink: 0;
-  height: 32px;
-  padding: 0 12px;
+  z-index: 2;
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+  padding-top: 8px;
+}
+
+/* Narrow: the tree lies over the grid instead of taking room from it (TagTree's NARROW matches this). */
+@container (max-width: 719px) {
+  .side {
+    width: 0;
+  }
+
+  .side > * {
+    box-shadow: var(--shadow);
+  }
+}
+
+.menuButton {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  margin-right: -8px;
+  padding: 0;
   border: none;
-  border-radius: 8px;
+  border-radius: 50%;
+  background: none;
+  color: var(--text);
+}
+
+.menuButton:hover {
   background: var(--yt-chip);
-  font: 500 14px var(--yt-font);
-  white-space: nowrap;
-}
-
-.chip:hover {
-  background: var(--yt-chip-hover);
-}
-
-.tagChip {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  color: var(--tag);
-}
-
-.chipOn,
-.chipOn:hover {
-  background: var(--text);
-  color: var(--bg);
 }
 
 .tagBar {

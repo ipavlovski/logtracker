@@ -32,6 +32,7 @@ import { Markdown } from '../Markdown/Markdown.tsx'
 import { TagInput } from '../TagInput/TagInput.tsx'
 import { ThemeToggle } from '../ThemeToggle/ThemeToggle.tsx'
 import { startTagOp } from '../TagOp/tagOps.ts'
+import { MenuIcon, TagTree, tagTreeStore, toggleTagTree } from './TagTree.tsx'
 import { YoutubeImport } from './YoutubeImport.tsx'
 import styles from './Youtube.module.css'
 
@@ -100,6 +101,7 @@ export function Youtube() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   const [importOpen, setImportOpen] = useState(false)
+  const treeOpen = useStore(tagTreeStore, (s) => s.open)
   const lib = useLibrary()
   // The top bar stays over both the listing and a video; the listing measures its scroll position from it.
   const top = useRef<HTMLElement>(null)
@@ -109,7 +111,20 @@ export function Youtube() {
       {jumpOpen && <JumpBox lib={lib.data} />}
       <div className={styles.frame}>
         <TopBar ref={top} onImport={() => setImportOpen(true)} />
-        {videoId ? <VideoPage key={videoId} id={videoId} lib={lib.data} /> : <Listing top={top} lib={lib.data} loading={lib.loading} error={lib.error} onImport={() => setImportOpen(true)} />}
+        {videoId ? (
+          <VideoPage key={videoId} id={videoId} lib={lib.data} />
+        ) : (
+          <div className={styles.body}>
+            {treeOpen && lib.data && lib.data.videos.length > 0 && (
+              <div className={styles.side}>
+                <TagTree lib={lib.data} />
+              </div>
+            )}
+            <div className={styles.content}>
+              <Listing top={top} lib={lib.data} loading={lib.loading} error={lib.error} onImport={() => setImportOpen(true)} />
+            </div>
+          </div>
+        )}
       </div>
       {importOpen && <YoutubeImport onClose={() => setImportOpen(false)} />}
     </>
@@ -223,7 +238,6 @@ function Listing({ top, lib, loading, error, onImport }: ListingProps) {
 
   return (
     <>
-      {lib && lib.videos.length > 0 && <Chips lib={lib} filter={filter} />}
       {filter?.kind === 'tag' && lib && <TagActions path={filter.path} count={shown.length} />}
       {filter?.kind === 'channel' && lib && <ChannelBar name={filter.name} lib={lib} count={shown.length} />}
       {error && !lib ? (
@@ -316,8 +330,15 @@ function TopBar({ ref, onImport }: { ref: Ref<HTMLElement>; onImport: () => void
   const query = useStore(youtubeStore, (s) => s.query)
   const canBack = useStore(youtubeStore, (s) => s.hIndex > 0)
   const canForward = useStore(youtubeStore, (s) => s.hIndex < s.history.length - 1)
+  const listing = useStore(youtubeStore, (s) => s.videoId === null)
+  const treeOpen = useStore(tagTreeStore, (s) => s.open)
   return (
     <header ref={ref} className={styles.top}>
+      {listing && (
+        <button className={styles.menuButton} onClick={toggleTagTree} aria-pressed={treeOpen} title={treeOpen ? 'Hide the tags' : 'Show the tags'}>
+          <MenuIcon />
+        </button>
+      )}
       <button className={styles.brand} onClick={goYtHome} title="Back to the top (Alt+← returns)">
         <PlayLogo />
         <span>YouTube</span>
@@ -346,23 +367,6 @@ function TopBar({ ref, onImport }: { ref: Ref<HTMLElement>; onImport: () => void
         <ThemeToggle className={styles.iconButton} />
       </div>
     </header>
-  )
-}
-
-/** The tags in use (not their implied ancestors) and "untagged"; clicking the selected chip shows everything again. */
-function Chips({ lib, filter }: { lib: YtLibraryDTO; filter: YtFilter }) {
-  const is = (f: NonNullable<YtFilter>) => JSON.stringify(f) === JSON.stringify(filter)
-  const chip = (f: NonNullable<YtFilter>, label: string, title: string, cls = '') => (
-    <button key={JSON.stringify(f)} className={`${styles.chip} ${cls} ${is(f) ? styles.chipOn : ''}`} title={title} onClick={() => setYtFilter(is(f) ? null : f)}>
-      {label}
-    </button>
-  )
-  const active = lib.tags.filter((t) => t.active > 0)
-  return (
-    <nav className={styles.chips}>
-      {chip({ kind: 'untagged' }, 'untagged', 'Videos without tags')}
-      {active.map((t) => chip({ kind: 'tag', path: t.path }, `#${t.path}`, `${t.active} video${t.active === 1 ? '' : 's'} (with the tags under it, when filtering)`, styles.tagChip))}
-    </nav>
   )
 }
 

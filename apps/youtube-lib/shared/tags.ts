@@ -85,6 +85,17 @@ export function buildTagTree(infos: TagInfo[]): TagTreeNode[] {
   return roots
 }
 
+/** How many entries a filter on each path shows: each entry counts once per path its tags fall under. */
+export function tagCounts(entries: { tags: string[] }[]): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const e of entries) {
+    const paths = new Set<string>()
+    for (const t of e.tags) for (const p of [...ancestors(t), t]) paths.add(p)
+    for (const p of paths) counts.set(p, (counts.get(p) ?? 0) + 1)
+  }
+  return counts
+}
+
 /** Every path in the hierarchy, including virtual ancestors. */
 export function allTagPaths(infos: TagInfo[]): string[] {
   const set = new Set<string>()
