@@ -1,17 +1,20 @@
 import { useEffect, useMemo } from 'react'
-import { ancestors, buildTagTree, tagCounts, type TagTreeNode } from '../../../shared/tags.ts'
+import { ancestors, buildTagTree, SIGIL, tagCounts, type TagKind, type TagTreeNode } from '../../../shared/tags.ts'
 import type { YtLibraryDTO } from '../../../shared/types.ts'
 import { persistedStore, useStore } from '../../client/store.ts'
 import { setYtFilter, youtubeStore, type YtFilter } from '../../client/youtube.ts'
 import styles from './TagTree.module.css'
 
-// The tag taxonomy on the left of the listing: everything, the untagged videos, and every tag path as a tree.
+// The tree on the left of the listing: everything, the uncategorized videos, every category path, then every tag path.
 // Whether it's shown and which branches are open are kept per browser.
 
 interface TreeState {
   open: boolean
+  /** Open branches: category paths as they are, tag paths with their '#'. */
   expanded: string[]
 }
+
+const branchKey = (kind: TagKind, path: string) => (kind === 'tag' ? SIGIL.tag + path : path)
 
 /** Narrow enough that the tree overlays the grid instead of sitting beside it (matches the CSS). */
 const NARROW = '(max-width: 719px)'
@@ -45,35 +48,49 @@ export function TagTree({ lib }: { lib: YtLibraryDTO }) {
   const filter = useStore(youtubeStore, (s) => s.filter)
   const expanded = useStore(tagTreeStore, (s) => s.expanded)
   const open = new Set(expanded)
-  const roots = useMemo(() => buildTagTree(lib.tags.filter((t) => t.active > 0)), [lib])
-  const counts = useMemo(() => tagCounts(lib.videos), [lib])
-  const untagged = useMemo(() => lib.videos.filter((v) => !v.tags.length).length, [lib])
-  const selected = filter?.kind === 'tag' ? filter.path : null
+  const trees = useMemo(
+    () => ({
+      category: buildTagTree(lib.categories.filter((t) => t.active > 0)),
+      tag: buildTagTree(lib.tags.filter((t) => t.active > 0)),
+    }),
+    [lib],
+  )
+  const counts = useMemo(
+    () => ({
+      category: tagCounts(lib.videos.map((v) => ({ tags: v.category ? [v.category] : [] }))),
+      tag: tagCounts(lib.videos),
+    }),
+    [lib],
+  )
+  const uncategorized = useMemo(() => lib.videos.filter((v) => !v.category).length, [lib])
+  const selected = filter?.kind === 'category' || filter?.kind === 'tag' ? filter : null
 
-  // A tag chosen elsewhere (a card's tag, the video page) opens the branches down to it.
+  // A category or tag chosen elsewhere (a card, the video page) opens the branches down to it.
   useEffect(() => {
-    if (selected) for (const p of ancestors(selected)) setExpanded(p, true)
-  }, [selected])
+    if (selected) for (const p of ancestors(selected.path)) setExpanded(branchKey(selected.kind, p), true)
+  }, [selected?.kind, selected?.path])
 
-  const row = (node: TagTreeNode, depth: number) => {
+  const row = (kind: TagKind, node: TagTreeNode, depth: number) => {
     const hasKids = node.children.length > 0
-    const isOpen = hasKids && open.has(node.path)
+    const key = branchKey(kind, node.path)
+    const isOpen = hasKids && open.has(key)
+    const on = selected?.kind === kind && selected.path === node.path
     return (
       <li key={node.path}>
-        <div className={`${styles.row} ${selected === node.path ? styles.on : ''}`} style={{ paddingLeft: 4 + depth * 14 }}>
+        <div className={`${styles.row} ${on ? styles.on : ''}`} style={{ paddingLeft: 4 + depth * 14 }}>
           {hasKids ? (
-            <button className={styles.twisty} aria-expanded={isOpen} aria-label={isOpen ? `Collapse ${node.path}` : `Expand ${node.path}`} onClick={() => setExpanded(node.path, !isOpen)}>
+            <button className={styles.twisty} aria-expanded={isOpen} aria-label={isOpen ? `Collapse ${node.path}` : `Expand ${node.path}`} onClick={() => setExpanded(key, !isOpen)}>
               <Chevron open={isOpen} />
             </button>
           ) : (
             <span className={styles.twisty} />
           )}
-          <button className={styles.label} title={`#${node.path}`} onClick={() => choose({ kind: 'tag', path: node.path })}>
+          <button className={styles.label} title={SIGIL[kind] + node.path} onClick={() => choose({ kind, path: node.path })}>
             <span className={styles.name}>{node.name}</span>
-            <span className={styles.count}>{counts.get(node.path) ?? 0}</span>
+            <span className={styles.count}>{counts[kind].get(node.path) ?? 0}</span>
           </button>
         </div>
-        {isOpen && <ul>{node.children.map((c) => row(c, depth + 1))}</ul>}
+        {isOpen && <ul>{node.children.map((c) => row(kind, c, depth + 1))}</ul>}
       </li>
     )
   }
@@ -86,14 +103,16 @@ export function TagTree({ lib }: { lib: YtLibraryDTO }) {
           <span className={styles.count}>{lib.videos.length}</span>
         </button>
       </div>
-      <div className={`${styles.row} ${filter?.kind === 'untagged' ? styles.on : ''}`}>
-        <button className={`${styles.label} ${styles.top}`} onClick={() => choose({ kind: 'untagged' })} title="Videos without tags">
-          <span className={styles.name}>Untagged</span>
-          <span className={styles.count}>{untagged}</span>
+      <div className={`${styles.row} ${filter?.kind === 'uncategorized' ? styles.on : ''}`}>
+        <button className={`${styles.label} ${styles.top}`} onClick={() => choose({ kind: 'uncategorized' })} title="Videos without a category">
+          <span className={styles.name}>Uncategorized</span>
+          <span className={styles.count}>{uncategorized}</span>
         </button>
       </div>
+      <h2 className={styles.heading}>Categories</h2>
+      {trees.category.length ? <ul>{trees.category.map((n) => row('category', n, 0))}</ul> : <p className={styles.none}>No categories yet.</p>}
       <h2 className={styles.heading}>Tags</h2>
-      {roots.length ? <ul>{roots.map((n) => row(n, 0))}</ul> : <p className={styles.none}>No tags yet.</p>}
+      {trees.tag.length ? <ul>{trees.tag.map((n) => row('tag', n, 0))}</ul> : <p className={styles.none}>No tags yet. Add them on a video's page.</p>}
     </aside>
   )
 }

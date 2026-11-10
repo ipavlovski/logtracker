@@ -1,4 +1,4 @@
-import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 
 // app.db: YouTube videos imported from playlists, with the user's notes, kept comments, pasted images and tags.
 // Which playlist a video came from is not kept.
@@ -64,12 +64,20 @@ export const ytImages = sqliteTable(
   (t) => [index('images_video_idx').on(t.videoId, t.position)],
 )
 
-export const tags = sqliteTable('tags', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  // Full slash-separated path ("build/well/drilling"); ancestors are implicit.
-  path: text('path').notNull().unique(),
-  createdAt: integer('created_at').notNull(),
-})
+// Categories ($, one per video; the imported tags became these) and the user's own tags (#), told apart by kind.
+export const tags = sqliteTable(
+  'tags',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    kind: text('kind', { enum: ['category', 'tag'] })
+      .notNull()
+      .default('category'),
+    // Full slash-separated path ("build/well/drilling"); ancestors are implicit.
+    path: text('path').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [uniqueIndex('tags_kind_path_unique').on(t.kind, t.path)],
+)
 
 export const videoTags = sqliteTable(
   'video_tags',

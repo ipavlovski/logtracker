@@ -8,6 +8,13 @@
       "when": 1794230627610,
       "tag": "0000_unknown_ben_urich",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1794320365669,
+      "tag": "0001_light_johnny_storm",
+      "breakpoints": true
     }
   ]
 }

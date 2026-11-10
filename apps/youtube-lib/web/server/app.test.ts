@@ -387,7 +387,25 @@ describe('large imports: retries, failures, thumbnails', () => {
   })
 })
 
-describe('tags, notes and comments', () => {
+describe('categories, tags, notes and comments', () => {
+  it('gives a video one category, kept apart from its tags', async () => {
+    let v = await req<YtVideoDTO>('PATCH', `/api/videos/${V(4).id}`, { category: '$Build:Well', tags: ['build/well', '#to-watch'] })
+    expect(v).toMatchObject({ category: 'build/well', tags: ['build/well', 'to-watch'] })
+    v = await req<YtVideoDTO>('PATCH', `/api/videos/${V(4).id}`, { category: 'build/pump' })
+    expect(v).toMatchObject({ category: 'build/pump', tags: ['build/well', 'to-watch'] })
+    const lib = await req<YtLibraryDTO>('GET', '/api/library')
+    expect(lib.categories.map((t) => t.path)).toEqual(['build/pump'])
+    expect(lib.tags.map((t) => t.path)).toEqual(['build/well', 'to-watch'])
+    // Renaming the category leaves the tag of the same path alone.
+    await req('POST', '/api/tags/rename', { kind: 'category', from: 'build', to: 'make' })
+    expect(await req<YtVideoDTO>('GET', `/api/videos/${V(4).id}`)).toMatchObject({ category: 'make/pump', tags: ['build/well', 'to-watch'] })
+    // An operation must say which set it works on.
+    await expect(req('POST', '/api/tags/delete', { tag: 'make' })).rejects.toThrow('kind must be category or tag')
+    v = await req<YtVideoDTO>('PATCH', `/api/videos/${V(4).id}`, { category: null, tags: [] })
+    expect(v).toMatchObject({ category: null, tags: [] })
+    expect(await req<YtLibraryDTO>('GET', '/api/library')).toMatchObject({ categories: [], tags: [] })
+  })
+
   it('tags videos with hierarchical tags', async () => {
     const v = await req<YtVideoDTO>('PATCH', `/api/videos/${V(1).id}`, { tags: ['Build:Well', '#build/well/drilling', 'build/well'] })
     expect(v.tags).toEqual(['build/well', 'build/well/drilling'])
@@ -404,16 +422,16 @@ describe('tags, notes and comments', () => {
 
   it('branches some of a tag’s videos into a sub-tag', async () => {
     await req('PATCH', `/api/videos/${V(3).id}`, { tags: ['build/pump', 'misc'] })
-    await req('POST', '/api/tags/branch', { from: 'build/pump', to: 'build/pump/jet', videoIds: [V(3).id] })
+    await req('POST', '/api/tags/branch', { kind: 'tag', from: 'build/pump', to: 'build/pump/jet', videoIds: [V(3).id] })
     expect((await req<YtVideoDTO>('GET', `/api/videos/${V(3).id}`)).tags).toEqual(['build/pump/jet', 'misc'])
     expect((await req<YtVideoDTO>('GET', `/api/videos/${V(2).id}`)).tags).toEqual(['build/pump'])
     await req('PATCH', `/api/videos/${V(3).id}`, { tags: [] })
   })
 
   it('renames (merging), then deletes a tag subtree', async () => {
-    await req('POST', '/api/tags/rename', { from: 'build/pump', to: 'build/well' })
+    await req('POST', '/api/tags/rename', { kind: 'tag', from: 'build/pump', to: 'build/well' })
     expect((await req<YtVideoDTO>('GET', `/api/videos/${V(2).id}`)).tags).toEqual(['build/well'])
-    await req('POST', '/api/tags/delete', { tag: 'build/well' })
+    await req('POST', '/api/tags/delete', { kind: 'tag', tag: 'build/well' })
     const { tags, videos } = await req<YtLibraryDTO>('GET', '/api/library')
     expect(tags).toEqual([])
     expect(videos.every((v) => !v.tags.length)).toBe(true)

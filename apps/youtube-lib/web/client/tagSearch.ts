@@ -2,7 +2,7 @@ import { TAG_SEP } from '../../shared/tags.ts'
 
 /** Ranks tag paths for a query: exact, path prefix, segment prefix, then substring. */
 export function rankTags(paths: string[], query: string, limit = 50): string[] {
-  const q = query.trim().replace(/^#/, '').toLowerCase()
+  const q = query.trim().replace(/^[#$]/, '').toLowerCase()
   if (!q) return paths.slice(0, limit)
   const scored: [number, string][] = []
   for (const p of paths) {
@@ -23,8 +23,8 @@ export interface TagSuggestion {
   branch: boolean
 }
 
-/** What's typed, as a path prefix: lowercase, no '#', spaces as dashes, ':' read as the separator. */
-export const tagQuery = (text: string) => text.trimStart().replace(/^#+/, '').toLowerCase().replace(/\s+/g, '-').replaceAll(':', TAG_SEP)
+/** What's typed, as a path prefix: lowercase, no '#' or '$', spaces as dashes, ':' read as the separator. */
+export const tagQuery = (text: string) => text.trimStart().replace(/^[#$]+/, '').toLowerCase().replace(/\s+/g, '-').replaceAll(':', TAG_SEP)
 
 /**
  * Suggestions for a partly typed path, a level at a time: the children of what's typed up to the last separator whose

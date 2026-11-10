@@ -3,12 +3,21 @@ import type { TagInfo } from './types.ts'
 /** Tags are hierarchical paths: "system/windows/powertoys". */
 export const TAG_SEP = '/'
 
-/** Lowercase, no leading '#', spaces become dashes, empty segments dropped. Returns '' for junk.
+/**
+ * Two sets of paths share the tag helpers: a video's one category ("$build/well", from the imported tags) and the
+ * tags the user adds by hand ("#to-watch"). "@" is the channel.
+ */
+export type TagKind = 'category' | 'tag'
+export const TAG_KINDS: TagKind[] = ['category', 'tag']
+export const SIGIL: Record<TagKind, string> = { category: '$', tag: '#' }
+export const isTagKind = (v: unknown): v is TagKind => v === 'category' || v === 'tag'
+
+/** Lowercase, no leading '#' or '$', spaces become dashes, empty segments dropped. Returns '' for junk.
  *  ':' (the separator before 0015_tag_slash) still splits, for old notes, exports and clients. */
 export function normalizeTag(raw: string): string {
   return raw
     .trim()
-    .replace(/^#+/, '')
+    .replace(/^[#$]+/, '')
     .toLowerCase()
     .replace(/[\s,#[\]()]+/g, '-')
     .split(/[/:]/)

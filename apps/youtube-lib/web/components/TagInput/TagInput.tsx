@@ -1,10 +1,12 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { allTagPaths, normalizeTag, TAG_SEP } from '../../../shared/tags.ts'
+import { allTagPaths, normalizeTag, SIGIL, TAG_SEP, type TagKind } from '../../../shared/tags.ts'
 import { useAllTags } from '../../client/tags.ts'
 import { suggestTags, tagQuery, type TagSuggestion } from '../../client/tagSearch.ts'
 import styles from './TagInput.module.css'
 
 interface Props {
+  /** Categories ($) or tags (#): which paths it suggests and how chips are written. Default: tags. */
+  kind?: TagKind
   value: string[]
   onChange: (tags: string[]) => void
   placeholder?: string
@@ -23,13 +25,14 @@ interface Props {
 
 /** Tag chips + an input with autocomplete, a level at a time: Tab (or → at the end) completes the next segment of the
  *  path, Enter adds the tag. */
-export function TagInput({ value, onChange, placeholder = 'add tag…', autoFocus, single, onSubmit, onKeyDown, onFocus, className, paths: ownPaths, onOpen }: Props) {
+export function TagInput({ kind = 'tag', value, onChange, placeholder = 'add tag…', autoFocus, single, onSubmit, onKeyDown, onFocus, className, paths: ownPaths, onOpen }: Props) {
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
   // Highlighted suggestion; -1 = none (Enter takes the typed text).
   const [sel, setSel] = useState(-1)
   const inputRef = useRef<HTMLInputElement>(null)
-  const all = useAllTags()
+  const all = useAllTags(kind)
+  const sigil = SIGIL[kind]
   const journalPaths = useMemo(() => allTagPaths(all), [all])
   const paths = ownPaths ?? journalPaths
   const suggestions = useMemo(() => (open ? suggestTags(paths, text, value, 8) : []), [open, paths, value, text])
@@ -103,7 +106,8 @@ export function TagInput({ value, onChange, placeholder = 'add tag…', autoFocu
               onOpen?.(t, { newTab: e.ctrlKey || e.metaKey })
             }}
           >
-            #{t}
+            {sigil}
+            {t}
           </button>
           <button className={styles.chipBtn} title="Remove" onClick={(e) => (e.stopPropagation(), remove(t))}>
             ×
@@ -153,7 +157,7 @@ export function TagInput({ value, onChange, placeholder = 'add tag…', autoFocu
                     }}
                     onMouseEnter={() => setSel(i)}
                   >
-                    <OptionLabel s={s} />
+                    <OptionLabel s={s} sigil={sigil} />
                   </button>
                 </li>
               ))}
@@ -166,11 +170,14 @@ export function TagInput({ value, onChange, placeholder = 'add tag…', autoFocu
 }
 
 /** A suggestion: its parent path faint, then its own name, and a faint separator when it has a level below. */
-function OptionLabel({ s }: { s: TagSuggestion }) {
+function OptionLabel({ s, sigil }: { s: TagSuggestion; sigil: string }) {
   const cut = s.path.lastIndexOf(TAG_SEP) + 1
   return (
     <>
-      <span className={styles.faint}>#{s.path.slice(0, cut)}</span>
+      <span className={styles.faint}>
+        {sigil}
+        {s.path.slice(0, cut)}
+      </span>
       {s.path.slice(cut)}
       {s.branch && <span className={styles.faint}>{TAG_SEP}</span>}
     </>

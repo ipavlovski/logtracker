@@ -1,5 +1,5 @@
 import { isIsoDate } from '../../shared/dates.ts'
-import { isUnder, normalizeTag } from '../../shared/tags.ts'
+import { isTagKind, isUnder, normalizeTag, type TagKind } from '../../shared/tags.ts'
 import { createStore, persistedStore } from './store.ts'
 
 // The page's state: the open video (null = the listing), the listing's filter and search, and its own history:
@@ -7,8 +7,8 @@ import { createStore, persistedStore } from './store.ts'
 // It is kept in localStorage, so a reload comes back to the same place; the open video is also in the URL (?v=<id>),
 // which is how links from the MCP tools open one.
 
-/** A tag path (videos with it or a tag under it), videos without tags, or one channel's videos; null = all. */
-export type YtFilter = { kind: 'tag'; path: string } | { kind: 'untagged' } | { kind: 'channel'; name: string } | null
+/** A category or tag path (videos with it or a path under it), videos without a category, or one channel's videos; null = all. */
+export type YtFilter = { kind: TagKind; path: string } | { kind: 'uncategorized' } | { kind: 'channel'; name: string } | null
 
 /** Where the listing is scrolled: `offset` px into a day's section, or to a video's card; null = the top. */
 export type YtAnchor = { date: string; offset: number } | { video: string } | null
@@ -34,9 +34,9 @@ const MAX_HISTORY = 50
 
 const reviveFilter = (f: unknown): YtFilter => {
   const o = f as { kind?: string; path?: unknown; name?: unknown } | null
-  if (o?.kind === 'tag' && typeof o.path === 'string') return { kind: 'tag', path: normalizeTag(o.path) } // ':' before 0015_tag_slash
+  if (isTagKind(o?.kind) && typeof o.path === 'string') return { kind: o.kind, path: normalizeTag(o.path) } // ':' before 0015_tag_slash
   if (o?.kind === 'channel' && typeof o.name === 'string') return { kind: 'channel', name: o.name }
-  if (o?.kind === 'untagged') return { kind: o.kind }
+  if (o?.kind === 'uncategorized') return { kind: o.kind }
   return null
 }
 
@@ -71,7 +71,32 @@ export function reviveYt(s: unknown): YtState {
   }
 }
 
-export const youtubeStore = persistedStore<YtState>('youtube.v1', reviveYt(null), reviveYt)
+/** youtube.v1 is from before categories: its tag filters are category filters now, "untagged" is "uncategorized". */
+export function upgradeV1(s: unknown): unknown {
+  const filter = (f: unknown): unknown => {
+    const o = f as { kind?: string } | null
+    if (o?.kind === 'tag') return { ...o, kind: 'category' }
+    if (o?.kind === 'untagged') return { kind: 'uncategorized' }
+    return f
+  }
+  const o = s as { filter?: unknown; history?: unknown } | null
+  if (!o || typeof o !== 'object') return s
+  return {
+    ...o,
+    filter: filter(o.filter),
+    history: Array.isArray(o.history) ? o.history.map((e: { filter?: unknown } | null) => (e && 'filter' in e ? { ...e, filter: filter(e.filter) } : e)) : o.history,
+  }
+}
+
+try {
+  const v1 = localStorage.getItem('youtube.v1')
+  if (v1 && !localStorage.getItem('youtube.v2')) localStorage.setItem('youtube.v2', JSON.stringify(upgradeV1(JSON.parse(v1))))
+  if (v1) localStorage.removeItem('youtube.v1')
+} catch {
+  // storage blocked or corrupt: start fresh
+}
+
+export const youtubeStore = persistedStore<YtState>('youtube.v2', reviveYt(null), reviveYt)
 
 // ── history (pure steps, tested) ───────────────────────────────────────────
 
@@ -201,11 +226,11 @@ export function ytDateInView(videos: { id: string; addedDate: string }[]): strin
 export const ytRevision = createStore(0)
 export const bumpYt = () => ytRevision.set((n) => n + 1)
 
-/** A tag was renamed (`to`) or deleted (null): a filter on it, or on a tag under it, follows. */
-export function renameTagFilter(from: string, to: string | null) {
+/** A category or tag was renamed (`to`) or deleted (null): a filter on it, or on a path under it, follows. */
+export function renameTagFilter(kind: TagKind, from: string, to: string | null) {
   const f = youtubeStore.get().filter
-  if (f?.kind !== 'tag' || !isUnder(f.path, from)) return
-  setYtFilter(to === null ? null : { kind: 'tag', path: to + f.path.slice(from.length) })
+  if (f?.kind !== kind || !isUnder(f.path, from)) return
+  setYtFilter(to === null ? null : { kind, path: to + f.path.slice(from.length) })
 }
 
 // ── the URL ────────────────────────────────────────────────────────────────

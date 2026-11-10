@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type MouseEvent, type Ref, type RefObject } from 'react'
 import { formatJournalDate, isIsoDate, shiftDate, today, weekday } from '../../../shared/dates.ts'
-import { isUnder } from '../../../shared/tags.ts'
+import { isUnder, SIGIL, type TagKind } from '../../../shared/tags.ts'
 import type { ImageDTO, UpdateYtVideoBody, YtImageSection, YtLibraryDTO, YtVideoDTO, YtVideoSummary } from '../../../shared/types.ts'
 import { api, unwrap } from '../../client/api.ts'
 import { mediaFiles, pasteMedia } from '../../client/media.ts'
@@ -37,7 +37,7 @@ import { YoutubeImport } from './YoutubeImport.tsx'
 import styles from './Youtube.module.css'
 
 // The page: videos imported from playlists, listed like YouTube's own grid (grouped by the day they were added),
-// and a video page with the thumbnail, notes with images/gifs, kept comments, and tags.
+// and a video page with the thumbnail, notes with images/gifs, kept comments, its category and tags.
 
 const PAGE = 48
 const fail = (err: Error) => notify(err.message)
@@ -59,22 +59,22 @@ const squash = (s: string) => s.toLowerCase().replace(/\s+/g, '')
 /** "@WOT_utwente" from a channel link, when it has a handle. */
 const handleOf = (url: string | null) => url?.match(/\/(@[^/?#]+)/)?.[1] ?? null
 
-/** One search word: "@name" matches the channel (its name or @handle); others the title, channel or tags. */
+/** One search word: "@name" matches the channel (its name or @handle), "$path" the category, "#path" the tags; others any of them or the title. */
 function matchesWord(v: YtVideoSummary, w: string): boolean {
-  if (w.startsWith('@')) {
-    const q = squash(w.slice(1))
-    return !q || squash(v.channel).includes(q) || !!handleOf(v.channelUrl)?.toLowerCase().includes(q)
-  }
-  const tag = w.replace(/^#/, '')
-  return v.title.toLowerCase().includes(w) || v.channel.toLowerCase().includes(w) || v.tags.some((t) => t.includes(tag))
+  const q = w.slice(1)
+  if (w.startsWith('@')) return !q || squash(v.channel).includes(squash(q)) || !!handleOf(v.channelUrl)?.toLowerCase().includes(squash(q))
+  if (w.startsWith('$')) return !!v.category?.includes(q)
+  if (w.startsWith('#')) return v.tags.some((t) => t.includes(q))
+  return v.title.toLowerCase().includes(w) || v.channel.toLowerCase().includes(w) || !!v.category?.includes(w) || v.tags.some((t) => t.includes(w))
 }
 
 /** Videos the listing shows: the filter, then the search. */
 function useShown(lib: YtLibraryDTO | undefined, filter: YtFilter, query: string): YtVideoSummary[] {
   return useMemo(() => {
     let list = lib?.videos ?? []
-    if (filter?.kind === 'tag') list = list.filter((v) => v.tags.some((t) => isUnder(t, filter.path)))
-    else if (filter?.kind === 'untagged') list = list.filter((v) => !v.tags.length)
+    if (filter?.kind === 'category') list = list.filter((v) => !!v.category && isUnder(v.category, filter.path))
+    else if (filter?.kind === 'tag') list = list.filter((v) => v.tags.some((t) => isUnder(t, filter.path)))
+    else if (filter?.kind === 'uncategorized') list = list.filter((v) => !v.category)
     else if (filter?.kind === 'channel') list = list.filter((v) => v.channel === filter.name)
     const words = query.toLowerCase().split(/\s+/).filter(Boolean)
     if (words.length) list = list.filter((v) => words.every((w) => matchesWord(v, w)))
@@ -239,7 +239,7 @@ function Listing({ top, lib, loading, error, onImport }: ListingProps) {
 
   return (
     <>
-      {filter?.kind === 'tag' && lib && <TagActions path={filter.path} count={shown.length} />}
+      {(filter?.kind === 'category' || filter?.kind === 'tag') && lib && <TagActions kind={filter.kind} path={filter.path} count={shown.length} />}
       {filter?.kind === 'channel' && lib && <ChannelBar name={filter.name} lib={lib} count={shown.length} />}
       {error && !lib ? (
         <p className={styles.empty}>{error.message}</p>
@@ -334,7 +334,7 @@ function TopBar({ ref, onImport }: { ref: Ref<HTMLElement>; onImport: () => void
   const treeOpen = useStore(tagTreeStore, (s) => s.open)
   return (
     <header ref={ref} className={styles.top}>
-      <button className={styles.menuButton} onClick={toggleTagTree} aria-pressed={treeOpen} title={treeOpen ? 'Hide the tags' : 'Show the tags'}>
+      <button className={styles.menuButton} onClick={toggleTagTree} aria-pressed={treeOpen} title={treeOpen ? 'Hide categories and tags' : 'Show categories and tags'}>
         <MenuIcon />
       </button>
       <button className={styles.brand} onClick={goYtHome} title="Back to the top (Alt+← returns)">
@@ -393,15 +393,19 @@ function ChannelBar({ name, lib, count }: { name: string; lib: YtLibraryDTO; cou
   )
 }
 
-function TagActions({ path, count }: { path: string; count: number }) {
-  const rename = () => startTagOp({ op: 'rename', tag: path })
-  const remove = () => startTagOp({ op: 'delete', tag: path })
+/** The bar over a category or tag filter: its name, and renaming or deleting it. */
+function TagActions({ kind, path, count }: { kind: TagKind; path: string; count: number }) {
+  const rename = () => startTagOp({ kind, op: 'rename', tag: path })
+  const remove = () => startTagOp({ kind, op: 'delete', tag: path })
   return (
     <div className={styles.tagBar}>
-      <span className={styles.tagName}>#{path}</span>
+      <span className={styles.tagName}>
+        {SIGIL[kind]}
+        {path}
+      </span>
       <span className={styles.muted}>{count} videos</span>
       <button onClick={rename}>Rename / merge</button>
-      <button onClick={remove}>Delete tag</button>
+      <button onClick={remove}>Delete {kind}</button>
     </div>
   )
 }
@@ -433,24 +437,33 @@ function VideoCard({ v, selected, onSelect }: { v: YtVideoSummary; selected: boo
           </h4>
           <div className={styles.meta}>{v.channel}</div>
           <div className={styles.meta}>{[v.views, publishedText(v)].filter(Boolean).join(' • ')}</div>
-          {v.tags.length > 0 && (
+          {(v.category || v.tags.length > 0) && (
             <div className={styles.cardTags}>
+              {v.category && <CardChip kind="category" path={v.category} />}
               {v.tags.map((t) => (
-                <button
-                  key={t}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setYtFilter({ kind: 'tag', path: t })
-                  }}
-                >
-                  #{t}
-                </button>
+                <CardChip key={t} kind="tag" path={t} />
               ))}
             </div>
           )}
         </div>
       </div>
     </article>
+  )
+}
+
+/** A card's category or tag: a click filters the listing by it (and doesn't open the video). */
+function CardChip({ kind, path }: { kind: TagKind; path: string }) {
+  return (
+    <button
+      className={kind === 'category' ? styles.categoryChip : undefined}
+      onClick={(e) => {
+        e.stopPropagation()
+        setYtFilter({ kind, path })
+      }}
+    >
+      {SIGIL[kind]}
+      {path}
+    </button>
   )
 }
 
@@ -637,13 +650,25 @@ function VideoPage({ id, lib }: { id: string; lib: YtLibraryDTO | undefined }) {
               <span>{fullDate(v.importedAt)}</span>
             </div>
             <div className={styles.infoRow}>
+              <span className={styles.label}>Category</span>
+              <TagInput
+                kind="category"
+                single
+                className={styles.tags}
+                value={v.category ? [v.category] : []}
+                onChange={([category]) => save({ category: category ?? null })}
+                onOpen={(path) => setYtFilter({ kind: 'category', path })}
+                placeholder="set category… (e.g. build/well)"
+              />
+            </div>
+            <div className={styles.infoRow}>
               <span className={styles.label}>Tags</span>
               <TagInput
                 className={styles.tags}
                 value={v.tags}
                 onChange={(tags) => save({ tags })}
                 onOpen={(path) => setYtFilter({ kind: 'tag', path })}
-                placeholder="add tag… (e.g. build/well)"
+                placeholder="add tag… (e.g. to-watch)"
               />
             </div>
           </section>

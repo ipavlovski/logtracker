@@ -1,15 +1,16 @@
 # youtube-lib
 
-A local catalog of the YouTube videos in your playlists, with your own notes, the comments worth keeping and
-hierarchical tags. It's a grid like YouTube's, grouped by the day each video was added, and each video has a page
-with its thumbnail, notes and kept comments. Claude Desktop reads and tags the catalog through an MCP server.
+A local catalog of the YouTube videos in your playlists, with your own notes, the comments worth keeping, a
+category per video and your own tags. It's a grid like YouTube's, grouped by the day each video was added, and each
+video has a page with its thumbnail, notes and kept comments. Claude Desktop reads and categorizes the catalog through
+an MCP server.
 
 The catalog used to be Logcadence's YouTube tab, and the UI is the same:
 
-- **Search**: words match the title, the channel or the tags. `@name` matches a channel.
-- **Filters**: the tag tree on the left (All videos, Untagged, and every tag path with how many videos it shows; ☰ hides it), and the channel bar (click a channel's avatar).
+- **Search**: words match the title, the channel, the category or the tags. `@name` matches a channel, `$path` the category, `#path` a tag.
+- **Filters**: the tree on the left (All videos, Uncategorized, every category path, then every tag path, each with how many videos it shows; ☰ hides it), and the channel bar (click a channel's avatar).
 - **Navigation**: Alt+←/→ walk back and forward, Ctrl+J jumps to a date, and Esc on a video goes back to the listing.
-- **Tags**: on a tag's listing, **Rename / merge** and **Delete tag** change it on every video. Tags are paths like `build/well/drilling`, and a filter on `build` includes everything under it.
+- **Categories and tags**: a video has one category (`$build/well`, set on its page) and any number of tags you add yourself (`#to-watch`). Both are paths like `build/well/drilling`, and a filter on `build` includes everything under it. On a category's or tag's listing, **Rename / merge** and **Delete** change it on every video.
 - **Notes and comments**: click to write markdown. Images, gifs (stored as mp4) and screen recordings can be pasted or dropped in.
 - **Import** (the **+** button): add a playlist by its link, import new videos now, set a YouTube Data API key (for real "added to playlist" dates), and turn the background import on or off.
   - The background import runs when the server starts, then every 3 hours.
@@ -22,7 +23,7 @@ It's laid out like `../jerb-applicator` and `../ai-lib`:
 
 - **Astro 7** (`output: 'server'`, `@astrojs/node`) serves `web/pages/index.astro`. The page is one React 19 island (`web/components/App.tsx`).
 - **Server**: a Hono app in `web/server/app.ts`. It handles `/api/*` and serves the files under `data/assets` at `/assets/*`, reached through the catch-all `web/pages/[...hono].ts`.
-- **Data**: SQLite (`data/app.db`) via better-sqlite3 and Drizzle, with the tables `playlists`, `videos`, `images`, `tags` and `video_tags`. The schema is in `web/server/db/schema.ts`, and migrations apply on startup.
+- **Data**: SQLite (`data/app.db`) via better-sqlite3 and Drizzle, with the tables `playlists`, `videos`, `images`, `tags` (categories and tags, told apart by `kind`) and `video_tags`. The schema is in `web/server/db/schema.ts`, and migrations apply on startup.
 - **Importer**: `web/server/lib/` reads the playlist page, or the Data API when a key is set. See `playlist.ts`, `dataApi.ts`, `library.ts` and `thumbs.ts`.
 - **MCP server**: `mcp/server.ts` (stdio). It works on the same database through `web/server/lib`, whether or not the web app is running.
 - **ffmpeg** converts animated gifs to mp4. It uses the one on `PATH`, or `FFMPEG_PATH`. Without it, gifs are kept as they are.
@@ -46,7 +47,7 @@ pnpm dev                 # http://localhost:5200
 `pnpm import:logcadence` copies a lot from the Logcadence library:
 
 - Playlists, videos, notes, comments and images.
-- Tags, without Logcadence's `youtube/` prefix.
+- Tags, without Logcadence's `youtube/` prefix: the first becomes the video's category, any others its tags.
 - The thumbnail files.
 - The importer's settings (`youtube.json`).
 
@@ -98,9 +99,10 @@ It replaces Logcadence's MCP extension for videos.
 
 | Tool | Use |
 |---|---|
-| `list_tags` | Every tag path with its video count |
-| `list_videos` | Videos newest first, paged. Filter by untagged, tag subtree, channel, added date range or text, and pick the fields to return |
+| `list_categories` / `list_tags` | Every category or tag path with its video count |
+| `list_videos` | Videos newest first, paged. Filter by uncategorized, category or tag subtree, channel, added date range or text, and pick the fields to return |
 | `get_video` | One video with its notes and kept comments |
-| `set_tags` | Tag videos in bulk (`add` to their tags, or `replace` them) |
-| `move_tag` / `delete_tag` | Rename (merging) or remove a tag subtree on every video |
+| `set_category` | Set (or clear) videos' category in bulk |
+| `set_tags` | Tag videos in bulk (`add` to their tags, or `replace` them); tags are the user's own, so only on request |
+| `move_tag` / `delete_tag` | Rename (merging) or remove a category or tag subtree on every video (`kind` says which) |
 | `import_playlists` | Import new videos now |

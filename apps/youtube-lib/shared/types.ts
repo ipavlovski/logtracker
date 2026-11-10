@@ -59,7 +59,9 @@ export interface YtVideoSummary {
   addedDate: string
   /** First imported (epoch ms). */
   importedAt: number
-  /** Tag paths, in order. */
+  /** The video's category path ("build/well", shown as $build/well); null = uncategorized. */
+  category: string | null
+  /** The user's own tag paths (shown as #path), in order. */
   tags: string[]
   /** Notes or images were added. */
   hasNotes: boolean
@@ -81,6 +83,8 @@ export interface YtVideoDTO extends YtVideoSummary {
 
 export interface YtLibraryDTO {
   videos: YtVideoSummary[]
+  /** Every category, with how many videos are in exactly that path. */
+  categories: TagInfo[]
   /** Every tag, with how many videos carry exactly that path. */
   tags: TagInfo[]
 }
@@ -124,6 +128,8 @@ export interface YtThumbStatus {
 export interface UpdateYtVideoBody {
   notes?: string
   comments?: string
+  /** null clears it. */
+  category?: string | null
   tags?: string[]
   activeImageId?: string | null
   commentsActiveImageId?: string | null

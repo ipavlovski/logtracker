@@ -49,15 +49,15 @@ function library(kind: 'before-0016' | 'after-0016') {
 }
 
 describe('import from Logcadence', () => {
-  it('copies videos, tags (minus youtube/), images, files and settings; refetches missing thumbnails', async () => {
+  it('copies videos, tags (minus youtube/; the first is the category), images, files and settings; refetches missing thumbnails', async () => {
     const dir = library('after-0016')
     expect(await importLogcadence(dir)).toEqual({ playlists: 1, created: 2, updated: 0, unchanged: 0, images: 1, files: 3, missingFiles: 2, settings: true })
 
     const { getVideo, listPlaylists } = await import('../web/server/lib/library.ts')
     const { ASSETS_DIR, DATA_DIR } = await import('../web/server/db/client.ts')
     expect(listPlaylists().map((p) => [p.id, p.title])).toEqual([['PL1', 'Builds']])
-    expect(getVideo('v1')).toMatchObject({ tags: ['build/well', 'pumps'], notes: 'notes v1', thumbSize: 'hq', thumbUrl: '/assets/v1.jpg', commentImages: [{ id: 'img1', url: '/assets/img1.png' }] })
-    expect(getVideo('v2')).toMatchObject({ tags: [], thumbSize: null, thumbUrl: null })
+    expect(getVideo('v1')).toMatchObject({ category: 'build/well', tags: ['pumps'], notes: 'notes v1', thumbSize: 'hq', thumbUrl: '/assets/v1.jpg', commentImages: [{ id: 'img1', url: '/assets/img1.png' }] })
+    expect(getVideo('v2')).toMatchObject({ category: null, tags: [], thumbSize: null, thumbUrl: null })
     expect(existsSync(path.join(ASSETS_DIR, 'img1.png'))).toBe(true)
     expect(JSON.parse(readFileSync(path.join(DATA_DIR, 'settings.json'), 'utf8'))).toEqual({ auto: false, apiKey: 'k-123' })
 
@@ -67,6 +67,6 @@ describe('import from Logcadence', () => {
     db.exec("UPDATE yt_videos SET notes = 'changed', updated_at = 9 WHERE id = 'v1'")
     db.close()
     expect(await importLogcadence(older)).toMatchObject({ created: 0, updated: 1, unchanged: 1, settings: false })
-    expect(getVideo('v1')).toMatchObject({ notes: 'changed', tags: ['build/well', 'pumps'] })
+    expect(getVideo('v1')).toMatchObject({ notes: 'changed', category: 'build/well', tags: ['pumps'] })
   })
 })

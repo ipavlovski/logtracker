@@ -1,11 +1,11 @@
-// MCP server for Claude Desktop (stdio): read the catalog, tag videos, sort the tag tree, import new videos.
+// MCP server for Claude Desktop (stdio): read the catalog, categorize and tag videos, sort the trees, import new videos.
 // It works on data/app.db directly (the same database the web app shows), so the web app need not be running.
 // stdout carries the protocol: log only to stderr.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
-import { cleanTags, isUnder, normalizeTag } from '../shared/tags.ts'
+import { cleanTags, isUnder, normalizeTag, type TagKind } from '../shared/tags.ts'
 import type { YtVideoSummary } from '../shared/types.ts'
 import { getVideo, importAll, library, listPlaylists, updateVideo } from '../web/server/lib/library.ts'
 import { deleteTag, moveTag, tagInfos } from '../web/server/lib/tags.ts'
@@ -13,11 +13,12 @@ import { deleteTag, moveTag, tagInfos } from '../web/server/lib/tags.ts'
 const WEB_URL = process.env.YTLIB_WEB_URL ?? 'http://localhost:5200'
 
 export const INSTRUCTIONS = `youtube-lib is the user's catalog of YouTube videos imported from their playlists (web view: ${WEB_URL}), with
-their own notes, kept comments and tags. Tags are hierarchical, lowercase paths joined by "/" (e.g. "build/well/drilling");
-ancestors are implicit, so a video tagged "build/well/drilling" also shows under "build". Before tagging, read the existing
-tags with list_tags and reuse them where they fit; create new paths only when nothing fits. Show the user what you plan to
-tag before applying large batches. Each video has a link to its page in the web view; give the user that link when you
-refer to one.`
+their own notes, kept comments, a category and tags. Each video has at most one category: a hierarchical, lowercase path
+joined by "/" (e.g. "build/well/drilling", written $build/well/drilling); ancestors are implicit, so a video in
+"build/well/drilling" also shows under "build". Before categorizing, read the existing categories with list_categories and
+reuse them where they fit; create new paths only when nothing fits. Tags (#to-watch) are paths too, and are the user's own:
+add them only when the user asks. Show the user what you plan to change before applying large batches. Each video has a
+link to its page in the web view; give the user that link when you refer to one.`
 
 const MAX_LIMIT = 500
 
@@ -32,13 +33,15 @@ function row(v: YtVideoSummary) {
     duration: v.duration,
     published: v.publishedAt ? new Date(v.publishedAt).toISOString().slice(0, 10) : v.published,
     added: v.addedDate,
+    category: v.category,
     tags: v.tags,
     hasNotes: v.hasNotes,
     link: videoLink(v.id),
   }
 }
 
-const FIELDS = ['id', 'title', 'channel', 'duration', 'published', 'added', 'tags', 'hasNotes', 'link'] as const
+const FIELDS = ['id', 'title', 'channel', 'duration', 'published', 'added', 'category', 'tags', 'hasNotes', 'link'] as const
+const KIND = z.enum(['category', 'tag']).describe('category ($, one per video) or tag (#, the user’s own)')
 
 // Compact JSON: listings of thousands of videos go into the model's context.
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
@@ -58,24 +61,26 @@ function safe<A>(fn: (args: A) => Promise<ReturnType<typeof text>> | ReturnType<
 export function createServer(): McpServer {
   const server = new McpServer({ name: 'youtube-lib', version: '0.1.0' }, { instructions: INSTRUCTIONS })
 
-  server.registerTool(
-    'list_tags',
-    {
-      title: 'List YouTube tags',
-      description: 'Every tag path in the catalog, with how many videos carry exactly that path.',
-      annotations: { readOnlyHint: true },
-    },
-    safe(() => text(tagInfos().map((t) => ({ path: t.path, videos: t.active })))),
-  )
+  for (const kind of ['category', 'tag'] as TagKind[])
+    server.registerTool(
+      kind === 'category' ? 'list_categories' : 'list_tags',
+      {
+        title: kind === 'category' ? 'List YouTube categories' : 'List YouTube tags',
+        description: `Every ${kind} path in the catalog, with how many videos carry exactly that path.`,
+        annotations: { readOnlyHint: true },
+      },
+      safe(() => text(tagInfos(kind).map((t) => ({ path: t.path, videos: t.active })))),
+    )
 
   server.registerTool(
     'list_videos',
     {
       title: 'List YouTube videos',
       description:
-        'Videos newest added first, paged. Filters combine: untagged only, under a tag (that path or its descendants), a channel, a date range (when added), and a text query on title and channel.',
+        'Videos newest added first, paged. Filters combine: uncategorized only, under a category or a tag (that path or its descendants), a channel, a date range (when added), and a text query on title and channel.',
       inputSchema: {
-        untagged: z.boolean().optional().describe('Only videos with no tags'),
+        uncategorized: z.boolean().optional().describe('Only videos with no category'),
+        category: z.string().optional().describe('Only videos in this category path or one under it'),
         tag: z.string().optional().describe('Only videos tagged with this path or one under it'),
         channel: z.string().optional().describe('Only this channel’s videos (its name, case-insensitive)'),
         from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Added on or after this day'),
@@ -87,13 +92,15 @@ export function createServer(): McpServer {
       },
       annotations: { readOnlyHint: true },
     },
-    safe(({ untagged, tag, channel, from, to, query, limit = 100, offset = 0, fields }) => {
+    safe(({ uncategorized, category, tag, channel, from, to, query, limit = 100, offset = 0, fields }) => {
+      const cat = category && normalizeTag(category)
       const root = tag && normalizeTag(tag)
       const q = query?.trim().toLowerCase()
       const ch = channel?.trim().toLowerCase()
       const videos = library().videos.filter(
         (v) =>
-          (!untagged || !v.tags.length) &&
+          (!uncategorized || !v.category) &&
+          (!cat || (!!v.category && isUnder(v.category, cat))) &&
           (!root || v.tags.some((t) => isUnder(t, root))) &&
           (!ch || v.channel.toLowerCase() === ch) &&
           (!from || v.addedDate >= from) &&
@@ -121,11 +128,37 @@ export function createServer(): McpServer {
   )
 
   server.registerTool(
+    'set_category',
+    {
+      title: 'Categorize YouTube videos',
+      description: 'Sets the category of one or more videos (null clears it); a video has one, so this replaces its current one. Answers with how many were updated and the ones that failed.',
+      inputSchema: {
+        items: z.array(z.object({ id: z.string(), category: z.string().nullable() })).min(1).describe('Videos and their category paths'),
+      },
+      annotations: { destructiveHint: false, idempotentHint: true },
+    },
+    safe(({ items }) => {
+      let updated = 0
+      const errors: { id: string; error: string }[] = []
+      for (const { id, category } of items) {
+        try {
+          if (!getVideo(id)) throw new Error('video not found')
+          updateVideo(id, { category })
+          updated++
+        } catch (err) {
+          errors.push({ id, error: (err as Error).message })
+        }
+      }
+      return text({ updated, ...(errors.length && { errors }) })
+    }),
+  )
+
+  server.registerTool(
     'set_tags',
     {
       title: 'Tag YouTube videos',
       description:
-        'Sets the tags of one or more videos. mode "add" (default) keeps their current tags and appends these; "replace" overwrites them (an empty list clears them). Answers with how many were updated and the ones that failed.',
+        'Sets the user’s own tags of one or more videos (only when the user asks). mode "add" (default) keeps their current tags and appends these; "replace" overwrites them (an empty list clears them). Answers with how many were updated and the ones that failed.',
       inputSchema: {
         items: z.array(z.object({ id: z.string(), tags: z.array(z.string()) })).min(1).describe('Videos and their tags'),
         mode: z.enum(['add', 'replace']).optional(),
@@ -154,16 +187,16 @@ export function createServer(): McpServer {
   server.registerTool(
     'move_tag',
     {
-      title: 'Rename a tag',
-      description: 'Renames a tag path (and everything under it) on every video that carries it, merging into the target if it already exists.',
-      inputSchema: { from: z.string(), to: z.string() },
+      title: 'Rename a category or tag',
+      description: 'Renames a category or tag path (and everything under it) on every video that carries it, merging into the target if it already exists.',
+      inputSchema: { kind: KIND, from: z.string(), to: z.string() },
       annotations: { destructiveHint: true },
     },
-    safe(({ from, to }) => {
+    safe(({ kind, from, to }) => {
       const f = normalizeTag(from)
       const t = normalizeTag(to)
-      if (!f || !t) throw new Error('from and to must be tag paths')
-      moveTag(f, t)
+      if (!f || !t) throw new Error('from and to must be paths')
+      moveTag(kind, f, t)
       return text({ ok: true, from: f, to: t })
     }),
   )
@@ -171,15 +204,15 @@ export function createServer(): McpServer {
   server.registerTool(
     'delete_tag',
     {
-      title: 'Delete a tag',
-      description: 'Removes a tag path and everything under it from every video (the videos stay).',
-      inputSchema: { tag: z.string() },
+      title: 'Delete a category or tag',
+      description: 'Removes a category or tag path and everything under it from every video (the videos stay).',
+      inputSchema: { kind: KIND, tag: z.string().describe('The path') },
       annotations: { destructiveHint: true },
     },
-    safe(({ tag }) => {
+    safe(({ kind, tag }) => {
       const t = normalizeTag(tag)
-      if (!t) throw new Error('not a tag path')
-      return text({ ok: true, tags: deleteTag(t) })
+      if (!t) throw new Error('not a path')
+      return text({ ok: true, tags: deleteTag(kind, t) })
     }),
   )
 

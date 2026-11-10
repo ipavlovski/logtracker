@@ -35,7 +35,7 @@ function withNoteImages(): Set<string> {
   )
 }
 
-function toSummary(v: VideoRow, tags: string[], hasImages: boolean): YtVideoSummary {
+function toSummary(v: VideoRow, category: string | null, tags: string[], hasImages: boolean): YtVideoSummary {
   return {
     id: v.id,
     title: v.title,
@@ -52,6 +52,7 @@ function toSummary(v: VideoRow, tags: string[], hasImages: boolean): YtVideoSumm
     addedAt: v.addedAt,
     addedDate: v.addedDate,
     importedAt: v.importedAt,
+    category,
     tags,
     hasNotes: hasImages || !!v.notes.trim(),
   }
@@ -68,15 +69,16 @@ export function listPlaylists(): YtPlaylistDTO[] {
 
 /** Every video, most recently added first (videos imported together without dates: in playlist order). */
 export function library(): YtLibraryDTO {
-  const tags = tagsFor()
+  const categories = tagsFor('category')
+  const tags = tagsFor('tag')
   const imgs = withNoteImages()
   const videos = db
     .select()
     .from(ytVideos)
     .orderBy(sql`${ytVideos.addedDate} desc, ${ytVideos.addedAt} desc, rowid asc`)
     .all()
-    .map((v) => toSummary(v, tags.get(v.id) ?? [], imgs.has(v.id)))
-  return { videos, tags: tagInfos() }
+    .map((v) => toSummary(v, categories.get(v.id)?.[0] ?? null, tags.get(v.id) ?? [], imgs.has(v.id)))
+  return { videos, categories: tagInfos('category'), tags: tagInfos('tag') }
 }
 
 export function getVideo(id: string): YtVideoDTO | undefined {
@@ -86,7 +88,7 @@ export function getVideo(id: string): YtVideoDTO | undefined {
   const images = (section: YtImageSection): ImageDTO[] => rows.filter((r) => r.section === section).map((r) => ({ id: r.id, url: imageUrl(r.file), mime: r.mime }))
   const notesImages = images('notes')
   return {
-    ...toSummary(v, tagsFor([id]).get(id) ?? [], notesImages.length > 0),
+    ...toSummary(v, tagsFor('category', [id]).get(id)?.[0] ?? null, tagsFor('tag', [id]).get(id) ?? [], notesImages.length > 0),
     notes: v.notes,
     activeImageId: v.activeImageId,
     images: notesImages,
@@ -101,12 +103,13 @@ export function getVideo(id: string): YtVideoDTO | undefined {
 export function updateVideo(id: string, b: UpdateYtVideoBody): YtVideoDTO {
   db.select({ id: ytVideos.id }).from(ytVideos).where(eq(ytVideos.id, id)).get() ?? notFound('video')
   db.transaction(() => {
-    const { tags, ...cols } = b
+    const { category, tags, ...cols } = b
     db.update(ytVideos)
       .set({ ...cols, updatedAt: Date.now() })
       .where(eq(ytVideos.id, id))
       .run()
-    if (tags) setVideoTags(id, tags)
+    if (category !== undefined) setVideoTags(id, 'category', category === null ? [] : [category])
+    if (tags) setVideoTags(id, 'tag', tags)
   })
   return getVideo(id)!
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { isUnder, normalizeTag, TAG_SEP } from '../../../shared/tags.ts'
+import { isUnder, normalizeTag, SIGIL, TAG_SEP } from '../../../shared/tags.ts'
 import { api, unwrap } from '../../client/api.ts'
 import { useStore } from '../../client/store.ts'
 import { useAllTags } from '../../client/tags.ts'
@@ -13,13 +13,18 @@ import styles from './TagOp.module.css'
 export function TagOpDialog() {
   const op = useStore(tagOpStore, (s) => s)
   if (!op) return null
-  return <Dialog key={`${op.op}:${op.tag}`} op={op} />
+  return <Dialog key={`${op.kind}:${op.op}:${op.tag}`} op={op} />
 }
 
-const TITLES = { rename: 'Rename tag', merge: 'Merge tag', branch: 'Branch into sub-tag', delete: 'Delete tag' }
+const TITLES = { rename: 'Rename', merge: 'Merge', branch: 'Branch into sub-', delete: 'Delete' }
 
 function Dialog({ op }: { op: TagOp }) {
-  const all = useAllTags()
+  const { kind } = op
+  const noun = kind === 'category' ? 'category' : 'tag'
+  const sub = kind === 'category' ? 'sub-categories' : 'sub-tags'
+  const name = (path: string) => SIGIL[kind] + path
+  const title = op.op === 'branch' ? TITLES.branch + noun : `${TITLES[op.op]} ${noun}`
+  const all = useAllTags(kind)
   const [text, setText] = useState(op.op === 'branch' ? `${op.tag}${TAG_SEP}` : op.op === 'rename' ? op.tag : '')
   const [target, setTarget] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
@@ -35,13 +40,13 @@ function Dialog({ op }: { op: TagOp }) {
     setBusy(true)
     try {
       if (op.op === 'delete') {
-        await unwrap(api.tags.delete.$post({ json: { tag: op.tag } }))
-        renameTagFilter(op.tag, null)
+        await unwrap(api.tags.delete.$post({ json: { kind, tag: op.tag } }))
+        renameTagFilter(kind, op.tag, null)
       } else if (op.op === 'branch') {
-        await unwrap(api.tags.branch.$post({ json: { from: op.tag, to, videoIds: op.videoIds } }))
+        await unwrap(api.tags.branch.$post({ json: { kind, from: op.tag, to, videoIds: op.videoIds } }))
       } else {
-        await unwrap((op.op === 'merge' ? api.tags.merge : api.tags.rename).$post({ json: { from: op.tag, to } }))
-        renameTagFilter(op.tag, to)
+        await unwrap((op.op === 'merge' ? api.tags.merge : api.tags.rename).$post({ json: { kind, from: op.tag, to } }))
+        renameTagFilter(kind, op.tag, to)
       }
       bumpYt()
       close()
@@ -52,7 +57,7 @@ function Dialog({ op }: { op: TagOp }) {
   }
 
   return (
-    <Modal title={TITLES[op.op]} onClose={close}>
+    <Modal title={title} onClose={close}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -61,7 +66,7 @@ function Dialog({ op }: { op: TagOp }) {
       >
         {op.op === 'delete' && (
           <p className={styles.dialogText}>
-            Remove <b>#{op.tag}</b> and all its sub-tags from every video? The videos themselves are kept.
+            Remove <b>{name(op.tag)}</b> and all its {sub} from every video? The videos themselves are kept.
           </p>
         )}
         {(op.op === 'rename' || op.op === 'branch') && (
@@ -69,25 +74,25 @@ function Dialog({ op }: { op: TagOp }) {
             <p className={styles.dialogText}>
               {op.op === 'rename' ? (
                 <>
-                  New path for <b>#{op.tag}</b> (sub-tags move along).
+                  New path for <b>{name(op.tag)}</b> ({sub} move along).
                 </>
               ) : (
                 <>
-                  Move {branchCount} selected {branchCount === 1 ? 'video' : 'videos'} from <b>#{op.tag}</b> to:
+                  Move {branchCount} selected {branchCount === 1 ? 'video' : 'videos'} from <b>{name(op.tag)}</b> to:
                 </>
               )}
             </p>
             <input className={styles.dialogInput} value={text} autoFocus spellCheck={false} onChange={(e) => setText(e.target.value)} />
-            {to && exists && to !== op.tag && op.op === 'rename' && <p className={styles.hint}>#{to} already exists — the tags will be merged.</p>}
+            {to && exists && to !== op.tag && op.op === 'rename' && <p className={styles.hint}>{name(to)} already exists — they will be merged.</p>}
           </>
         )}
         {op.op === 'merge' && (
           <>
             <p className={styles.dialogText}>
-              Merge <b>#{op.tag}</b> (and its sub-tags) into:
+              Merge <b>{name(op.tag)}</b> (and its {sub}) into:
             </p>
             <div className={styles.dialogInput}>
-              <TagInput value={target} onChange={setTarget} single autoFocus placeholder="target tag…" onSubmit={() => void submit()} />
+              <TagInput kind={kind} value={target} onChange={setTarget} single autoFocus placeholder={`target ${noun}…`} onSubmit={() => void submit()} />
             </div>
           </>
         )}
@@ -96,7 +101,7 @@ function Dialog({ op }: { op: TagOp }) {
             Cancel
           </button>
           <button type="submit" disabled={invalid || busy} data-primary={op.op !== 'delete' || undefined} data-danger={op.op === 'delete' || undefined}>
-            {op.op === 'delete' ? 'Delete' : TITLES[op.op].split(' ')[0]}
+            {op.op === 'branch' ? 'Branch' : TITLES[op.op]}
           </button>
         </ModalActions>
       </form>

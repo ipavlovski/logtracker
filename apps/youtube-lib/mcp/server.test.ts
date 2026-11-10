@@ -31,12 +31,12 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
   return JSON.parse(res.content[0]!.text) as T
 }
 
-type Page = { total: number; offset: number; videos: { id: string; tags: string[] }[] }
+type Page = { total: number; offset: number; videos: { id: string; category: string | null; tags: string[] }[] }
 const ids = (p: Page) => p.videos.map((v) => v.id)
 
 describe('mcp server', () => {
   it('lists its tools', async () => {
-    expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(['delete_tag', 'get_video', 'import_playlists', 'list_tags', 'list_videos', 'move_tag', 'set_tags'])
+    expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(['delete_tag', 'get_video', 'import_playlists', 'list_categories', 'list_tags', 'list_videos', 'move_tag', 'set_category', 'set_tags'])
   })
 
   it('lists videos newest first, paged and filtered, with links', async () => {
@@ -44,7 +44,7 @@ describe('mcp server', () => {
     expect(await call<Page>('list_videos', { limit: 1, offset: 1 })).toMatchObject({
       total: 3,
       offset: 1,
-      videos: [{ id: 'v2', title: 'PowerToys tips', channel: 'WinTips', added: '2026-10-02', tags: [], link: 'http://localhost:5200/?v=v2' }],
+      videos: [{ id: 'v2', title: 'PowerToys tips', channel: 'WinTips', added: '2026-10-02', category: null, tags: [], link: 'http://localhost:5200/?v=v2' }],
     })
     expect(ids(await call<Page>('list_videos', { query: 'wellco' }))).toEqual(['v3', 'v1'])
     expect(ids(await call<Page>('list_videos', { channel: 'wellco', from: '2026-10-02' }))).toEqual(['v3'])
@@ -64,18 +64,34 @@ describe('mcp server', () => {
       { path: 'build/well/drilling', videos: 1 },
     ])
     expect(ids(await call<Page>('list_videos', { tag: 'build' }))).toEqual(['v3', 'v1'])
-    expect(ids(await call<Page>('list_videos', { untagged: true }))).toEqual(['v2'])
+  })
+
+  it('sets one category per video', async () => {
+    expect(await call('set_category', { items: [{ id: 'v1', category: '$Water/Well' }, { id: 'v2', category: 'software' }, { id: 'nope', category: 'x' }] })).toEqual({
+      updated: 2,
+      errors: [{ id: 'nope', error: 'video not found' }],
+    })
+    expect(await call('set_category', { items: [{ id: 'v2', category: 'software/windows' }] })).toEqual({ updated: 1 })
+    expect(await call('list_categories')).toEqual([
+      { path: 'software/windows', videos: 1 },
+      { path: 'water/well', videos: 1 },
+    ])
+    expect(ids(await call<Page>('list_videos', { category: 'software' }))).toEqual(['v2'])
+    expect(ids(await call<Page>('list_videos', { uncategorized: true }))).toEqual(['v3'])
+    expect(await call('set_category', { items: [{ id: 'v2', category: null }] })).toEqual({ updated: 1 })
+    expect(await call('get_video', { id: 'v2' })).toMatchObject({ category: null })
   })
 
   it('renames and deletes tags, and reads one video', async () => {
-    await call('move_tag', { from: 'build/well', to: 'water/well' })
-    expect(await call('get_video', { id: 'v1' })).toMatchObject({ id: 'v1', tags: ['water/well/drilling'], url: 'https://www.youtube.com/watch?v=v1', notes: '' })
-    expect(await call('delete_tag', { tag: 'water/well/casing' })).toEqual({ ok: true, tags: 1 })
+    await call('move_tag', { kind: 'tag', from: 'build/well', to: 'water/well' })
+    expect(await call('get_video', { id: 'v1' })).toMatchObject({ id: 'v1', category: 'water/well', tags: ['water/well/drilling'], url: 'https://www.youtube.com/watch?v=v1', notes: '' })
+    expect(await call('delete_tag', { kind: 'tag', tag: 'water/well/casing' })).toEqual({ ok: true, tags: 1 })
     expect(await call('get_video', { id: 'v3' })).toMatchObject({ tags: [] })
   })
 
   it('reports errors as tool errors', async () => {
     await expect(call('get_video', { id: 'nope' })).rejects.toThrow('no video nope')
-    await expect(call('move_tag', { from: 'nope', to: 'x' })).rejects.toThrow('tag nope not found')
+    await expect(call('move_tag', { kind: 'tag', from: 'nope', to: 'x' })).rejects.toThrow('tag nope not found')
+    await expect(call('move_tag', { kind: 'category', from: 'nope', to: 'x' })).rejects.toThrow('category nope not found')
   })
 })

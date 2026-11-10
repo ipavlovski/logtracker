@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pushStep, reviveYt, stepHistory, toListing, withAnchor, withFilter, type YtState } from './youtube.ts'
+import { pushStep, reviveYt, stepHistory, toListing, upgradeV1, withAnchor, withFilter, type YtState } from './youtube.ts'
 
 const start = (): YtState => reviveYt(null)
 
@@ -47,16 +47,28 @@ describe('YouTube tab history', () => {
   })
 
   it('a video step keeps the filter; a listing step without one records it', () => {
-    let s = withFilter(start(), { kind: 'untagged' })
+    let s = withFilter(start(), { kind: 'uncategorized' })
     s = pushStep(s, { videoId: 'a' })
-    expect(s.filter).toEqual({ kind: 'untagged' })
+    expect(s.filter).toEqual({ kind: 'uncategorized' })
     s = pushStep(s, { videoId: null, anchor: { video: 'a' } })
-    expect(s.history.at(-1)!.filter).toEqual({ kind: 'untagged' })
+    expect(s.history.at(-1)!.filter).toEqual({ kind: 'uncategorized' })
   })
 
   it('revives a stored history, or starts over when it does not match the open video', () => {
     const s = pushStep(withAnchor(start(), { date: '2026-03-02', offset: 5 }), { videoId: 'a' })
     expect(reviveYt(JSON.parse(JSON.stringify(s))).history).toEqual(s.history)
     expect(reviveYt({ ...s, videoId: 'zzz' }).history).toEqual([{ videoId: 'zzz' }])
+  })
+
+  it('reads a state from before categories: tag filters were categories, untagged is uncategorized', () => {
+    const v1 = {
+      videoId: null,
+      filter: { kind: 'tag', path: 'build' },
+      history: [{ videoId: null, anchor: null, filter: { kind: 'untagged' } }, { videoId: 'a' }, { videoId: null, anchor: null, filter: { kind: 'tag', path: 'build' } }],
+      hIndex: 2,
+    }
+    const s = reviveYt(upgradeV1(v1))
+    expect(s.filter).toEqual({ kind: 'category', path: 'build' })
+    expect(s.history.map((e) => e.filter)).toEqual([{ kind: 'uncategorized' }, undefined, { kind: 'category', path: 'build' }])
   })
 })

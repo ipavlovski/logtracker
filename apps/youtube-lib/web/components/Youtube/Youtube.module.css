@@ -540,6 +540,11 @@
   text-decoration: underline;
 }
 
+/* The category reads as the video's place, the tags as notes on it. */
+.cardTags .categoryChip {
+  color: var(--text-muted);
+}
+
 .more {
   height: 1px;
 }

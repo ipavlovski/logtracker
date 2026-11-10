@@ -7,7 +7,7 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { logger } from 'hono/logger'
 import { validator } from 'hono/validator'
-import { normalizeTag } from '../../shared/tags.ts'
+import { isTagKind, normalizeTag, type TagKind } from '../../shared/tags.ts'
 import type { UpdateYtVideoBody, YtImageSection } from '../../shared/types.ts'
 import { ASSETS_DIR } from './db/client.ts'
 import { startAutoImport } from './lib/autoImport.ts'
@@ -25,7 +25,7 @@ const MAX_UPLOAD = 500 * 1024 * 1024
 
 function parseUpdate(v: unknown): UpdateYtVideoBody {
   const o = obj(v)
-  const image = (k: string) => {
+  const strOrNull = (k: string) => {
     const v = o[k]
     if (v !== undefined && v !== null && typeof v !== 'string') bad(`${k} must be a string or null`)
     return v as string | null | undefined
@@ -33,9 +33,10 @@ function parseUpdate(v: unknown): UpdateYtVideoBody {
   return defined({
     notes: optStr(o, 'notes'),
     comments: optStr(o, 'comments'),
+    category: strOrNull('category'),
     tags: optStrArr(o, 'tags'),
-    activeImageId: image('activeImageId'),
-    commentsActiveImageId: image('commentsActiveImageId'),
+    activeImageId: strOrNull('activeImageId'),
+    commentsActiveImageId: strOrNull('commentsActiveImageId'),
   })
 }
 
@@ -48,14 +49,19 @@ function tagField(o: Obj, k: string): string {
   return t
 }
 
+/** Which set a tag operation works on: the categories ($) or the user's tags (#). */
+function kindField(o: Obj): TagKind {
+  return isTagKind(o.kind) ? o.kind : bad('kind must be category or tag')
+}
+
 const parseMove = (v: unknown) => {
   const o = obj(v)
-  return { from: tagField(o, 'from'), to: tagField(o, 'to') }
+  return { kind: kindField(o), from: tagField(o, 'from'), to: tagField(o, 'to') }
 }
 
 const api = new Hono()
   .get('/library', (c) => c.json(library()))
-  .get('/tags', (c) => c.json({ tags: tagInfos() }))
+  .get('/tags', (c) => c.json({ categories: tagInfos('category'), tags: tagInfos('tag') }))
   .get('/videos/:id', (c) => c.json(getVideo(c.req.param('id')) ?? notFound('video')))
   .patch('/videos/:id', validator('json', parseUpdate), (c) => c.json(updateVideo(c.req.param('id'), c.req.valid('json'))))
   .delete('/videos/:id', (c) => {
@@ -91,22 +97,23 @@ const api = new Hono()
   )
   .delete('/images/:id', (c) => c.json(deleteImage(c.req.param('id'))))
 
-  // ── tags ──
+  // ── categories and tags (`kind` says which) ──
   .post('/tags/rename', validator('json', parseMove), (c) => {
-    const { from, to } = c.req.valid('json')
-    moveTag(from, to)
+    const { kind, from, to } = c.req.valid('json')
+    moveTag(kind, from, to)
     return c.json({ tag: to })
   })
   .post('/tags/merge', validator('json', parseMove), (c) => {
-    const { from, to } = c.req.valid('json')
-    moveTag(from, to)
+    const { kind, from, to } = c.req.valid('json')
+    moveTag(kind, from, to)
     return c.json({ tag: to })
   })
   .post(
     '/tags/delete',
-    validator('json', (v) => ({ tag: tagField(obj(v), 'tag') })),
+    validator('json', (v) => ({ kind: kindField(obj(v)), tag: tagField(obj(v), 'tag') })),
     (c) => {
-      deleteTag(c.req.valid('json').tag)
+      const { kind, tag } = c.req.valid('json')
+      deleteTag(kind, tag)
       return c.json({ ok: true })
     },
   )
@@ -114,8 +121,8 @@ const api = new Hono()
     '/tags/branch',
     validator('json', (v) => ({ ...parseMove(v), videoIds: optStrArr(obj(v), 'videoIds') ?? [] })),
     (c) => {
-      const { from, to, videoIds } = c.req.valid('json')
-      branchTag(from, to, videoIds)
+      const { kind, from, to, videoIds } = c.req.valid('json')
+      branchTag(kind, from, to, videoIds)
       return c.json({ tag: to })
     },
   )

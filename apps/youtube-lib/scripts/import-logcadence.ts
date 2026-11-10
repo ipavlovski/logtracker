@@ -6,7 +6,7 @@
  * Defaults to the Windows library (C:\Users\<you>\Documents\Logcadence). It copies:
  * - the playlists and the videos (notes, comments, dates, thumbnails), with their pasted images;
  * - each video's tags, minus the `youtube/` prefix Logcadence gave them when every type's tags were merged
- *   (before that merge they were in yt_tags, which is read the same way);
+ *   (before that merge they were in yt_tags, which is read the same way): the first becomes its category, the rest tags;
  * - the importer's settings (youtube.json: the background import switch and the Data API key);
  * - the thumbnail and image files under assets/.
  *
@@ -137,7 +137,10 @@ export async function importLogcadence(libraryDir: string): Promise<LcImport> {
         changed.add(id)
         if (row.thumb) files.add(row.thumb)
         if (row.thumbSmall) files.add(row.thumbSmall)
-        setVideoTags(id, tags.get(id) ?? [])
+        // The first Logcadence tag is the video's category; any others become its tags.
+        const [category, ...rest] = tags.get(id) ?? []
+        setVideoTags(id, 'category', category ? [category] : [])
+        setVideoTags(id, 'tag', rest)
       }
 
       for (const img of images) {
