@@ -18,7 +18,7 @@ import {
   updateScheduled,
   updateTransaction,
 } from '../lib/finance/finance.ts'
-import { bad, date, defined, num, obj, optBool, optDate, optStr, str, type Obj } from '../lib/validate.ts'
+import { bad, date, defined, num, obj, optBool, optDate, optId, optStr, str, type Obj } from '../lib/validate.ts'
 
 const CADENCES: Cadence[] = ['weekly', 'monthly', 'quarterly', 'yearly']
 const MAX_STATEMENT = 20 * 1024 * 1024
@@ -87,20 +87,20 @@ export const financeRoutes = new Hono()
   })
   .post(
     '/finance/transactions',
-    validator('json', (v): { accountId?: string | null; date: string; amount: number; payee?: string; category?: string; notes?: string } => {
+    validator('json', (v): { accountId?: string | null; date: string; amount: number; payee?: string; category?: string; notes?: string; projectId?: string | null } => {
       const o = obj(v)
-      return defined({ accountId: accountId(o), date: date(o, 'date'), amount: cents(o, 'amount'), payee: optStr(o, 'payee'), category: optStr(o, 'category'), notes: optStr(o, 'notes') })
+      return defined({ accountId: accountId(o), date: date(o, 'date'), amount: cents(o, 'amount'), payee: optStr(o, 'payee'), category: optStr(o, 'category'), notes: optStr(o, 'notes'), projectId: optId(o, 'projectId') })
     }),
     (c) => {
       const b = c.req.valid('json')
-      return c.json(createTransaction({ accountId: null, payee: '', category: '', notes: '', ...b }))
+      return c.json(createTransaction({ accountId: null, payee: '', category: '', notes: '', projectId: null, ...b }))
     },
   )
   .patch(
     '/finance/transactions/:id',
     validator('json', (v): Partial<Omit<TransactionDTO, 'id' | 'source'>> => {
       const o = obj(v)
-      return defined({ accountId: accountId(o), date: optDate(o, 'date'), amount: optCents(o, 'amount'), payee: optStr(o, 'payee'), category: optStr(o, 'category'), notes: optStr(o, 'notes') })
+      return defined({ accountId: accountId(o), date: optDate(o, 'date'), amount: optCents(o, 'amount'), payee: optStr(o, 'payee'), category: optStr(o, 'category'), notes: optStr(o, 'notes'), projectId: optId(o, 'projectId') })
     }),
     (c) => c.json(updateTransaction(c.req.param('id'), c.req.valid('json'))),
   )

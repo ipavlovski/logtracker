@@ -3,7 +3,7 @@ import { validator } from 'hono/validator'
 import { CHECKLIST_SOURCES, type ChecklistBody, type ChecklistItemBody, type ChecklistSource } from '../../shared/checklists.ts'
 import { isIsoDate } from '../../shared/dates.ts'
 import { checklistDays, createChecklist, deleteChecklist, getChecklist, listChecklists, reorderChecklists, setMark, updateChecklist } from '../lib/checklists.ts'
-import { bad, date, defined, num, obj, optBool, optStr, optStrArr, str, type Obj } from '../lib/validate.ts'
+import { bad, date, defined, num, obj, optBool, optId, optStr, optStrArr, str, type Obj } from '../lib/validate.ts'
 
 const MAX_TARGET = 10_000
 
@@ -57,7 +57,7 @@ export const checklistRoutes = new Hono()
     '/checklists',
     validator('json', (v): ChecklistBody => {
       const o = obj(v)
-      const body = { title: title(o), startDate: date(o, 'startDate'), endDate: endDate(o), weekdays: weekdays(o), items: items(o) }
+      const body = { title: title(o), startDate: date(o, 'startDate'), endDate: endDate(o), weekdays: weekdays(o), projectId: optId(o, 'projectId') ?? null, items: items(o) }
       checkRange(body.startDate, body.endDate)
       return body
     }),
@@ -75,6 +75,7 @@ export const checklistRoutes = new Hono()
         weekdays: o.weekdays === undefined ? undefined : weekdays(o),
         items: o.items === undefined ? undefined : items(o),
         archived: optBool(o, 'archived'),
+        projectId: optId(o, 'projectId'),
       })
     }),
     (c) => {

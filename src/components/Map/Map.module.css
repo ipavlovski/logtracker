@@ -255,24 +255,31 @@
   top: 0;
   bottom: -1px;
   width: 6px;
-  border-left: 2px solid var(--text-faint);
+  border-left: 2px solid var(--c, var(--text-faint));
   cursor: pointer;
 }
 
 .tripStart {
   top: 5px;
-  border-top: 2px solid var(--text-faint);
+  border-top: 2px solid var(--c, var(--text-faint));
   border-top-left-radius: 3px;
 }
 
 .tripEnd {
   bottom: 5px;
-  border-bottom: 2px solid var(--text-faint);
+  border-bottom: 2px solid var(--c, var(--text-faint));
   border-bottom-left-radius: 3px;
 }
 
 .tripOn {
   border-color: var(--accent);
+}
+
+.tripProject {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
 }
 
 .tripButton {

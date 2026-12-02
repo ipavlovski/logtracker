@@ -3,7 +3,7 @@ import { validator } from 'hono/validator'
 import { CHANNELS, type Channel } from '../../shared/types.ts'
 import { deleteMessage, importFile, listMessages, logMessage } from '../lib/comms/comms.ts'
 import { getIdentity, setIdentity } from '../lib/settings.ts'
-import { bad, num, obj, optNum, optStr, optStrArr, str } from '../lib/validate.ts'
+import { bad, num, obj, optId, optNum, optStr, optStrArr, str } from '../lib/validate.ts'
 
 const MAX_UPLOAD = 500 * 1024 * 1024
 const DAY_MS = 86_400_000
@@ -27,7 +27,7 @@ export const commsRoutes = new Hono()
   })
   .post(
     '/comms/messages',
-    validator('json', (v): { channel: Channel; direction?: 'out' | 'in'; counterpart: string; subject?: string; snippet?: string; at: number; durationS?: number | null } => {
+    validator('json', (v): { channel: Channel; direction?: 'out' | 'in'; counterpart: string; subject?: string; snippet?: string; at: number; durationS?: number | null; projectId?: string | null } => {
       const o = obj(v)
       const direction = o.direction ?? 'out'
       if (direction !== 'out' && direction !== 'in') bad('direction is out or in')
@@ -39,6 +39,7 @@ export const commsRoutes = new Hono()
         snippet: optStr(o, 'snippet') ?? '',
         at: num(o, 'at'),
         durationS: optNum(o, 'durationS') ?? null,
+        projectId: optId(o, 'projectId') ?? null,
       }
     }),
     (c) => c.json(logMessage({ direction: 'out', subject: '', snippet: '', durationS: null, ...c.req.valid('json') })),

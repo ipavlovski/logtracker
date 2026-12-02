@@ -3,7 +3,7 @@ import { validator } from 'hono/validator'
 import { isIsoDate } from '../../shared/dates.ts'
 import type { EventBody, Recurrence } from '../../shared/types.ts'
 import { createEvent, deleteEvent, listEvents, occurrencesBetween, upcoming, updateEvent } from '../lib/calendar.ts'
-import { bad, defined, num, obj, optBool, optStr, str, type Obj } from '../lib/validate.ts'
+import { bad, defined, num, obj, optBool, optId, optStr, str, type Obj } from '../lib/validate.ts'
 
 const RECURRENCES: Recurrence[] = ['none', 'daily', 'weekly', 'monthly']
 const DAY_MS = 86_400_000
@@ -32,6 +32,7 @@ function body(o: Obj, partial: boolean): Partial<EventBody> {
     notes: optStr(o, 'notes'),
     recurrence: recurrence(o),
     until: until(o),
+    projectId: optId(o, 'projectId'),
   })
   if (b.startAt !== undefined && b.endAt !== undefined && b.endAt < b.startAt) bad('An event ends after it starts')
   return b
@@ -50,7 +51,7 @@ export const calendarRoutes = new Hono()
   .get('/events/upcoming', (c) => c.json({ occurrences: upcoming(Math.min(50, Number(c.req.query('limit')) || 5)) }))
   .post(
     '/events',
-    validator('json', (v) => ({ allDay: false, location: '', notes: '', recurrence: 'none', until: null, ...body(obj(v), false) }) as EventBody),
+    validator('json', (v) => ({ allDay: false, location: '', notes: '', recurrence: 'none', until: null, projectId: null, ...body(obj(v), false) }) as EventBody),
     (c) => c.json(createEvent(c.req.valid('json'))),
   )
   .patch(

@@ -1,15 +1,18 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import { formatJournalDate, shiftDate, toIsoDate, today } from '../../../shared/dates.ts'
 import type { EventBody, EventDTO, OccurrenceDTO, Recurrence } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
 import { useFetch } from '../../hooks/useFetch.ts'
+import { projectColor, useProjects } from '../../state/projects.ts'
 import { notify } from '../../state/ui.ts'
+import { ProjectSelect, ProjectTag } from '../Projects/ProjectTag.tsx'
 import { Modal, ModalActions } from '../Modal/Modal.tsx'
 import tab from '../Tab/Tab.module.css'
 import styles from './Calendar.module.css'
 
 // The Calendar tab: a month of events (recurring ones expanded by the server), the picked day's agenda next to it,
-// and an editor for adding, changing and deleting events. Double-click a day to add an event on it.
+// and an editor for adding, changing and deleting events. Double-click a day to add an event on it. Events are filed
+// under projects: coloured by theirs, and the month can show one project's events only.
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const midnight = (date: string) => new Date(date + 'T00:00:00').getTime()
@@ -42,6 +45,9 @@ export function Calendar() {
   const [picked, setPicked] = useState(today())
   const [editing, setEditing] = useState<EventDTO | { date: string } | null>(null)
   const [bump, setBump] = useState(0)
+  // '' = every project, 'none' = events without one.
+  const [only, setOnly] = useState('')
+  const projects = useProjects()
   const days = useMemo(() => monthGrid(month), [month])
   const from = midnight(days[0]!)
   const to = midnight(shiftDate(days.at(-1)!, 1))
@@ -50,9 +56,11 @@ export function Calendar() {
 
   const byDay = useMemo(() => {
     const m = new Map<string, OccurrenceDTO[]>()
-    for (const o of occ.data?.occurrences ?? []) for (const d of daysOf(o)) m.set(d, [...(m.get(d) ?? []), o])
+    const shown = (occ.data?.occurrences ?? []).filter((o) => !only || (only === 'none' ? !o.projectId : o.projectId === only))
+    for (const o of shown) for (const d of daysOf(o)) m.set(d, [...(m.get(d) ?? []), o])
     return m
-  }, [occ.data])
+  }, [occ.data, only])
+  const color = (o: OccurrenceDTO) => (o.projectId ? projectColor(projects.find((p) => p.id === o.projectId), projects) : 'var(--accent)')
   const edit = (o: OccurrenceDTO) => {
     const e = all.data?.events.find((x) => x.id === o.eventId)
     if (e) setEditing(e)
@@ -81,6 +89,17 @@ export function Calendar() {
           </button>
         </div>
         <span className={tab.spacer} />
+        <select value={only} onChange={(e) => setOnly(e.target.value)} aria-label="Show the events of">
+          <option value="">all projects</option>
+          {projects
+            .filter((p) => !p.archived || p.id === only)
+            .map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+              </option>
+            ))}
+          <option value="none">no project</option>
+        </select>
         <button className={tab.primary} onClick={() => setEditing({ date: picked })}>
           + event
         </button>
@@ -103,7 +122,7 @@ export function Calendar() {
               >
                 <span className={styles.num}>{Number(d.slice(8))}</span>
                 {(byDay.get(d) ?? []).slice(0, 3).map((o) => (
-                  <span key={`${o.eventId}|${o.startAt}`} className={styles.chip} title={o.title}>
+                  <span key={`${o.eventId}|${o.startAt}`} className={styles.chip} style={{ '--c': color(o) } as CSSProperties} title={o.title}>
                     {!o.allDay && <i>{time(o.startAt)}</i>} {o.title}
                   </span>
                 ))}
@@ -119,8 +138,8 @@ export function Calendar() {
           ) : (
             <ul className={styles.agenda}>
               {byDay.get(picked)!.map((o) => (
-                <li key={`${o.eventId}|${o.startAt}`}>
-                  <button onClick={() => edit(o)}>
+                <li key={`${o.eventId}|${o.startAt}`} style={{ '--c': color(o) } as CSSProperties}>
+                  <button className={styles.item} onClick={() => edit(o)}>
                     <span className={styles.when}>{o.allDay ? 'all day' : `${time(o.startAt)}–${time(o.endAt)}`}</span>
                     <span>
                       {o.title}
@@ -128,6 +147,7 @@ export function Calendar() {
                       {o.location && <span className={tab.muted}> · {o.location}</span>}
                     </span>
                   </button>
+                  <ProjectTag value={o.projectId} onChange={(projectId) => unwrap(api.events[':id'].$patch({ param: { id: o.eventId }, json: { projectId } })).then(() => setBump((n) => n + 1), (err: Error) => notify(err.message))} />
                 </li>
               ))}
             </ul>
@@ -156,6 +176,7 @@ function EventEditor({ initial, onClose, onSaved }: { initial: EventDTO | { date
   const [notes, setNotes] = useState(existing?.notes ?? '')
   const [recurrence, setRecurrence] = useState<Recurrence>(existing?.recurrence ?? 'none')
   const [until, setUntil] = useState(existing?.until ?? '')
+  const [projectId, setProjectId] = useState(existing?.projectId ?? null)
   const [busy, setBusy] = useState(false)
 
   const save = async () => {
@@ -165,7 +186,7 @@ function EventEditor({ initial, onClose, onSaved }: { initial: EventDTO | { date
       startAt = midnight(start.slice(0, 10))
       endAt = midnight(shiftDate(end.slice(0, 10), 1))
     }
-    const body: EventBody = { title, startAt, endAt, allDay, location, notes, recurrence, until: recurrence !== 'none' && until ? until : null }
+    const body: EventBody = { title, startAt, endAt, allDay, location, notes, recurrence, until: recurrence !== 'none' && until ? until : null, projectId }
     setBusy(true)
     try {
       if (existing) await unwrap(api.events[':id'].$patch({ param: { id: existing.id }, json: body }))
@@ -219,6 +240,10 @@ function EventEditor({ initial, onClose, onSaved }: { initial: EventDTO | { date
             <input type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
           </label>
         )}
+        <label>
+          Project
+          <ProjectSelect value={projectId} onChange={setProjectId} />
+        </label>
         <label className={tab.wide}>
           Location
           <input value={location} onChange={(e) => setLocation(e.target.value)} />

@@ -3,14 +3,17 @@ import { formatJournalDate, toIsoDate } from '../../../shared/dates.ts'
 import { CHANNELS, type Channel, type MessageDTO } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
 import { useDebounced, useFetch } from '../../hooks/useFetch.ts'
+import { assignProject } from '../../state/projects.ts'
 import { notify } from '../../state/ui.ts'
+import { ProjectSelect, ProjectTag } from '../Projects/ProjectTag.tsx'
 import tab from '../Tab/Tab.module.css'
 import { useFileDrop } from '../Tab/useFileDrop.ts'
 import styles from './Comms.module.css'
 
 // The Communications tab: emails written, texts sent and calls made (and, toggled on, what came in), by day. Filled by
 // importing backups and exports (SMS Backup & Restore XML, WhatsApp "Export chat" .txt, an mbox of mail) and by
-// logging a call or message by hand. Who "you" are (your WhatsApp name, your addresses) is set under "me".
+// logging a call or message by hand. Who "you" are (your WhatsApp name, your addresses) is set under "me". Each message
+// can be tagged with a project.
 
 const CHANNEL_LABEL: Record<Channel, string> = { email: 'Email', sms: 'SMS', call: 'Call', whatsapp: 'WhatsApp' }
 const RANGES = [7, 30, 90, 365]
@@ -113,7 +116,7 @@ export function Comms() {
               {[...byDay].map(([day, list]) => (
                 <Fragment key={day}>
                   <tr className={tab.dayHead}>
-                    <td colSpan={5}>
+                    <td colSpan={6}>
                       {formatJournalDate(day)} <span className={tab.muted}>· {list.length}</span>
                     </td>
                   </tr>
@@ -130,6 +133,9 @@ export function Comms() {
                       <td className={tab.clip} title={m.snippet}>
                         {m.channel === 'call' ? `${m.subject}${m.durationS ? ` · ${mins(m.durationS)}` : ''}` : m.subject ? <b>{m.subject} </b> : null}
                         {m.channel !== 'call' && m.snippet}
+                      </td>
+                      <td>
+                        <ProjectTag value={m.projectId} onChange={(id) => assignProject('message', [m.id], id).then(reload, (err: Error) => notify(err.message))} />
                       </td>
                       <td>
                         <button className={styles.del} onClick={() => confirm('Delete this?') && unwrap(api.comms.messages[':id'].$delete({ param: { id: m.id } })).then(reload)} aria-label="Delete">
@@ -154,6 +160,7 @@ function LogForm({ onDone }: { onDone: () => void }) {
   const [subject, setSubject] = useState('')
   const [snippet, setSnippet] = useState('')
   const [minutes, setMinutes] = useState('')
+  const [projectId, setProjectId] = useState<string | null>(null)
   const [at, setAt] = useState(() => {
     const d = new Date()
     return `${toIsoDate(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
@@ -161,7 +168,7 @@ function LogForm({ onDone }: { onDone: () => void }) {
   const save = () =>
     unwrap(
       api.comms.messages.$post({
-        json: { channel, direction: 'out', counterpart, subject: channel === 'call' ? 'outgoing' : subject, snippet, at: new Date(at).getTime(), ...(channel === 'call' && minutes ? { durationS: Math.round(Number(minutes) * 60) } : {}) },
+        json: { channel, direction: 'out', counterpart, subject: channel === 'call' ? 'outgoing' : subject, snippet, at: new Date(at).getTime(), projectId, ...(channel === 'call' && minutes ? { durationS: Math.round(Number(minutes) * 60) } : {}) },
       }),
     ).then(onDone, (err: Error) => notify(err.message))
   return (
@@ -200,6 +207,10 @@ function LogForm({ onDone }: { onDone: () => void }) {
       <label className={tab.wide}>
         Note
         <input value={snippet} onChange={(e) => setSnippet(e.target.value)} placeholder="What it was about" />
+      </label>
+      <label>
+        Project
+        <ProjectSelect value={projectId} onChange={setProjectId} none="—" />
       </label>
       <button className={tab.primary} onClick={save} disabled={!counterpart.trim()}>
         Log it

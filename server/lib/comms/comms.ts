@@ -79,8 +79,8 @@ export function listMessages({ from, to, direction, channel, q }: MessageQuery, 
 }
 
 /** A message or call logged by hand. */
-export function logMessage(m: ParsedMessage): MessageDTO {
-  const row = { id: newId(), ...m, importHash: `manual:${newId()}` }
+export function logMessage(m: ParsedMessage & { projectId?: string | null }): MessageDTO {
+  const row = { id: newId(), projectId: null, ...m, importHash: `manual:${newId()}` }
   db.insert(messages).values(row).run()
   return toDTO(row)
 }

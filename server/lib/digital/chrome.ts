@@ -136,7 +136,7 @@ export function listVisits(from: number, to: number, q?: string, limit = 2000): 
   const text = q ? `%${q}%` : undefined
   return collapseRepeats(
     db
-    .select({ id: webVisits.id, at: webVisits.at, title: webVisits.title, url: webVisits.url, profile: webVisits.profile })
+    .select({ id: webVisits.id, at: webVisits.at, title: webVisits.title, url: webVisits.url, profile: webVisits.profile, projectId: webVisits.projectId })
     .from(webVisits)
     .where(and(gte(webVisits.at, from), lt(webVisits.at, to), text ? or(like(webVisits.title, text), like(webVisits.url, text)) : undefined))
       .orderBy(desc(webVisits.at))

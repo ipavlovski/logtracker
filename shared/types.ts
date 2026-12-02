@@ -45,6 +45,8 @@ export interface GpsTripDTO {
   id: string
   start: number
   end: number
+  /** The project it is tagged with (Projects), if any. */
+  projectId: string | null
 }
 
 export interface GpsDayDTO {
@@ -156,6 +158,8 @@ export interface AiChatDTO {
   url: string | null
   /** The same chat in logcadence's AI tab (both apps key chats as `source:externalId`). */
   logcadenceUrl: string
+  /** The project it is tagged with (Projects), if any. */
+  projectId: string | null
 }
 
 // ── Digital tab: browsing and YouTube ───────────────────────────────────────
@@ -167,6 +171,8 @@ export interface WebVisitDTO {
   url: string
   /** Chrome profile the visit came from ("Default", "Profile 1"…). */
   profile: string
+  /** The project it is tagged with (Projects), if any. */
+  projectId: string | null
 }
 
 export interface YtWatchDTO {
@@ -178,6 +184,8 @@ export interface YtWatchDTO {
   channel: string | null
   url: string
   source: 'chrome' | 'takeout'
+  /** The project it is tagged with (Projects), if any. */
+  projectId: string | null
 }
 
 export interface ScanReport {
@@ -185,7 +193,20 @@ export interface ScanReport {
   errors: string[]
 }
 
-// ── Tasks and Progress ──────────────────────────────────────────────────────
+// ── Projects ────────────────────────────────────────────────────────────────
+
+/** What can be tagged with a project by id (PUT /api/projects/assign); activity slots are tagged by time instead. */
+export const PROJECT_KINDS = ['checklist', 'trip', 'web', 'youtube', 'ai', 'message', 'transaction', 'event'] as const
+export type ProjectKind = (typeof PROJECT_KINDS)[number]
+
+/** A 5-minute slot of computer activity and the project it went to. */
+export interface ActivityProjectDTO {
+  /** Start of the slot, epoch ms. */
+  at: number
+  projectId: string
+}
+
+// ── Tasks and progress ──────────────────────────────────────────────────────
 
 export interface ProjectDTO {
   id: string
@@ -242,6 +263,8 @@ export interface EventDTO {
   recurrence: Recurrence
   /** Last day a recurring event repeats (YYYY-MM-DD); null runs on. */
   until: string | null
+  /** The project it is tagged with (Projects), if any. */
+  projectId: string | null
 }
 
 /** One showing of an event in a range: recurring events have one per repeat. */
@@ -253,6 +276,7 @@ export interface OccurrenceDTO {
   allDay: boolean
   location: string
   recurring: boolean
+  projectId: string | null
 }
 
 export type EventBody = Omit<EventDTO, 'id'>
@@ -275,6 +299,8 @@ export interface TransactionDTO {
   category: string
   notes: string
   source: 'manual' | 'csv' | 'scheduled'
+  /** The project it is tagged with (Projects), if any. */
+  projectId: string | null
 }
 
 export type Cadence = 'weekly' | 'monthly' | 'quarterly' | 'yearly'
@@ -334,6 +360,8 @@ export interface MessageDTO {
   at: number
   /** Calls only. */
   durationS: number | null
+  /** The project it is tagged with (Projects), if any. */
+  projectId: string | null
 }
 
 export interface CommsImportResult {

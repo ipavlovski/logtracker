@@ -32,21 +32,20 @@ schema (`server/db/schema.ts`): `pnpm db:generate`; migrations run on start.
 
 ## Tabs
 
-`Ctrl+1` … `Ctrl+0` switch between them.
+`Ctrl+1` … `Ctrl+9` switch between them, in this order (the logo is the Dashboard).
+
+**Projects** are what activities are for, managed in Settings → Projects. Tasks and progress
+notes belong to a project (deleting it deletes them). Checklists, activity (per 5-minute slot), map trips, Chrome visits,
+YouTube watches, AI chats, messages, transactions and calendar events can be tagged with one; deleting a project
+untags them. Untagged table rows show **+ project** on hover.
 
 - **Dashboard**: charts. Computer activity and travel for the last 7 days; a year of AI prompts, web pages and YouTube
-  videos as heatmaps; tasks done this week, what's coming up in the calendar and this month's spending.
-- **Checklists**: the daily checklists (from logcadence's dashboard), with counters that can count on their own:
-  AI prompts sent, YouTube videos watched, web pages visited, tasks done.
+  videos as heatmaps; four weeks of progress (one row per project, one dot per day with tasks ticked or progress notes
+  written); tasks done this week, what's coming up in the calendar and this month's spending.
+- **Checklists**: the daily checklists (from logcadence's dashboard), grouped by project, with counters that can count
+  on their own: AI prompts sent, YouTube videos watched, web pages visited, tasks done.
 - **Tasks**: one bullet list per project. Enter adds a task below, Tab / Shift+Tab indent, Backspace on an empty task
   deletes it, a click on the bullet ticks it. A project's "progress today" line logs a progress note.
-- **Progress**: one line per project, one circle per day with tasks ticked or progress notes written.
-- **Calendar**: a month of events (daily, weekly or monthly repeats; a monthly one on the 31st skips shorter months) and
-  the picked day's agenda. Double-click a day to add an event.
-- **Finance**: transactions by month with totals by category; expenses logged by hand; bank statements imported from CSV
-  (date, description and amount, or debit + credit columns, are detected; a preview shows what's new, and lines imported
-  before are left out); scheduled payments, which log a transaction and move to their next due date when marked paid.
-  Imported lines take the category their payee last had when categorized by hand.
 - **Communications**: what was sent (and, toggled, received), by day: SMS Backup & Restore XML (texts and calls),
   WhatsApp "Export chat" `.txt` files and `.mbox` mail (Gmail Takeout; headers and the start of plain-text bodies), plus
   calls and messages logged by hand. Set your WhatsApp name and email addresses under **me** first, so outgoing can be
@@ -64,10 +63,17 @@ schema (`server/db/schema.ts`): `pnpm db:generate`; migrations run on start.
     `source:externalId`) and, for claude.ai, the chat's address. Logcadence doesn't register that link yet.
   Chrome and AI are scanned 10 s after start and every 15 minutes; **Scan** does it now.
 - **Activity**, **Map**: as they were in logcadence, below.
+- **Calendar**: a month of events (daily, weekly or monthly repeats; a monthly one on the 31st skips shorter months) and
+  the picked day's agenda. Double-click a day to add an event. Events are coloured by project, and the month can show
+  one project's events only.
+- **Finance**: transactions by month with totals by category and by project; expenses logged by hand; bank statements
+  imported from CSV (date, description and amount, or debit + credit columns, are detected; a preview shows what's new,
+  and lines imported before are left out); scheduled payments, which log a transaction and move to their next due date
+  when marked paid. Imported lines take the category their payee last had when categorized by hand.
 
-The **Activity** tab shows computer use for a day. While the desktop app runs it polls the OS's time since the last keyboard/mouse input every 5 s (Electron's `powerMonitor.getSystemIdleTime`, so no native hooks; it can't tell the mouse from the keyboard) and stores spans of input in `activity_spans`: input less than a minute apart is one span, a locked screen doesn't count, and sleep ends the spans. It also stores when it was recording, so idle time reads differently from time the app was closed. The tab bins the day into 5-minute slots (input minutes per slot), groups input into sessions (pauses under 20 min stay inside a session, sessions with under 10 min of input are dropped; named morning/afternoon/evening/night by their midpoint; click a session's band or table row to zoom the chart into it at 48 slots, or 4 hours, across, scrolling sideways when it's longer), and shows the last 14 days as strips. `pnpm dev` doesn't record; the tray menu can pause recording.
+The **Activity** tab shows computer use for a day. While the desktop app runs it polls the OS's time since the last keyboard/mouse input every 5 s (Electron's `powerMonitor.getSystemIdleTime`, so no native hooks; it can't tell the mouse from the keyboard) and stores spans of input in `activity_spans`: input less than a minute apart is one span, a locked screen doesn't count, and sleep ends the spans. It also stores when it was recording, so idle time reads differently from time the app was closed. The tab bins the day into 5-minute slots (input minutes per slot), groups input into sessions (pauses under 20 min stay inside a session, sessions with under 10 min of input are dropped; named morning/afternoon/evening/night by their midpoint; click a session's band or table row to zoom the chart into it at 48 slots, or 4 hours, across, scrolling sideways when it's longer), and shows the last 14 days as strips. Drag across the bars to select slots and pick a project for them (or untag them), or tag a whole session from its row; the slots take the project's colour, with a project lane under the bars and the day's input totalled per project. `pnpm dev` doesn't record; the tray menu can pause recording.
 
-The **Map** tab turns a day of GPS into a timetable of stays and trips (the day is shared with Activity). Drop GPSLogger files (`YYYYMMDD.zip` or `.gpx`) into the data folder's `gps/` (`LOGTRACKER_GPS_DIR` overrides), or connect a Google Drive folder with the ⚙ button: the server classifies new and changed files at startup and on **Scan**. Staying within 120 m for 5+ minutes is a place; the place slept at (around 03:00) is the homebase **A**, others are **B**; trips between them are **A→B**, **B→B**, **B→A**, or **A→A** for a round trip without a stop, and missing data shows as gaps. Rows tile the day, so the durations sum to 24 h. Places are shared across days and can be named by clicking them; a place can be made the day's homebase (a hotel while travelling). Rows can be grouped into trips: click a row, Shift+click another to select the rows between, and press the **+** that appears in the unlabelled first column; the trip shows as a bracket there (overlapping trips merge). Click a bracket to select its trip and **×** to remove it. Trips are stored as time ranges, so they survive the day being classified again. The map uses free OpenFreeMap tiles with deck.gl layers on MapLibre (kept on 5.x until deck.gl supports MapLibre 6).
+The **Map** tab turns a day of GPS into a timetable of stays and trips (the day is shared with Activity). Drop GPSLogger files (`YYYYMMDD.zip` or `.gpx`) into the data folder's `gps/` (`LOGTRACKER_GPS_DIR` overrides), or connect a Google Drive folder with the ⚙ button: the server classifies new and changed files at startup and on **Scan**. Staying within 120 m for 5+ minutes is a place; the place slept at (around 03:00) is the homebase **A**, others are **B**; trips between them are **A→B**, **B→B**, **B→A**, or **A→A** for a round trip without a stop, and missing data shows as gaps. Rows tile the day, so the durations sum to 24 h. Places are shared across days and can be named by clicking them; a place can be made the day's homebase (a hotel while travelling). Rows can be grouped into trips: click a row, Shift+click another to select the rows between, and press the **+** that appears in the unlabelled first column; the trip shows as a bracket there (overlapping trips merge). Click a bracket to select its trip and **×** to remove it, or pick its project next to the legend (the bracket takes the project's colour; merged trips keep the first one's). Trips are stored as time ranges, so they survive the day being classified again. The map uses free OpenFreeMap tiles with deck.gl layers on MapLibre (kept on 5.x until deck.gl supports MapLibre 6).
 
 ## Desktop app
 
@@ -107,7 +113,7 @@ electron/        desktop app: main process (runs the server, records activity), 
 shared/          domain types, dates, ids, activity binning, checklists, desktop bridge types, versions
 server/
   db/            schema + migrations for tracker.db
-  lib/           activity recorder, checklists, tasks, calendar, settings
+  lib/           activity recorder, projects (and tagging), checklists, tasks, calendar, settings
   lib/gps/       GPS classification and Google Drive import (lib/gdrive/)
   lib/finance/   statements (csv.ts) and the ledger
   lib/comms/     message importers (parsers.ts) and storage
@@ -115,7 +121,7 @@ server/
   lib/ai/        AI chat sources and parsers (copied from logcadence), importer
   routes/        Hono routes; `AppType` feeds the typed `hc` client
 src/
-  components/    one folder per tab; Tab/ holds the shared tab layout
-  state/         small stores: open tab and prefs, the day shared by Activity and Map, progress, updates
+  components/    one folder per tab; Tab/ holds the shared tab layout, Projects/ the project pickers
+  state/         small stores: open tab and prefs, the day shared by Activity and Map, projects, updates
 scripts/         build, dev, preview, release, import-logcadence
 ```

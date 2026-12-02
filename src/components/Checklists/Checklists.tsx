@@ -4,14 +4,17 @@ import { formatJournalDate, shiftDate, today, weekday } from '../../../shared/da
 import { api, unwrap } from '../../api.ts'
 import { useFetch, useTicker } from '../../hooks/useFetch.ts'
 import { bumpChecklists, checklistsVersion, writeMark } from '../../state/checklists.ts'
+import { useProjects } from '../../state/projects.ts'
 import { useStore } from '../../state/store.ts'
+import { ProjectLabel } from '../Projects/ProjectTag.tsx'
 import { ChecklistManager } from './ChecklistManager.tsx'
 import { starterBody, STARTERS } from './starters.ts'
 import tab from '../Tab/Tab.module.css'
 import styles from './Checklists.module.css'
 
 // The Checklists tab: the checklists due on a day (today unless stepped back), one card each, with the last 7 days of
-// each as dots. Ticks are applied at once and saved in the background.
+// each as dots, grouped by project (in the Tasks tab's order, ones without a project last). Ticks are applied at once and
+// saved in the background.
 
 const WEEK = 7
 // Sourced items count from data that keeps coming in (Chrome visits, AI prompts…).
@@ -90,6 +93,14 @@ function ChecklistsSection({ tick }: { tick: number }) {
   }
 
   const lists = byDate.get(date)
+  const projects = useProjects()
+  // The day's lists under their projects; without any project, no headings.
+  const groups = useMemo(() => {
+    const out = new Map<string | null, Lists>()
+    const order = [...projects.map((p) => p.id), null]
+    for (const l of [...(lists ?? [])].sort((a, b) => order.indexOf(a.projectId) - order.indexOf(b.projectId))) out.set(l.projectId, [...(out.get(l.projectId) ?? []), l])
+    return [...out]
+  }, [lists, projects])
   const doneCount = lists?.filter((l) => listProgress(l.items) >= 1).length ?? 0
   const none = all.data && !all.data.checklists.length
   const archivedOnly = all.data && all.data.checklists.length > 0 && all.data.checklists.every((c) => c.archived)
@@ -140,11 +151,20 @@ function ChecklistsSection({ tick }: { tick: number }) {
       ) : lists && !lists.length ? (
         <p className={styles.muted}>{archivedOnly ? 'Every checklist is archived.' : `No checklists are due on ${date === t ? 'today' : formatJournalDate(date)}.`}</p>
       ) : (
-        <div className={styles.cards}>
-          {lists?.map((l) => (
-            <ListCard key={l.id} list={l} date={date} week={week} byDate={byDate} onPick={(d) => setPicked(d === t ? null : d)} onSet={set} />
-          ))}
-        </div>
+        groups.map(([projectId, group]) => (
+          <div key={projectId ?? 'none'} className={styles.group}>
+            {(groups.length > 1 || projectId) && (
+              <h4 className={styles.groupHead}>
+                <ProjectLabel project={projects.find((p) => p.id === projectId)} list={projects} />
+              </h4>
+            )}
+            <div className={styles.cards}>
+              {group.map((l) => (
+                <ListCard key={l.id} list={l} date={date} week={week} byDate={byDate} onPick={(d) => setPicked(d === t ? null : d)} onSet={set} />
+              ))}
+            </div>
+          </div>
+        ))
       )}
       {managing && <ChecklistManager startNew={managing === 'new'} onClose={() => setManaging(false)} />}
     </section>

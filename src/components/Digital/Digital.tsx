@@ -3,8 +3,11 @@ import { formatJournalDate, shiftDate, toIsoDate, today } from '../../../shared/
 import type { ChatSource, ImportReport } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
 import { useDebounced, useFetch } from '../../hooks/useFetch.ts'
+import { useRevision } from '../../state/bus.ts'
+import { assignProject } from '../../state/projects.ts'
 import { persistedStore, useStore } from '../../state/store.ts'
 import { notify } from '../../state/ui.ts'
+import { ProjectTag } from '../Projects/ProjectTag.tsx'
 import tab from '../Tab/Tab.module.css'
 import { useFileDrop } from '../Tab/useFileDrop.ts'
 import styles from './Digital.module.css'
@@ -12,7 +15,7 @@ import styles from './Digital.module.css'
 // The Digital activity tab: what happened on screen, by day. Chrome history (timestamp, title, url) read from Chrome's
 // own History files; YouTube videos watched (timestamp, channel, title, url), from those visits and Takeout's watch
 // history; AI chats (timestamp, AI/model, title, and a logcadence:// link to the chat in logcadence's AI tab). Chrome
-// and AI scan in the background every 15 minutes; Scan does it now.
+// and AI scan in the background every 15 minutes; Scan does it now. Each row can be tagged with a project.
 
 type View = 'chrome' | 'youtube' | 'ai'
 
@@ -24,6 +27,7 @@ const viewStore = persistedStore<{ view: View }>('digital.v1', { view: 'chrome' 
 const SOURCE_LABEL: Record<ChatSource, string> = { claude: 'Claude', 'claude-code': 'Claude Code', gemini: 'Gemini', antigravity: 'Antigravity' }
 const clock = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 const midnight = (date: string) => new Date(date + 'T00:00:00').getTime()
+const fail = (err: Error) => notify(err.message)
 
 export function Digital() {
   const view = useStore(viewStore, (s) => s.view)
@@ -166,7 +170,8 @@ const host = (url: string) => {
 }
 
 function ChromeTable({ range, bump }: { range: Range; bump: number }) {
-  const { data, error } = useFetch(`visits|${JSON.stringify(range)}|${bump}`, (signal) => unwrap(api.digital.chrome.visits.$get({ query: range }, { init: { signal } })))
+  const rev = useRevision()
+  const { data, error } = useFetch(`visits|${JSON.stringify(range)}|${bump}|${rev}`, (signal) => unwrap(api.digital.chrome.visits.$get({ query: range }, { init: { signal } })))
   const profiles = useFetch('chrome-profiles', (signal) => unwrap(api.digital.chrome.profiles.$get({}, { init: { signal } })))
   return (
     <>
@@ -174,7 +179,7 @@ function ChromeTable({ range, bump }: { range: Range; bump: number }) {
       {profiles.data && !profiles.data.profiles.length && <p className={tab.error}>No Chrome profiles found on this machine (Chrome’s History files are read from each Windows and Linux home).</p>}
       <ByDay
         rows={data?.visits}
-        cols={['Time', 'Title', 'Url']}
+        cols={['Time', 'Title', 'Url', 'Project']}
         empty="No pages visited in this range."
         render={(v) => (
           <tr key={v.id}>
@@ -187,6 +192,9 @@ function ChromeTable({ range, bump }: { range: Range; bump: number }) {
                 {host(v.url)}
               </a>
             </td>
+            <td>
+              <ProjectTag value={v.projectId} onChange={(id) => void assignProject('web', [v.id], id).catch(fail)} />
+            </td>
           </tr>
         )}
       />
@@ -195,13 +203,14 @@ function ChromeTable({ range, bump }: { range: Range; bump: number }) {
 }
 
 function YoutubeTable({ range, bump }: { range: Range; bump: number }) {
-  const { data, error } = useFetch(`watches|${JSON.stringify(range)}|${bump}`, (signal) => unwrap(api.digital.youtube.watches.$get({ query: range }, { init: { signal } })))
+  const rev = useRevision()
+  const { data, error } = useFetch(`watches|${JSON.stringify(range)}|${bump}|${rev}`, (signal) => unwrap(api.digital.youtube.watches.$get({ query: range }, { init: { signal } })))
   return (
     <>
       {error && <p className={tab.error}>{error.message}</p>}
       <ByDay
         rows={data?.watches}
-        cols={['Time', 'Channel', 'Video', 'Url']}
+        cols={['Time', 'Channel', 'Video', 'Url', 'Project']}
         empty="No YouTube videos watched in this range."
         render={(w) => (
           <tr key={w.id}>
@@ -215,6 +224,9 @@ function YoutubeTable({ range, bump }: { range: Range; bump: number }) {
                 {w.videoId}
               </a>
             </td>
+            <td>
+              <ProjectTag value={w.projectId} onChange={(id) => void assignProject('youtube', [w.id], id).catch(fail)} />
+            </td>
           </tr>
         )}
       />
@@ -223,14 +235,15 @@ function YoutubeTable({ range, bump }: { range: Range; bump: number }) {
 }
 
 function AiTable({ range, bump }: { range: Range; bump: number }) {
-  const { data, error } = useFetch(`ai-chats|${JSON.stringify(range)}|${bump}`, (signal) => unwrap(api.digital.ai.chats.$get({ query: range }, { init: { signal } })))
+  const rev = useRevision()
+  const { data, error } = useFetch(`ai-chats|${JSON.stringify(range)}|${bump}|${rev}`, (signal) => unwrap(api.digital.ai.chats.$get({ query: range }, { init: { signal } })))
   const rows = data?.chats.map((c) => ({ ...c, at: c.startedAt }))
   return (
     <>
       {error && <p className={tab.error}>{error.message}</p>}
       <ByDay
         rows={rows}
-        cols={['Time', 'AI / model', 'Title', 'Url']}
+        cols={['Time', 'AI / model', 'Title', 'Url', 'Project']}
         empty="No AI chats in this range."
         render={(c) => (
           <tr key={c.id}>
@@ -254,6 +267,9 @@ function AiTable({ range, bump }: { range: Range; bump: number }) {
                   </a>
                 </>
               )}
+            </td>
+            <td>
+              <ProjectTag value={c.projectId} onChange={(id) => void assignProject('ai', [c.id], id).catch(fail)} />
             </td>
           </tr>
         )}

@@ -3,6 +3,19 @@ import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from
 // tracker.db: everything logtracker records. The GPS, activity and checklist tables have the same shape as they had in
 // logcadence's content.db, so scripts/import-logcadence.ts copies their rows as they are.
 
+// ── Projects ────────────────────────────────────────────────────────────────────────────────────────────────
+
+// What activities are for. Tasks and progress notes belong to one (and go with it); checklists, trips, activity slots,
+// digital activity, messages, transactions and events can be tagged with one (and are untagged when it is deleted).
+export const projects = sqliteTable('projects', {
+  id: text('id').primaryKey(),
+  title: text('title').notNull(),
+  color: text('color'),
+  archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
+  position: real('position').notNull(),
+  createdAt: integer('created_at').notNull(),
+})
+
 // ── Map (GPS days, classified into stays and movements: server/lib/gps/classify.ts) ─────────────────────────
 
 // Places stayed at (≥ 5 min within 120 m), shared across days so they can be named once.
@@ -58,6 +71,7 @@ export const gpsTrips = sqliteTable(
       .references(() => gpsDays.date, { onDelete: 'cascade' }),
     startAt: integer('start_at').notNull(),
     endAt: integer('end_at').notNull(),
+    projectId: text('project_id').references(() => projects.id, { onDelete: 'set null' }),
     createdAt: integer('created_at').notNull(),
   },
   (t) => [index('gps_trips_date_idx').on(t.date)],
@@ -79,6 +93,14 @@ export const activitySpans = sqliteTable(
   (t) => [index('activity_spans_end_idx').on(t.endAt)],
 )
 
+// The project a 5-minute slot of computer time went to (BIN_MS, shared/activity.ts), keyed by the slot's start.
+export const activityProjects = sqliteTable('activity_projects', {
+  slotAt: integer('slot_at').primaryKey(), // epoch ms, a multiple of 5 minutes
+  projectId: text('project_id')
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+})
+
 // ── Checklists (shared/checklists.ts, server/lib/checklists.ts) ─────────────────────────────────────────────
 
 export const checklists = sqliteTable('checklists', {
@@ -89,6 +111,7 @@ export const checklists = sqliteTable('checklists', {
   endDate: text('end_date'), // last day it is due; null runs on
   weekdays: integer('weekdays').notNull().default(127), // bit i = weekday i, Sunday first
   archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
+  projectId: text('project_id').references(() => projects.id, { onDelete: 'set null' }),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
 })
@@ -127,16 +150,7 @@ export const checklistMarks = sqliteTable(
   (t) => [primaryKey({ columns: [t.itemId, t.date] }), index('checklist_marks_date_idx').on(t.date)],
 )
 
-// ── Tasks and Progress ──────────────────────────────────────────────────────────────────────────────────────
-
-export const projects = sqliteTable('projects', {
-  id: text('id').primaryKey(),
-  title: text('title').notNull(),
-  color: text('color'),
-  archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
-  position: real('position').notNull(),
-  createdAt: integer('created_at').notNull(),
-})
+// ── Tasks and progress ──────────────────────────────────────────────────────────────────────────────────────
 
 export const tasks = sqliteTable(
   'tasks',
@@ -185,6 +199,7 @@ export const events = sqliteTable(
     notes: text('notes').notNull().default(''),
     recurrence: text('recurrence', { enum: ['none', 'daily', 'weekly', 'monthly'] }).notNull().default('none'),
     until: text('until'), // last day a recurring event repeats
+    projectId: text('project_id').references(() => projects.id, { onDelete: 'set null' }),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
   },
@@ -211,6 +226,7 @@ export const transactions = sqliteTable(
     category: text('category').notNull().default(''),
     notes: text('notes').notNull().default(''),
     source: text('source', { enum: ['manual', 'csv', 'scheduled'] }).notNull(),
+    projectId: text('project_id').references(() => projects.id, { onDelete: 'set null' }),
     // Statement lines: account + date + amount + description, so importing an overlapping statement adds nothing twice.
     importHash: text('import_hash'),
     createdAt: integer('created_at').notNull(),
@@ -243,6 +259,7 @@ export const messages = sqliteTable(
     snippet: text('snippet').notNull().default(''),
     at: integer('at').notNull(), // epoch ms
     durationS: integer('duration_s'),
+    projectId: text('project_id').references(() => projects.id, { onDelete: 'set null' }),
     // channel + time + counterpart + text, so importing the same backup again adds nothing twice.
     importHash: text('import_hash').notNull(),
   },
@@ -261,6 +278,7 @@ export const webVisits = sqliteTable(
     at: integer('at').notNull(), // epoch ms
     title: text('title').notNull(),
     url: text('url').notNull(),
+    projectId: text('project_id').references(() => projects.id, { onDelete: 'set null' }),
   },
   (t) => [uniqueIndex('web_visits_source_idx').on(t.profile, t.chromeVisitId), index('web_visits_at_idx').on(t.at)],
 )
@@ -275,6 +293,7 @@ export const ytWatches = sqliteTable(
     title: text('title').notNull(),
     channel: text('channel'), // null until known (oEmbed fills it in for Chrome visits)
     source: text('source', { enum: ['chrome', 'takeout'] }).notNull(),
+    projectId: text('project_id').references(() => projects.id, { onDelete: 'set null' }),
   },
   (t) => [uniqueIndex('yt_watches_video_at_idx').on(t.videoId, t.at), index('yt_watches_at_idx').on(t.at)],
 )
@@ -296,6 +315,7 @@ export const aiChats = sqliteTable(
     // Source file fingerprint (mtime:size), or the claude.ai sync stamp; an unchanged source is not parsed again.
     sourceStamp: text('source_stamp'),
     importedAt: integer('imported_at').notNull(),
+    projectId: text('project_id').references(() => projects.id, { onDelete: 'set null' }),
   },
   (t) => [index('ai_chats_started_idx').on(t.startedAt)],
 )

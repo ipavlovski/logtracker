@@ -1,13 +1,17 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import type { TrayPrefs } from '../../../shared/desktop.ts'
+import type { ProjectDTO } from '../../../shared/types.ts'
 import { versionLabel } from '../../../shared/versions.ts'
+import { api, unwrap } from '../../api.ts'
+import { emitChange } from '../../state/bus.ts'
+import { PALETTE, projectColor, useProjects } from '../../state/projects.ts'
 import { useStore } from '../../state/store.ts'
-import { openSettings, prefsStore, setPref, uiStore } from '../../state/ui.ts'
+import { notify, openSettings, prefsStore, setPref, uiStore } from '../../state/ui.ts'
 import { openUpdates, updatesStore } from '../../state/updates.ts'
 import { Modal } from '../Modal/Modal.tsx'
 import styles from './Settings.module.css'
 
-// The Settings window: appearance, the tray app (start with Windows, recording), the data folder and updates.
+// The Settings window: projects, appearance, the tray app (start with Windows, recording), the data folder and updates.
 
 export function Settings() {
   const open = useStore(uiStore, (s) => s.settings)
@@ -27,6 +31,7 @@ function SettingsWindow() {
       </header>
       <div className={styles.body}>
         <article className={styles.content}>
+          <ProjectsGroup />
           {window.desktop && <DesktopGroups />}
           <Group title="Appearance">
             <Row label="Theme">
@@ -40,11 +45,82 @@ function SettingsWindow() {
             </Row>
           </Group>
           <Group title="Keyboard">
-            <p className={styles.note}>Ctrl+1 … Ctrl+0 switch tabs; Ctrl+, opens Settings; Ctrl+W closes the window to the tray.</p>
+            <p className={styles.note}>Ctrl+1 … Ctrl+9 switch tabs; Ctrl+, opens Settings; Ctrl+W closes the window to the tray.</p>
           </Group>
         </article>
       </div>
     </Modal>
+  )
+}
+
+/** Projects: what activities are for. Tasks belong to one; checklists, activity, trips, digital activity, messages,
+ *  spending and events are tagged with one in their tabs. */
+function ProjectsGroup() {
+  const projects = useProjects()
+  const [title, setTitle] = useState('')
+  const [showArchived, setShowArchived] = useState(false)
+  const fail = (err: Error) => notify(err.message)
+  const patch = (p: ProjectDTO, json: { title?: string; color?: string; archived?: boolean; position?: number }) =>
+    unwrap(api.projects[':id'].$patch({ param: { id: p.id }, json })).then(() => emitChange(), fail)
+  const add = () => {
+    if (!title.trim()) return
+    unwrap(api.projects.$post({ json: { title: title.trim(), color: PALETTE[projects.length % PALETTE.length]! } })).then(() => {
+      setTitle('')
+      emitChange()
+    }, fail)
+  }
+  const del = (p: ProjectDTO) =>
+    confirm(`Delete ${p.title}? Its tasks and progress notes are deleted too; whatever else was tagged with it is untagged. Archiving hides it and keeps everything.`) &&
+    unwrap(api.projects[':id'].$delete({ param: { id: p.id } })).then(() => emitChange(), fail)
+  const active = projects.filter((p) => !p.archived)
+  const shown = projects.filter((p) => showArchived || !p.archived)
+  // Moving swaps places with the neighbour among the active ones.
+  const move = (p: ProjectDTO, by: -1 | 1) => {
+    const other = active[active.indexOf(p) + by]
+    if (!other) return
+    void Promise.all([patch(p, { position: other.position }), patch(other, { position: p.position })])
+  }
+
+  return (
+    <Group title="Projects">
+      <p className={styles.note}>What activities are for. Tasks are organized by project; checklists, activity, map trips, digital activity, communications, spending and calendar events can be tagged with one in their tabs.</p>
+      {shown.map((p) => (
+        <div key={p.id} className={`${styles.row} ${styles.project} ${p.archived ? styles.archived : ''}`}>
+          <input type="color" value={projectColor(p, projects)} onChange={(e) => void patch(p, { color: e.target.value })} aria-label={`${p.title} colour`} style={{ '--c': projectColor(p, projects) } as CSSProperties} />
+          <input
+            className={styles.projectTitle}
+            defaultValue={p.title}
+            key={p.title}
+            onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== p.title && void patch(p, { title: e.target.value.trim() })}
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            aria-label="Project name"
+          />
+          <span className={styles.projectTools}>
+            {!p.archived && (
+              <>
+                <button onClick={() => move(p, -1)} disabled={active[0] === p} title="Move up" aria-label={`Move ${p.title} up`}>
+                  ↑
+                </button>
+                <button onClick={() => move(p, 1)} disabled={active.at(-1) === p} title="Move down" aria-label={`Move ${p.title} down`}>
+                  ↓
+                </button>
+              </>
+            )}
+            <button onClick={() => void patch(p, { archived: !p.archived })}>{p.archived ? 'Unarchive' : 'Archive'}</button>
+            <button onClick={() => del(p)}>Delete</button>
+          </span>
+        </div>
+      ))}
+      <div className={styles.row}>
+        <input className={styles.projectTitle} value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="New project" aria-label="New project" />
+        <span className={styles.projectTools}>
+          {projects.some((p) => p.archived) && <button onClick={() => setShowArchived((v) => !v)}>{showArchived ? 'Hide archived' : 'Show archived'}</button>}
+          <button onClick={add} disabled={!title.trim()}>
+            Add
+          </button>
+        </span>
+      </div>
+    </Group>
   )
 }
 

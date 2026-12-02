@@ -1,12 +1,10 @@
 import { Hono } from 'hono'
 import { validator } from 'hono/validator'
 import { isIsoDate } from '../../shared/dates.ts'
-import { addProgressNote, createProject, createTask, deleteProgressNote, deleteProject, deleteTask, listProjects, listTasks, progressItems, updateProject, updateTask } from '../lib/tasks.ts'
+import { addProgressNote, createTask, deleteProgressNote, deleteTask, listTasks, progressItems, updateTask } from '../lib/tasks.ts'
 import { bad, date, defined, obj, optBool, optNum, optStr, str, type Obj } from '../lib/validate.ts'
 
 const MAX_INDENT = 6
-
-const title = (o: Obj) => str(o, 'title').trim() || bad('A project needs a title')
 
 function indent(o: Obj): number | undefined {
   const n = optNum(o, 'indent')
@@ -22,30 +20,6 @@ function due(o: Obj): string | null | undefined {
 }
 
 export const taskRoutes = new Hono()
-  .get('/projects', (c) => c.json({ projects: listProjects() }))
-  .post(
-    '/projects',
-    validator('json', (v) => {
-      const o = obj(v)
-      return { title: title(o), color: optStr(o, 'color') ?? null }
-    }),
-    (c) => {
-      const b = c.req.valid('json')
-      return c.json(createProject(b.title, b.color))
-    },
-  )
-  .patch(
-    '/projects/:id',
-    validator('json', (v): { title?: string; color?: string; archived?: boolean; position?: number } => {
-      const o = obj(v)
-      return defined({ title: o.title === undefined ? undefined : title(o), color: optStr(o, 'color'), archived: optBool(o, 'archived'), position: optNum(o, 'position') })
-    }),
-    (c) => c.json(updateProject(c.req.param('id'), c.req.valid('json'))),
-  )
-  .delete('/projects/:id', (c) => {
-    deleteProject(c.req.param('id'))
-    return c.json({ ok: true })
-  })
   .get('/tasks', (c) => c.json({ tasks: listTasks(c.req.query('project')) }))
   .post(
     '/tasks',

@@ -8,6 +8,7 @@ import { commsRoutes } from './routes/comms.ts'
 import { digitalRoutes } from './routes/digital.ts'
 import { financeRoutes } from './routes/finance.ts'
 import { gpsRoutes } from './routes/gps.ts'
+import { projectRoutes } from './routes/projects.ts'
 import { taskRoutes } from './routes/tasks.ts'
 
 export const app = new Hono()
@@ -23,6 +24,7 @@ const routes = app
   .route('/api', activityRoutes)
   .route('/api', gpsRoutes)
   .route('/api', checklistRoutes)
+  .route('/api', projectRoutes)
   .route('/api', taskRoutes)
   .route('/api', calendarRoutes)
   .route('/api', financeRoutes)

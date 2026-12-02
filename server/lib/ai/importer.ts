@@ -253,6 +253,7 @@ const toDTO = (r: typeof aiChats.$inferSelect): AiChatDTO => ({
   turns: r.turns,
   url: sourceUrl(r.source, r.externalId),
   logcadenceUrl: logcadenceUrl(r.id),
+  projectId: r.projectId,
 })
 
 /** Chats active in [from, to) (epoch ms), newest first. */

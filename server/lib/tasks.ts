@@ -1,9 +1,10 @@
-import { and, asc, eq, gte, isNotNull, lt, lte, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, isNotNull, lt, lte } from 'drizzle-orm'
 import { shiftDate, toIsoDate } from '../../shared/dates.ts'
 import { between, newId } from '../../shared/id.ts'
-import type { ProgressItem, ProgressNoteDTO, ProjectDTO, TaskDTO } from '../../shared/types.ts'
+import type { ProgressItem, ProgressNoteDTO, TaskDTO } from '../../shared/types.ts'
 import { db } from '../db/client.ts'
-import { progressNotes, projects, tasks } from '../db/schema.ts'
+import { progressNotes, tasks } from '../db/schema.ts'
+import { projectRow } from './projects.ts'
 import { notFound } from './validate.ts'
 
 // Tasks: bullet lists of tasks, one per project. A task is done once ticked (doneAt); Progress shows, per project and
@@ -12,30 +13,6 @@ import { notFound } from './validate.ts'
 type TaskRow = typeof tasks.$inferSelect
 
 const toTask = (t: TaskRow): TaskDTO => ({ id: t.id, projectId: t.projectId, text: t.text, done: t.doneAt != null, doneAt: t.doneAt, indent: t.indent, position: t.position, due: t.due })
-
-export function listProjects(): ProjectDTO[] {
-  return db.select({ id: projects.id, title: projects.title, color: projects.color, archived: projects.archived, position: projects.position }).from(projects).orderBy(asc(projects.position)).all()
-}
-
-const projectRow = (id: string) => db.select().from(projects).where(eq(projects.id, id)).get() ?? notFound('project')
-
-export function createProject(title: string, color: string | null = null): ProjectDTO {
-  const last = db.select({ p: sql<number | null>`max(${projects.position})` }).from(projects).get()
-  const row = { id: newId(), title, color, archived: false, position: (last?.p ?? 0) + 1, createdAt: Date.now() }
-  db.insert(projects).values(row).run()
-  return { id: row.id, title, color, archived: false, position: row.position }
-}
-
-export function updateProject(id: string, patch: Partial<Pick<ProjectDTO, 'title' | 'color' | 'archived' | 'position'>>): ProjectDTO {
-  projectRow(id)
-  if (Object.keys(patch).length) db.update(projects).set(patch).where(eq(projects.id, id)).run()
-  return listProjects().find((p) => p.id === id)!
-}
-
-export function deleteProject(id: string) {
-  projectRow(id)
-  db.delete(projects).where(eq(projects.id, id)).run()
-}
 
 export function listTasks(projectId?: string): TaskDTO[] {
   return db

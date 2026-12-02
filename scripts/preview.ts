@@ -74,9 +74,11 @@ if (wasRunning) {
 
 step(`copying to ${targetWin}`)
 if (WSL) {
-  // Electron's own files only change with its version (and their size with it); the app's are always copied.
-  run('rsync', ['-r', '--size-only', '--delete', '--exclude', '/resources/', `${built}/`, `${target}/`])
+  // Electron's own files only change with its version (and their size with it); the app's are always copied. So is
+  // the exe: electron-builder writes the icon, version and asar hash into it, which seldom changes its size.
+  run('rsync', ['-r', '--size-only', '--delete', '--exclude', '/resources/', '--exclude', `/${EXE}`, `${built}/`, `${target}/`])
   run('rsync', ['-r', '--delete', `${built}/resources/`, `${target}/resources/`])
+  run('rsync', [`${built}/${EXE}`, `${target}/${EXE}`])
 } else {
   const r = out('robocopy', [built, target, '/MIR', '/NFL', '/NDL', '/NJH', '/NJS', '/NP'], { ok: true })
   if (r.includes('ERROR')) throw new Error(r)

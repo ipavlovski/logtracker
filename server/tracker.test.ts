@@ -180,7 +180,7 @@ describe('digital activity', () => {
   it('shows visits that look the same within a minute once', async () => {
     const { collapseRepeats } = await import('./lib/digital/chrome.ts')
     const t = Date.parse('2026-10-22T20:57:00Z')
-    const v = (id: number, at: number, title: string, url: string): WebVisitDTO => ({ id, at, title, url, profile: 'ip/Default' })
+    const v = (id: number, at: number, title: string, url: string): WebVisitDTO => ({ id, at, title, url, profile: 'ip/Default', projectId: null })
     const visits = [
       v(1, t + 50_000, 'Library', 'http://localhost:5173/b'),
       v(2, t + 20_000, 'Library', 'http://localhost:5173/a'),
@@ -240,5 +240,50 @@ describe('import from a logcadence library', () => {
     expect(readFileSync(path.join(out, 'gps-drive.json'), 'utf8')).toBe('{"auto":true}')
     // Not into a database that already has the rows.
     expect(() => execFileSync(process.execPath, ['--import', 'tsx', 'scripts/import-logcadence.ts', lib, '--data-dir', out], { stdio: 'pipe' })).toThrow()
+  })
+})
+
+describe('projects', () => {
+  it('tags items of each kind, and untags them when the project is deleted', async () => {
+    const p = await req<ProjectDTO>('POST', '/api/projects', { title: 'House', color: '#d9a25f' })
+    const ev = await req<EventDTO>('POST', '/api/events', { title: 'Plumber', startAt: local('2026-11-02', 9), endAt: local('2026-11-02', 10), projectId: p.id })
+    expect(ev.projectId).toBe(p.id)
+    const occ = (await req<{ occurrences: OccurrenceDTO[] }>('GET', `/api/events/occurrences?from=${local('2026-11-01')}&to=${local('2026-11-03')}`)).occurrences
+    expect(occ.find((o) => o.eventId === ev.id)?.projectId).toBe(p.id)
+
+    const tx = await req<TransactionDTO>('POST', '/api/finance/transactions', { date: '2026-11-02', amount: -12000, payee: 'Plumber' })
+    expect(tx.projectId).toBeNull()
+    expect(await req('PUT', '/api/projects/assign', { kind: 'transaction', ids: [tx.id], projectId: p.id })).toEqual({ changed: 1 })
+    const txs = (await req<{ transactions: TransactionDTO[] }>('GET', '/api/finance/transactions?from=2026-11-01&to=2026-11-30')).transactions
+    expect(txs.find((t) => t.id === tx.id)?.projectId).toBe(p.id)
+
+    const msg = await req<MessageDTO>('POST', '/api/comms/messages', { channel: 'call', counterpart: 'Plumber', at: local('2026-11-01', 15), projectId: p.id })
+    expect(msg.projectId).toBe(p.id)
+
+    await expect(req('PUT', '/api/projects/assign', { kind: 'event', ids: [ev.id], projectId: 'nope' })).rejects.toThrow('404')
+    await expect(req('PUT', '/api/projects/assign', { kind: 'bogus', ids: [], projectId: null })).rejects.toThrow('400')
+
+    await req('DELETE', `/api/projects/${p.id}`)
+    expect((await req<{ events: EventDTO[] }>('GET', '/api/events')).events.find((e) => e.id === ev.id)?.projectId).toBeNull()
+    const after = (await req<{ transactions: TransactionDTO[] }>('GET', '/api/finance/transactions?from=2026-11-01&to=2026-11-30')).transactions
+    expect(after.find((t) => t.id === tx.id)?.projectId).toBeNull()
+  })
+
+  it('tags computer activity per 5-minute slot', async () => {
+    const p = await req<ProjectDTO>('POST', '/api/projects', { title: 'Writing' })
+    const q = await req<ProjectDTO>('POST', '/api/projects', { title: 'Admin' })
+    // 9:02–9:13 touches the 9:00, 9:05 and 9:10 slots.
+    expect(await req('PUT', '/api/activity/projects', { from: local('2026-11-03', 9, 2), to: local('2026-11-03', 9, 13), projectId: p.id })).toEqual({ slots: 3 })
+    await req('PUT', '/api/activity/projects', { from: local('2026-11-03', 9, 10), to: local('2026-11-03', 9, 20), projectId: q.id })
+    await req('PUT', '/api/activity/projects', { from: local('2026-11-03', 9, 0), to: local('2026-11-03', 9, 5), projectId: null })
+    const slots = (await req<{ slots: { at: number; projectId: string }[] }>('GET', `/api/activity/projects?from=${local('2026-11-03')}&to=${local('2026-11-04')}`)).slots
+    expect(slots).toEqual([
+      { at: local('2026-11-03', 9, 5), projectId: p.id },
+      { at: local('2026-11-03', 9, 10), projectId: q.id },
+      { at: local('2026-11-03', 9, 15), projectId: q.id },
+    ])
+    // Deleting a project drops its slots.
+    await req('DELETE', `/api/projects/${q.id}`)
+    expect((await req<{ slots: unknown[] }>('GET', `/api/activity/projects?from=${local('2026-11-03')}&to=${local('2026-11-04')}`)).slots).toHaveLength(1)
   })
 })

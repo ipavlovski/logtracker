@@ -1,16 +1,19 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { formatJournalDate, today } from '../../../shared/dates.ts'
 import type { AccountDTO, Cadence, CsvPreview, ScheduledPaymentDTO, TransactionDTO } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
 import { useFetch } from '../../hooks/useFetch.ts'
+import { assignProject, useProjects } from '../../state/projects.ts'
 import { notify } from '../../state/ui.ts'
+import { ProjectLabel, ProjectSelect, ProjectTag } from '../Projects/ProjectTag.tsx'
 import { Modal, ModalActions } from '../Modal/Modal.tsx'
 import tab from '../Tab/Tab.module.css'
 import styles from './Finance.module.css'
 
 // The Finance tab: a month of transactions with its totals by category, expenses logged by hand, bank statements
 // imported from CSV (with a preview, and lines imported before left out), and scheduled payments, which log a
-// transaction and move to their next due date when marked paid. Amounts are cents; negative is money out.
+// transaction and move to their next due date when marked paid. Amounts are cents; negative is money out. Transactions
+// can be tagged with a project; the month's spending is also totalled per project.
 
 const CADENCES: Cadence[] = ['weekly', 'monthly', 'quarterly', 'yearly']
 
@@ -28,6 +31,9 @@ const shiftMonth = (month: string, n: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 }
 
+/** "2026-11" → "2026-11-30". */
+const lastDay = (month: string) => `${month}-${String(new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0).getDate()).padStart(2, '0')}`
+
 const fail = (err: Error) => notify(err.message)
 
 export function Finance() {
@@ -36,7 +42,7 @@ export function Finance() {
   const [importing, setImporting] = useState(false)
   const reload = () => setBump((n) => n + 1)
   const key = `${month}|${bump}`
-  const txs = useFetch(`fin-tx|${key}`, (signal) => unwrap(api.finance.transactions.$get({ query: { from: `${month}-01`, to: `${month}-31` } }, { init: { signal } })))
+  const txs = useFetch(`fin-tx|${key}`, (signal) => unwrap(api.finance.transactions.$get({ query: { from: `${month}-01`, to: lastDay(month) } }, { init: { signal } })))
   const summary = useFetch(`fin-sum|${key}`, (signal) => unwrap(api.finance.summary.$get({ query: { month } }, { init: { signal } })))
   const scheduled = useFetch(`fin-sched|${bump}`, (signal) => unwrap(api.finance.scheduled.$get({}, { init: { signal } })))
   const accounts = useFetch(`fin-acc|${bump}`, (signal) => unwrap(api.finance.accounts.$get({}, { init: { signal } })))
@@ -71,6 +77,7 @@ export function Finance() {
                   <th>Date</th>
                   <th>Payee</th>
                   <th>Category</th>
+                  <th>Project</th>
                   <th className={tab.num}>Amount</th>
                   <th />
                 </tr>
@@ -108,6 +115,7 @@ export function Finance() {
               </>
             )}
           </section>
+          <ByProject transactions={txs.data?.transactions ?? []} />
           <Scheduled list={scheduled.data?.scheduled ?? []} accounts={accountList} onChanged={reload} />
           <Accounts list={accountList} onChanged={reload} />
         </div>
@@ -124,10 +132,11 @@ function ExpenseForm({ accounts, onAdded }: { accounts: AccountDTO[]; onAdded: (
   const [amount, setAmount] = useState('')
   const [income, setIncome] = useState(false)
   const [accountId, setAccountId] = useState('')
+  const [projectId, setProjectId] = useState<string | null>(null)
   const add = () => {
     const cents = toCents(amount)
     if (cents == null) return notify('The amount isn’t a number')
-    unwrap(api.finance.transactions.$post({ json: { date, payee, category, amount: income ? Math.abs(cents) : -Math.abs(cents), accountId: accountId || null } })).then(() => {
+    unwrap(api.finance.transactions.$post({ json: { date, payee, category, amount: income ? Math.abs(cents) : -Math.abs(cents), accountId: accountId || null, projectId } })).then(() => {
       setPayee('')
       setAmount('')
       onAdded()
@@ -164,6 +173,10 @@ function ExpenseForm({ accounts, onAdded }: { accounts: AccountDTO[]; onAdded: (
           </select>
         </label>
       )}
+      <label>
+        Project
+        <ProjectSelect value={projectId} onChange={setProjectId} none="—" />
+      </label>
       <button className={income ? tab.on : ''} onClick={() => setIncome((v) => !v)} title="Money in rather than out">
         income
       </button>
@@ -187,6 +200,9 @@ function TxRow({ tx, onChanged }: { tx: TransactionDTO; onChanged: () => void })
       <td>
         <input className={styles.cat} value={category} onChange={(e) => setCategory(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} placeholder="—" />
       </td>
+      <td>
+        <ProjectTag value={tx.projectId} onChange={(id) => assignProject('transaction', [tx.id], id).then(onChanged, fail)} />
+      </td>
       <td className={`${tab.num} ${tx.amount < 0 ? tab.neg : tab.pos}`}>{money(tx.amount)}</td>
       <td className={tab.row}>
         <button onClick={() => confirm('Delete this transaction?') && unwrap(api.finance.transactions[':id'].$delete({ param: { id: tx.id } })).then(onChanged, fail)} aria-label="Delete">
@@ -194,6 +210,38 @@ function TxRow({ tx, onChanged }: { tx: TransactionDTO; onChanged: () => void })
         </button>
       </td>
     </tr>
+  )
+}
+
+/** The month's money out and in per project (shown once something is tagged). */
+function ByProject({ transactions }: { transactions: TransactionDTO[] }) {
+  const projects = useProjects()
+  const rows = useMemo(() => {
+    const m = new Map<string | null, { out: number; in: number }>()
+    for (const t of transactions) {
+      const r = m.get(t.projectId) ?? { out: 0, in: 0 }
+      if (t.amount < 0) r.out -= t.amount
+      else r.in += t.amount
+      m.set(t.projectId, r)
+    }
+    return [...m].sort(([a, x], [b, y]) => Number(a === null) - Number(b === null) || y.out - x.out)
+  }, [transactions])
+  if (!rows.some(([id]) => id)) return null
+  return (
+    <section className={tab.card}>
+      <h3>By project</h3>
+      <ul className={styles.scheduled}>
+        {rows.map(([id, r]) => (
+          <li key={id ?? 'none'}>
+            <span className={styles.payee}>
+              <ProjectLabel project={projects.find((p) => p.id === id)} list={projects} />
+            </span>
+            {r.in > 0 && <span className={tab.pos}>{money(r.in)}</span>}
+            <b className={tab.neg}>{money(-r.out)}</b>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

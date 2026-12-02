@@ -187,7 +187,7 @@ export function nextDueAfter(date: string, cadence: Cadence): string {
 export function markPaid(id: string, date = today()): { transaction: TransactionDTO; scheduled: ScheduledPaymentDTO } {
   const s = scheduledRow(id)
   const transaction = db.transaction(() => {
-    const tx = createTransaction({ accountId: s.accountId, date, amount: s.amount, payee: s.payee, category: s.category, notes: '' }, 'scheduled')
+    const tx = createTransaction({ accountId: s.accountId, date, amount: s.amount, payee: s.payee, category: s.category, notes: '', projectId: null }, 'scheduled')
     db.update(scheduledPayments).set({ nextDue: nextDueAfter(s.nextDue, s.cadence) }).where(eq(scheduledPayments.id, id)).run()
     return tx
   })

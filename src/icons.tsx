@@ -31,16 +31,6 @@ export const TAB_ICONS: Record<TabId, ReactNode> = {
       <path d="M9 6h11M12.5 12h7.5M9 18h11" />
     </Icon>
   ),
-  progress: (
-    <Icon>
-      <path d="M3.5 20.5h17" />
-      <circle cx="6" cy="15" r="1.6" />
-      <circle cx="11" cy="11" r="1.6" />
-      <circle cx="15" cy="13" r="1.6" />
-      <circle cx="19.5" cy="6.5" r="1.6" />
-      <path d="m7.3 14 2.4-2M12.5 11.8l1 .5M16 11.7l2.6-3.9" />
-    </Icon>
-  ),
   calendar: (
     <Icon>
       <rect x="3.5" y="5" width="17" height="15.5" rx="2" />

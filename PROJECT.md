@@ -12,6 +12,14 @@
 ## UI DESCRIPTION
 - one window, tab bar on the left, one tab at a time (ctrl+1 … ctrl+0)
 - dashboard is the primary/default tab
+- tab order: dashboard (the logo), checklists, tasks, comms, digital, activity, map, calendar, finance
+
+
+## PROJECTS
+- what activities are for; managed in Settings → Projects (Tasks' "+ task" adds to the top one)
+- tasks and progress notes belong to a project (deleted with it)
+- tagged with a project (untagged when it is deleted): checklists, map trips (later: 2 levels of map groups),
+  activity in 5-minute slots, digital activity (chrome, youtube, ai), comms, finance transactions, calendar events
 
 
 ## TABS
@@ -20,28 +28,17 @@
 - graphic charts only
   computer activity and travel for the last 7 days (bars)
   AI prompts, web pages, YouTube videos for up to a year (heatmaps)
+  progress: one row per project, one circle per day with progress (tasks ticked, progress notes), last 4 weeks
   tasks done this week, upcoming events, this month's spending
 
 ### CHECKLISTS
-- all the checklist logic (was the dashboard's checklists section in logcadence)
+- all the checklist logic (was the dashboard's checklists section in logcadence), grouped by project
 - checkboxes and counters with a target
 - counters can count on their own: AI prompts, YouTube watched, web pages visited, tasks done
 
 ### TASKS
 - bullet point overview of tasks, organized into projects
 - progress notes per project per day
-
-### PROGRESS
-- one line per project, one circle per day with progress (tasks ticked, progress notes)
-- fed by tasks (no longer by tasks:progress journal entries in logcadence)
-
-### CALENDAR
-- event scheduling: month view, agenda, repeats (daily/weekly/monthly)
-
-### FINANCE
-- expenditure tracker
-- pull in bank statements (CSV), expenditure logs (by hand), scheduled payments
-- to do: more statement formats (OFX/QFX), budgets per category, recurring-payment detection from statements
 
 ### COMMUNICATIONS
 - email, sms, calls, whatsapp messages
@@ -60,6 +57,14 @@
 ### MAP
 - a day of GPS (GPSLogger files, Google Drive sync) as a timetable of stays and trips
 - A=homebase, B=place, A->B, B->B, B->A, A->A
+
+### CALENDAR
+- event scheduling: month view, agenda, repeats (daily/weekly/monthly); coloured and filtered by project
+
+### FINANCE
+- expenditure tracker
+- pull in bank statements (CSV), expenditure logs (by hand), scheduled payments
+- to do: more statement formats (OFX/QFX), budgets per category, recurring-payment detection from statements
 
 
 ## IMPLEMENTATION

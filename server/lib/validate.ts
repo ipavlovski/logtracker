@@ -26,6 +26,14 @@ export function optStr(o: Obj, k: string): string | undefined {
   return o[k] === undefined ? undefined : str(o, k)
 }
 
+/** An id that may be cleared: a string, null, or left out. */
+export function optId(o: Obj, k: string): string | null | undefined {
+  const v = o[k]
+  if (v === undefined || v === null) return v
+  if (typeof v !== 'string' || !v) bad(`${k} must be an id or null`)
+  return v
+}
+
 export function optBool(o: Obj, k: string): boolean | undefined {
   const v = o[k]
   if (v === undefined) return undefined

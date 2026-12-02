@@ -19,6 +19,7 @@ const toDTO = (c: ListRow, items: ItemRow[]): ChecklistDTO => ({
   endDate: c.endDate,
   weekdays: c.weekdays,
   archived: c.archived,
+  projectId: c.projectId,
   items: items.map((i) => ({ id: i.id, label: i.label, target: i.target, source: i.source as ChecklistSource | null })),
 })
 
@@ -206,6 +207,7 @@ export function checklistDays(from: string, to: string): ChecklistDayDTO[] {
       .map((c) => ({
         id: c.id,
         title: c.title,
+        projectId: c.projectId,
         items: items
           .filter((i) => i.checklistId === c.id && (i.removedDate == null || date < i.removedDate) && (date >= i.addedDate || marks.has(`${i.id}|${date}`)))
           .map((i) => ({

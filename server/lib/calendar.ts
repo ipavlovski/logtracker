@@ -35,7 +35,7 @@ const MAX_OCCURRENCES = 2000
 /** The occurrences of an event that overlap [from, to). */
 export function occurrences(e: EventDTO, from: number, to: number): OccurrenceDTO[] {
   const length = e.endAt - e.startAt
-  const occ = (startAt: number): OccurrenceDTO => ({ eventId: e.id, title: e.title, startAt, endAt: startAt + length, allDay: e.allDay, location: e.location, recurring: e.recurrence !== 'none' })
+  const occ = (startAt: number): OccurrenceDTO => ({ eventId: e.id, title: e.title, startAt, endAt: startAt + length, allDay: e.allDay, location: e.location, recurring: e.recurrence !== 'none', projectId: e.projectId })
   if (e.recurrence === 'none') return e.startAt < to && e.endAt > from ? [occ(e.startAt)] : []
   const until = e.until ? new Date(e.until + 'T00:00:00').getTime() + 86_400_000 : Infinity
   const out: OccurrenceDTO[] = []

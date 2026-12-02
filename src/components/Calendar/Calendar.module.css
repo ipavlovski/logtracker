@@ -59,7 +59,8 @@
   display: block;
   padding: 0 4px;
   border-radius: 3px;
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-left: 2px solid var(--c, var(--accent));
+  background: color-mix(in srgb, var(--c, var(--accent)) 18%, transparent);
   font-size: 11px;
   white-space: nowrap;
   overflow: hidden;
@@ -82,19 +83,28 @@
   padding: 0;
 }
 
-.agenda button {
+.agenda li {
   display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
+  border-left: 2px solid var(--c, transparent);
+  padding-left: 6px;
+}
+
+.item {
+  display: flex;
+  flex: 1;
+  min-width: 0;
   gap: 10px;
-  width: 100%;
   padding: 5px 0;
   border: none;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
   background: none;
   text-align: left;
   font-size: 12.5px;
 }
 
-.agenda button:hover {
+.item:hover {
   color: var(--accent);
 }
 

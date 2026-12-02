@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ProgressItem, ProjectDTO } from '../shared/types.ts'
-import { groupProgress, progressRows, sortProjects } from './progress.ts'
+import { groupProgress, sortProjects } from './progress.ts'
 
 const item = (id: string, projectId: string, date: string, kind: ProgressItem['kind'] = 'task'): ProgressItem => ({ id, projectId, date, kind, text: id })
 const project = (id: string, position: number, archived = false): ProjectDTO => ({ id, title: id, color: null, archived, position })
@@ -15,20 +15,5 @@ describe('progress', () => {
 
   it('orders projects as the Tasks tab does, archived ones last', () => {
     expect(sortProjects([project('c', 1, true), project('b', 2), project('a', 3)]).map((p) => p.id)).toEqual(['b', 'a', 'c'])
-  })
-
-  it('lays out true scale with gaps and compact without, ending today', () => {
-    const active = ['2026-09-06', '2026-09-04', '2026-09-06']
-    expect(progressRows(active, '2026-09-09', 'true')).toEqual([
-      '2026-09-04',
-      '2026-09-05',
-      '2026-09-06',
-      '2026-09-07',
-      '2026-09-08',
-      '2026-09-09',
-    ])
-    expect(progressRows(active, '2026-09-09', 'compact')).toEqual(['2026-09-04', '2026-09-06', '2026-09-09'])
-    expect(progressRows(['2026-09-09'], '2026-09-09', 'compact')).toEqual(['2026-09-09'])
-    expect(progressRows([], '2026-09-09', 'true')).toEqual([])
   })
 })

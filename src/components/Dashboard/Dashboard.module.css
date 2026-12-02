@@ -40,6 +40,10 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.grid1 {
+  padding: 0 18px;
+}
+
 @media (max-width: 1100px) {
   .grid3 {
     grid-template-columns: minmax(0, 1fr);
@@ -192,4 +196,80 @@
 .bars button.today .day,
 .bars button:hover .day {
   color: var(--text);
+}
+
+/* Progress: project names, then one column per day. */
+.progress {
+  display: grid;
+  grid-template-columns: minmax(7em, 13em) repeat(var(--days), minmax(10px, 1fr));
+  align-items: center;
+  row-gap: 2px;
+  margin-top: 10px;
+  font-size: 12px;
+}
+
+.progressDay {
+  font-size: 10px;
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: visible;
+  height: 1.4em;
+}
+
+.progressDay.today {
+  color: var(--text);
+  text-align: right;
+  direction: rtl;
+}
+
+.progressName {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-right: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.progressName i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c);
+}
+
+.progressCell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+}
+
+/* The project's line runs behind its dots. */
+.progressCell::before {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 1px;
+  background: color-mix(in srgb, var(--c) 30%, transparent);
+}
+
+.progressCell button {
+  position: relative;
+  width: var(--s);
+  height: var(--s);
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--c);
+  cursor: pointer;
+}
+
+.progressCell button:hover {
+  outline: 2px solid color-mix(in srgb, var(--c) 45%, transparent);
+  outline-offset: 2px;
 }

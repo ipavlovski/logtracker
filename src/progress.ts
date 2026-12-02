@@ -1,10 +1,7 @@
-import { shiftDate } from '../shared/dates.ts'
 import type { ProgressItem, ProjectDTO } from '../shared/types.ts'
 
-// Progress tab: project progress over time, one line per project (Tasks), one circle per day with tasks ticked or
-// progress notes written.
-
-export type ProgressScale = 'true' | 'compact'
+// The Dashboard's Progress card: project progress over time, one row per project (Tasks), one circle per day with tasks
+// ticked or progress notes written.
 
 /** project id → day → what was done that day (tasks, then notes). */
 export type ProgressMap = Map<string, Map<string, ProgressItem[]>>
@@ -22,18 +19,4 @@ export function groupProgress(items: ProgressItem[]): ProgressMap {
 /** Projects in the order of the Tasks tab, archived ones last. */
 export function sortProjects(projects: ProjectDTO[]): ProjectDTO[] {
   return [...projects].sort((a, b) => Number(a.archived) - Number(b.archived) || a.position - b.position)
-}
-
-/**
- * Timeline days, oldest first, ending at `end` (today) where every line terminates.
- * True scale lists every calendar day from the first activity; compact keeps only active days.
- */
-export function progressRows(active: Iterable<string>, end: string, scale: ProgressScale): string[] {
-  const dates = [...new Set(active)].sort()
-  if (!dates.length) return []
-  const last = dates[dates.length - 1]! > end ? dates[dates.length - 1]! : end
-  if (scale === 'compact') return dates.includes(last) ? dates : [...dates, last]
-  const rows: string[] = []
-  for (let d = dates[0]!; d <= last; d = shiftDate(d, 1)) rows.push(d)
-  return rows
 }

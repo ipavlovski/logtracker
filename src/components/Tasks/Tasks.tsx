@@ -10,10 +10,9 @@ import styles from './Tasks.module.css'
 
 // The Tasks tab: every project as a bullet list of its tasks. Typing edits a task (saved when the caret leaves it);
 // Enter adds one below, Tab / Shift+Tab indent, Backspace on an empty task deletes it, a click on the bullet ticks it.
-// A project's "progress" line logs a note for today (the Progress tab shows notes with the tasks ticked). Double-click a
-// project's name to rename it.
+// A project's "progress" line logs a note for today (the Dashboard's Progress card shows notes with the tasks ticked).
+// Double-click a project's name to rename it. Projects also tag checklists, activity, trips and the rest (Settings → Projects).
 
-const PALETTE = ['#6d9df0', '#5fb878', '#d9a25f', '#a48be0', '#e08a74', '#7fb4ad', '#d77fb0', '#e0c36b']
 const MAX_INDENT = 6
 
 const fail = (err: Error) => notify(err.message)
@@ -55,16 +54,10 @@ export function Tasks() {
     unwrap(api.tasks[':id'].$delete({ param: { id: t.id } })).then(() => emitChange('tasks'), fail)
   }
 
-  const [naming, setNaming] = useState(false)
-  const newProject = (title: string) => {
-    setNaming(false)
-    if (!title.trim()) return
-    const color = PALETTE[(data?.projects.length ?? 0) % PALETTE.length]!
-    unwrap(api.projects.$post({ json: { title: title.trim(), color } })).then(reload, fail)
-  }
-
   const projects = (data?.projects ?? []).filter((p) => showArchived || !p.archived)
   const open = tasks.filter((t) => !t.done).length
+  // The header's "+ task" adds to the top active project (Settings orders them); each project's own "+ task" adds to it.
+  const first = data?.projects.find((p) => !p.archived)
 
   return (
     <div className={tab.frame}>
@@ -78,17 +71,18 @@ export function Tasks() {
         <button className={showArchived ? tab.on : ''} onClick={() => setShowArchived((v) => !v)} title="Show archived projects">
           archived
         </button>
-        {naming ? (
-          <NameInput placeholder="Project name" onDone={newProject} />
-        ) : (
-          <button className={tab.primary} onClick={() => setNaming(true)}>
-            + project
-          </button>
-        )}
+        <button
+          className={tab.primary}
+          disabled={!first}
+          onClick={() => first && void add(first.id)}
+          title={first ? `Add a task to ${first.title}` : 'Add a project in Settings → Projects first'}
+        >
+          + task
+        </button>
       </header>
       <div className={tab.body}>
         {error && <p className={tab.error}>{error.message}</p>}
-        {data && !data.projects.length && <p className={tab.empty}>No projects yet. A project is a list of tasks; ticking them (and progress notes) draws its line in the Progress tab.</p>}
+        {data && !first && <p className={tab.empty}>No projects yet. Tasks are organized by project: add one in Settings → Projects. Ticking tasks (and progress notes) shows on the Dashboard’s Progress card.</p>}
         {projects.map((p) => (
           <ProjectList
             key={p.id}

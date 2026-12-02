@@ -165,7 +165,7 @@ export function getDay(date: string): GpsDayDTO | null {
     segments,
     places,
     trips: db
-      .select({ id: gpsTrips.id, start: gpsTrips.startAt, end: gpsTrips.endAt })
+      .select({ id: gpsTrips.id, start: gpsTrips.startAt, end: gpsTrips.endAt, projectId: gpsTrips.projectId })
       .from(gpsTrips)
       .where(eq(gpsTrips.date, date))
       .orderBy(asc(gpsTrips.startAt))
@@ -191,12 +191,15 @@ export function addTrip(date: string, start: number, end: number) {
   if (!db.select().from(gpsDays).where(eq(gpsDays.date, date)).get()) notFound('GPS day')
   db.transaction((tx) => {
     const overlap = and(eq(gpsTrips.date, date), lt(gpsTrips.startAt, end), gt(gpsTrips.endAt, start))
-    for (const t of tx.select().from(gpsTrips).where(overlap).all()) {
+    // The merged trip keeps the project of the first trip it takes in that had one.
+    let projectId: string | null = null
+    for (const t of tx.select().from(gpsTrips).where(overlap).orderBy(asc(gpsTrips.startAt)).all()) {
       start = Math.min(start, t.startAt)
       end = Math.max(end, t.endAt)
+      projectId ??= t.projectId
     }
     tx.delete(gpsTrips).where(overlap).run()
-    tx.insert(gpsTrips).values({ id: randomUUID(), date, startAt: start, endAt: end, createdAt: Date.now() }).run()
+    tx.insert(gpsTrips).values({ id: randomUUID(), date, startAt: start, endAt: end, projectId, createdAt: Date.now() }).run()
   })
 }
 

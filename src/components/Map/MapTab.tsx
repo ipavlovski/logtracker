@@ -6,13 +6,16 @@ import { useFetch, useTicker } from '../../hooks/useFetch.ts'
 import { useRevision } from '../../state/bus.ts'
 import { useDay } from '../../state/day.ts'
 import { useStore } from '../../state/store.ts'
+import { assignProject, projectColor, useProjects } from '../../state/projects.ts'
 import { notify, prefsStore } from '../../state/ui.ts'
+import { ProjectTag } from '../Projects/ProjectTag.tsx'
 import { clock, duration, isMove, isStay, KIND_CODE, KIND_LABEL, KIND_ORDER, kindColor, km, placeNamer, type Theme } from './kinds.ts'
 import { MapSync } from './MapSync.tsx'
 import { MapView } from './MapView.tsx'
 import styles from './Map.module.css'
 
-/** The Map tab: a day's GPS as stays and trips, on a map and as a timetable. The day is shared with the Activity tab. */
+/** The Map tab: a day's GPS as stays and trips, on a map and as a timetable. The day is shared with the Activity tab.
+ *  Trips (rows grouped by hand) can be tagged with a project: select one to pick it. */
 export function MapTab() {
   const [date, goTo] = useDay()
   const theme = useStore(prefsStore, (s) => s.theme) as Theme
@@ -100,6 +103,8 @@ function Day({ day, theme, onChange }: { day: GpsDayDTO; theme: Theme; onChange:
   const tripOf = useMemo(() => day.segments.map((s) => tripAt(day.trips, (s.start + s.end) / 2)), [day])
   // The selection is exactly one trip: its button removes it; a longer selection gets one that adds a trip.
   const selTrip = lo >= 0 && tripOf[lo] && tripOf[lo] === tripOf[hi] && tripOf[lo - 1] !== tripOf[lo] && tripOf[hi + 1] !== tripOf[hi] ? tripOf[lo] : null
+  const projects = useProjects()
+  const tripColor = (t: GpsTripDTO) => (t.projectId ? projectColor(projects.find((p) => p.id === t.projectId), projects) : undefined)
   const name = useMemo(
     () => placeNamer(day.places, day.homebaseId, day.segments.flatMap((s) => [s.placeId, s.fromPlaceId, s.toPlaceId])),
     [day],
@@ -157,6 +162,11 @@ function Day({ day, theme, onChange }: { day: GpsDayDTO; theme: Theme; onChange:
           <span className={styles.muted}>
             · moving {duration(moving)}, {km(travelled)}
           </span>
+          {selTrip && (
+            <span className={styles.tripProject}>
+              · trip {clock(selTrip.start)}–{clock(selTrip.end)} <ProjectTag always value={selTrip.projectId} onChange={(id) => assignProject('trip', [selTrip.id], id).then(onChange, (err: Error) => notify(err.message))} />
+            </span>
+          )}
           {day.homebaseOverride && (
             <button className={styles.link} onClick={() => setHomebase(null)} title="Use the place slept at as the homebase again">
               reset homebase
@@ -194,7 +204,8 @@ function Day({ day, theme, onChange }: { day: GpsDayDTO; theme: Theme; onChange:
                     className={[styles.trip, tripOf[i - 1] !== tripOf[i] && styles.tripStart, tripOf[i + 1] !== tripOf[i] && styles.tripEnd, (tripOf[i] === selTrip || tripOf[i] === hoveredTrip) && styles.tripOn]
                       .filter(Boolean)
                       .join(' ')}
-                    title={`${tripTitle(tripOf[i]!)} (click to select)`}
+                    style={{ '--c': tripColor(tripOf[i]!) } as CSSProperties}
+                    title={`${tripTitle(tripOf[i]!)}${tripOf[i]!.projectId ? ` · ${projects.find((p) => p.id === tripOf[i]!.projectId)?.title ?? ''}` : ''} (click to select)`}
                     onMouseEnter={() => setHoveredTrip(tripOf[i])}
                     onMouseLeave={() => setHoveredTrip(null)}
                     onClick={(e) => {

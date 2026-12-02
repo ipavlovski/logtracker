@@ -1,21 +1,24 @@
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, type CSSProperties, type ReactNode } from 'react'
 import { dayBounds, union, type ActivitySpansDTO } from '../../../shared/activity.ts'
 import { formatJournalDate, shiftDate, today, weekday } from '../../../shared/dates.ts'
 import type { DayCount } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
 import { useFetch, useTicker } from '../../hooks/useFetch.ts'
+import { groupProgress, sortProjects } from '../../progress.ts'
 import { openDay } from '../../state/day.ts'
+import { projectColor, useProjects } from '../../state/projects.ts'
 import { openTab } from '../../state/ui.ts'
 import { Heatmap } from '../Heatmap/Heatmap.tsx'
 import { duration, km } from '../Map/kinds.ts'
 import styles from './Dashboard.module.css'
 
 // The dashboard: today's report, as charts. Computer activity and travel for today and the 6 days before it; up to a
-// year of AI prompts, web pages and YouTube videos as heatmaps (as many weeks as fit); then tasks done this week, what's
-// coming up in the calendar and this month's spending. Click a day to open it in Activity or Map. The day's checklists
+// year of AI prompts, web pages and YouTube videos as heatmaps (as many weeks as fit); four weeks of progress per project
+// (tasks ticked, progress notes); then tasks done this week, what's coming up in the calendar and this month's spending. Click a day to open it in Activity or Map. The day's checklists
 // are their own tab.
 
 const WEEK = 7
+const PROGRESS_DAYS = 28
 const YEAR_DAYS = 371 // 53 weeks, the most a heatmap shows
 const REFRESH_MS = 60_000
 
@@ -47,6 +50,9 @@ export function Dashboard() {
       </div>
       <div className={styles.grid3}>
         <Heatmaps end={end} tick={tick} />
+      </div>
+      <div className={styles.grid1}>
+        <ProgressCard end={end} tick={tick} />
       </div>
       <div className={styles.grid3}>
         <TasksCard week={week} tick={tick} />
@@ -163,8 +169,74 @@ function TasksCard({ week, tick }: { week: string[]; tick: number }) {
   const today_ = done.filter((i) => i.date === week.at(-1)).length
   return (
     <Card title="Tasks done" value={data ? String(today_) : '—'} sub={data ? `${plural(done.length, 'task')} in 7 days` : ''} error={error?.message} empty={data && !done.length ? 'No tasks ticked this week.' : undefined}>
-      {data && <WeekBars week={week} values={week.map((d) => done.filter((i) => i.date === d).length)} label={(n) => plural(n, 'task')} onPick={() => openTab('progress')} />}
+      {data && <WeekBars week={week} values={week.map((d) => done.filter((i) => i.date === d).length)} label={(n) => plural(n, 'task')} onPick={() => openTab('tasks')} />}
     </Card>
+  )
+}
+
+/** One row per project with progress in the last four weeks, one dot per day (bigger with more done that day). */
+function ProgressCard({ end, tick }: { end: string; tick: number }) {
+  const from = shiftDate(end, -(PROGRESS_DAYS - 1))
+  const days = useMemo(() => Array.from({ length: PROGRESS_DAYS }, (_, i) => shiftDate(from, i)), [from])
+  const projects = useProjects()
+  const { data, error } = useFetch(`dash-progress|${from}|${tick}`, (signal) => unwrap(api.progress.$get({ query: { from, to: end } }, { init: { signal } })))
+  const progress = useMemo(() => groupProgress(data?.items ?? []), [data])
+  const rows = sortProjects(projects).filter((p) => progress.has(p.id))
+  const total = data?.items.length ?? 0
+
+  return (
+    <section className={styles.card}>
+      <header>
+        <h3>Progress</h3>
+        <span className={styles.muted}>{data ? `${plural(total, 'thing')} done in 4 weeks` : ''}</span>
+        <button className={styles.more} onClick={() => openTab('tasks')}>
+          tasks →
+        </button>
+      </header>
+      {error ? (
+        <p className={styles.error}>{error.message}</p>
+      ) : data && !rows.length ? (
+        <p className={styles.empty}>No progress in the last four weeks. Tick tasks or write a progress note in the Tasks tab: each project gets a row, each day with something done a dot.</p>
+      ) : (
+        <div className={styles.progress} style={{ '--days': PROGRESS_DAYS } as CSSProperties}>
+          <span />
+          {days.map((d) => (
+            <span key={d} className={`${styles.progressDay} ${d === end ? styles.today : ''}`}>
+              {d === end || weekday(d) === 'Monday' ? (d === end ? 'today' : d.slice(5).replace('-', '/')) : ''}
+            </span>
+          ))}
+          {rows.map((p) => (
+            <ProgressRow key={p.id} title={p.title} color={projectColor(p, projects)} days={days} byDay={progress.get(p.id)!} />
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function ProgressRow({ title, color, days, byDay }: { title: string; color: string; days: string[]; byDay: Map<string, { id: string; kind: 'task' | 'note'; text: string }[]> }) {
+  return (
+    <>
+      <span className={styles.progressName} style={{ '--c': color } as CSSProperties} title={title}>
+        <i />
+        {title}
+      </span>
+      {days.map((d) => {
+        const items = byDay.get(d)
+        return (
+          <span key={d} className={styles.progressCell} style={{ '--c': color } as CSSProperties}>
+            {items && (
+              <button
+                style={{ '--s': `${Math.min(14, 6 + items.length * 2)}px` } as CSSProperties}
+                onClick={() => openTab('tasks')}
+                title={`${title} · ${formatJournalDate(d)}\n${items.map((i) => `${i.kind === 'task' ? '✓' : '✎'} ${i.text || 'untitled'}`).join('\n')}`}
+                aria-label={`${title}: ${items.length} done on ${formatJournalDate(d)}`}
+              />
+            )}
+          </span>
+        )
+      })}
+    </>
   )
 }
 

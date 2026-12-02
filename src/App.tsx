@@ -7,7 +7,6 @@ import { Comms } from './components/Comms/Comms.tsx'
 import { Dashboard } from './components/Dashboard/Dashboard.tsx'
 import { Digital } from './components/Digital/Digital.tsx'
 import { Finance } from './components/Finance/Finance.tsx'
-import { Progress } from './components/Progress/Progress.tsx'
 import { Settings } from './components/Settings/Settings.tsx'
 import { Shortcuts } from './components/Shortcuts/Shortcuts.tsx'
 import { Tasks } from './components/Tasks/Tasks.tsx'
@@ -32,7 +31,6 @@ const VIEWS: Record<TabId, ComponentType> = {
   dashboard: Dashboard,
   checklists: Checklists,
   tasks: Tasks,
-  progress: Progress,
   calendar: Calendar,
   finance: Finance,
   comms: Comms,

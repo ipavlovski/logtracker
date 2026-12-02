@@ -265,3 +265,54 @@ label.row {
   margin-top: 10px;
   padding: 4px 12px;
 }
+
+/* Projects: colour, name, then the row's buttons. */
+.project input[type='color'] {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--c);
+  cursor: pointer;
+}
+
+.project input[type='color']::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.project input[type='color']::-webkit-color-swatch {
+  border: none;
+  border-radius: 50%;
+}
+
+.projectTitle {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  padding: 3px 6px;
+  border-radius: var(--radius);
+}
+
+.projectTitle:hover,
+.projectTitle:focus {
+  border-color: var(--border);
+}
+
+.projectTools {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
+.projectTools button:disabled {
+  opacity: 0.35;
+}
+
+.archived .projectTitle {
+  color: var(--text-faint);
+}
