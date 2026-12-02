@@ -5,6 +5,7 @@ import type { ProgressItem, ProgressNoteDTO, TaskDTO } from '../../shared/types.
 import { db } from '../db/client.ts'
 import { progressNotes, tasks } from '../db/schema.ts'
 import { projectRow } from './projects.ts'
+import { deleteMediaOf, mediaByTask } from './taskMedia.ts'
 import { notFound } from './validate.ts'
 
 // Tasks: bullet lists of tasks, one per project. A task is done once ticked (doneAt); Progress shows, per project and
@@ -12,16 +13,17 @@ import { notFound } from './validate.ts'
 
 type TaskRow = typeof tasks.$inferSelect
 
-const toTask = (t: TaskRow): TaskDTO => ({ id: t.id, projectId: t.projectId, text: t.text, done: t.doneAt != null, doneAt: t.doneAt, indent: t.indent, position: t.position, due: t.due })
+const toTask = (t: TaskRow, media: TaskDTO['media'] = []): TaskDTO => ({ id: t.id, projectId: t.projectId, text: t.text, done: t.doneAt != null, doneAt: t.doneAt, indent: t.indent, position: t.position, due: t.due, media })
 
 export function listTasks(projectId?: string): TaskDTO[] {
-  return db
+  const rows = db
     .select()
     .from(tasks)
     .where(projectId ? eq(tasks.projectId, projectId) : undefined)
     .orderBy(asc(tasks.projectId), asc(tasks.position))
     .all()
-    .map(toTask)
+  const media = mediaByTask(projectId ? rows.map((t) => t.id) : undefined)
+  return rows.map((t) => toTask(t, media.get(t.id)))
 }
 
 const taskRow = (id: string) => db.select().from(tasks).where(eq(tasks.id, id)).get() ?? notFound('task')
@@ -47,11 +49,12 @@ export function updateTask(id: string, patch: { text?: string; done?: boolean; i
     .set({ ...cols, doneAt, updatedAt: Date.now() })
     .where(eq(tasks.id, id))
     .run()
-  return toTask(taskRow(id))
+  return toTask(taskRow(id), mediaByTask([id]).get(id))
 }
 
 export function deleteTask(id: string) {
   taskRow(id)
+  deleteMediaOf([id])
   db.delete(tasks).where(eq(tasks.id, id)).run()
 }
 

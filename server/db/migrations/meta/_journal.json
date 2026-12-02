@@ -15,6 +15,13 @@
       "when": 1794148909991,
       "tag": "0001_projects",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796220895672,
+      "tag": "0002_task_media",
+      "breakpoints": true
     }
   ]
 }

@@ -1,10 +1,10 @@
 import Database from 'better-sqlite3'
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { CsvPreview, EventDTO, MessageDTO, OccurrenceDTO, ProgressItem, ProjectDTO, ScheduledPaymentDTO, TaskDTO, TransactionDTO, WebVisitDTO, YtWatchDTO } from '../shared/types.ts'
+import type { CsvPreview, EventDTO, MessageDTO, OccurrenceDTO, ProgressItem, ProjectDTO, ScheduledPaymentDTO, TaskDTO, TaskMediaDTO, TransactionDTO, WebVisitDTO, YtWatchDTO } from '../shared/types.ts'
 
 // The db client reads LOGTRACKER_DATA_DIR at import time, so the app is imported after setting it.
 const root = mkdtempSync(path.join(os.tmpdir(), 'logtracker-'))
@@ -66,6 +66,31 @@ describe('tasks and progress', () => {
     ])
     expect((await req<{ items: ProgressItem[] }>('GET', '/api/progress?from=2026-10-02&to=2026-10-02')).items).toEqual([])
     await expect(req('PATCH', `/api/tasks/${c.id}`, { indent: 9 })).rejects.toThrow(/indent/)
+  })
+
+  it('attaches pasted pictures and videos to a task, serves them with ranges, and deletes their files with it', async () => {
+    const p = await req<ProjectDTO>('POST', '/api/projects', { title: 'Shed' })
+    const t = await req<TaskDTO>('POST', '/api/tasks', { projectId: p.id, text: 'see screenshot' })
+    expect(t.media).toEqual([])
+    // A screenshot comes with its type; a file without one is typed by its extension.
+    const png = await upload<TaskMediaDTO>(`/api/tasks/${t.id}/media`, 'image.png', 'PNGDATA')
+    const clip = await upload<TaskMediaDTO>(`/api/tasks/${t.id}/media`, 'clip.mp4', '0123456789')
+    expect([png.mime, clip.mime]).toEqual(['image/png', 'video/mp4'])
+    await expect(upload(`/api/tasks/${t.id}/media`, 'notes.txt', 'hello')).rejects.toThrow(/not a picture or a video/)
+    expect((await req<{ tasks: TaskDTO[] }>('GET', `/api/tasks?project=${p.id}`)).tasks[0]!.media.map((m) => m.name)).toEqual(['image.png', 'clip.mp4'])
+
+    const whole = await app.request(`/api/tasks/media/${png.id}`)
+    expect([whole.status, whole.headers.get('content-type'), await whole.text()]).toEqual([200, 'image/png', 'PNGDATA'])
+    const part = await app.request(`/api/tasks/media/${clip.id}`, { headers: { range: 'bytes=2-5' } })
+    expect([part.status, part.headers.get('content-range'), await part.text()]).toEqual([206, 'bytes 2-5/10', '2345'])
+
+    const dir = path.join(process.env.LOGTRACKER_DATA_DIR!, 'media', 'tasks')
+    await req('DELETE', `/api/tasks/media/${png.id}`)
+    expect(readdirSync(dir)).toEqual([`${clip.id}.mp4`])
+    // Deleting the project deletes its tasks and their files.
+    await req('DELETE', `/api/projects/${p.id}`)
+    expect(readdirSync(dir)).toEqual([])
+    expect((await app.request(`/api/tasks/media/${clip.id}`)).status).toBe(404)
   })
 })
 

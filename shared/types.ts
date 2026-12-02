@@ -228,6 +228,17 @@ export interface TaskDTO {
   position: number
   /** YYYY-MM-DD, optional. */
   due: string | null
+  /** Pictures and videos attached to it, oldest first. */
+  media: TaskMediaDTO[]
+}
+
+/** A picture or video attached to a task; served at /api/tasks/media/:id. */
+export interface TaskMediaDTO {
+  id: string
+  taskId: string
+  name: string
+  mime: string
+  size: number
 }
 
 /** A line of progress on a project, written for a day (Progress tab). */

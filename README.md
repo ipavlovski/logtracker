@@ -27,7 +27,7 @@ pnpm import:logcadence <logcadence library>   # once: GPS, activity and checklis
 ```
 
 Data lives in one folder (`data/` under `pnpm dev`; `%APPDATA%/Logtracker/data` in the desktop app; `LOGTRACKER_DATA_DIR`
-overrides both): `db/tracker.db`, `gps/` (raw GPS days) and `google.json` (the Google Drive login). After changing the
+overrides both): `db/tracker.db`, `gps/` (raw GPS days), `media/tasks/` (pictures and videos attached to tasks) and `google.json` (the Google Drive login). After changing the
 schema (`server/db/schema.ts`): `pnpm db:generate`; migrations run on start.
 
 ## Tabs
@@ -45,7 +45,10 @@ untags them. Untagged table rows show **+ project** on hover.
 - **Checklists**: the daily checklists (from logcadence's dashboard), grouped by project, with counters that can count
   on their own: AI prompts sent, YouTube videos watched, web pages visited, tasks done.
 - **Tasks**: one bullet list per project. Enter adds a task below, Tab / Shift+Tab indent, Backspace on an empty task
-  deletes it, a click on the bullet ticks it. A project's "progress today" line logs a progress note.
+  deletes it, a click on the bullet ticks it. A project's "progress today" line logs a progress note. **+ task**, or
+  pasting (Ctrl+V) anywhere in the tab outside a text box, opens the new-task composer: pasted text fills it, pasted
+  screenshots, GIFs and videos are attached, and its project can be picked or made there. Pasting a picture or video
+  into a task attaches it to that task; thumbnails open full size, and × removes one.
 - **Communications**: what was sent (and, toggled, received), by day: SMS Backup & Restore XML (texts and calls),
   WhatsApp "Export chat" `.txt` files and `.mbox` mail (Gmail Takeout; headers and the start of plain-text bodies), plus
   calls and messages logged by hand. Set your WhatsApp name and email addresses under **me** first, so outgoing can be

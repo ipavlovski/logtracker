@@ -1,17 +1,21 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type KeyboardEvent } from 'react'
 import { today } from '../../../shared/dates.ts'
-import type { ProjectDTO, TaskDTO } from '../../../shared/types.ts'
+import type { ProjectDTO, TaskDTO, TaskMediaDTO } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
 import { useFetch } from '../../hooks/useFetch.ts'
 import { emitChange, useRevision } from '../../state/bus.ts'
 import { notify } from '../../state/ui.ts'
 import tab from '../Tab/Tab.module.css'
+import { NewTask, type Draft } from './NewTask.tsx'
+import { MediaStrip, readClipboard, uploadMedia } from './TaskMedia.tsx'
 import styles from './Tasks.module.css'
 
 // The Tasks tab: every project as a bullet list of its tasks. Typing edits a task (saved when the caret leaves it);
 // Enter adds one below, Tab / Shift+Tab indent, Backspace on an empty task deletes it, a click on the bullet ticks it.
 // A project's "progress" line logs a note for today (the Dashboard's Progress card shows notes with the tasks ticked).
 // Double-click a project's name to rename it. Projects also tag checklists, activity, trips and the rest (Settings → Projects).
+// "+ task", or pasting anywhere in the tab outside a text box, opens the new-task composer (NewTask.tsx): pasted text
+// and pictures or videos fill it, and its project can be a new one. Pasting a picture into a task attaches it there.
 
 const MAX_INDENT = 6
 
@@ -54,10 +58,38 @@ export function Tasks() {
     unwrap(api.tasks[':id'].$delete({ param: { id: t.id } })).then(() => emitChange('tasks'), fail)
   }
 
+  const removeMedia = (m: TaskMediaDTO) => {
+    if (!confirm(`Remove ${m.name} from the task?`)) return
+    setLocal((l) => l?.map((t) => (t.id === m.taskId ? { ...t, media: t.media.filter((x) => x.id !== m.id) } : t)) ?? null)
+    unwrap(api.tasks.media[':mediaId'].$delete({ param: { mediaId: m.id } })).then(() => emitChange('tasks'), fail)
+  }
+  const attach = (taskId: string, files: File[]) =>
+    uploadMedia(taskId, files).then(
+      () => emitChange('tasks'),
+      (err: Error) => (fail(err), emitChange('tasks')),
+    )
+
+  // The new-task composer, and a paste outside any text box opening it with what was pasted.
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const composing = draft !== null
+  useEffect(() => {
+    if (composing) return
+    const onPaste = (e: globalThis.ClipboardEvent) => {
+      const t = e.target as HTMLElement | null
+      // Not while typing, nor under a dialog (Settings, a picture viewer).
+      if (t?.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('[role="dialog"]')) return
+      const clip = readClipboard(e.clipboardData)
+      if (clip.refused.length) notify(`Not a picture or a video: ${clip.refused.join(', ')}`)
+      if (!clip.files.length && !clip.text.trim()) return
+      e.preventDefault()
+      setDraft({ text: clip.text, files: clip.files })
+    }
+    document.addEventListener('paste', onPaste)
+    return () => document.removeEventListener('paste', onPaste)
+  }, [composing])
+
   const projects = (data?.projects ?? []).filter((p) => showArchived || !p.archived)
   const open = tasks.filter((t) => !t.done).length
-  // The header's "+ task" adds to the top active project (Settings orders them); each project's own "+ task" adds to it.
-  const first = data?.projects.find((p) => !p.archived)
 
   return (
     <div className={tab.frame}>
@@ -71,18 +103,15 @@ export function Tasks() {
         <button className={showArchived ? tab.on : ''} onClick={() => setShowArchived((v) => !v)} title="Show archived projects">
           archived
         </button>
-        <button
-          className={tab.primary}
-          disabled={!first}
-          onClick={() => first && void add(first.id)}
-          title={first ? `Add a task to ${first.title}` : 'Add a project in Settings → Projects first'}
-        >
+        <button className={tab.primary} onClick={() => setDraft({ text: '', files: [] })} title="New task (or paste text, a screenshot or a video into the tab)">
           + task
         </button>
       </header>
       <div className={tab.body}>
         {error && <p className={tab.error}>{error.message}</p>}
-        {data && !first && <p className={tab.empty}>No projects yet. Tasks are organized by project: add one in Settings → Projects. Ticking tasks (and progress notes) shows on the Dashboard’s Progress card.</p>}
+        {data && !data.projects.some((p) => !p.archived) && (
+          <p className={tab.empty}>No tasks yet. Click + task, or paste text, a screenshot, a GIF or a video here, to add one: tasks are organized by project, and a new one can be made as you add the task. Ticking tasks (and progress notes) shows on the Dashboard’s Progress card.</p>
+        )}
         {projects.map((p) => (
           <ProjectList
             key={p.id}
@@ -93,10 +122,13 @@ export function Tasks() {
             onAdd={(afterId, indent) => add(p.id, afterId, indent)}
             onPatch={patch}
             onRemove={remove}
+            onAttach={attach}
+            onRemoveMedia={removeMedia}
             onChanged={reload}
           />
         ))}
       </div>
+      {draft && data && <NewTask projects={data.projects} draft={draft} onClose={() => setDraft(null)} />}
     </div>
   )
 }
@@ -109,10 +141,12 @@ interface ListProps {
   onAdd: (afterId?: string, indent?: number) => void
   onPatch: (id: string, p: Partial<TaskDTO>) => void
   onRemove: (t: TaskDTO, focusPrev: boolean) => void
+  onAttach: (taskId: string, files: File[]) => void
+  onRemoveMedia: (m: TaskMediaDTO) => void
   onChanged: () => void
 }
 
-function ProjectList({ project, tasks, focusId, onFocused, onAdd, onPatch, onRemove, onChanged }: ListProps) {
+function ProjectList({ project, tasks, focusId, onFocused, onAdd, onPatch, onRemove, onAttach, onRemoveMedia, onChanged }: ListProps) {
   const [note, setNote] = useState('')
   const saveNote = () => {
     const text = note.trim()
@@ -155,7 +189,7 @@ function ProjectList({ project, tasks, focusId, onFocused, onAdd, onPatch, onRem
       </header>
       <ul className={styles.tasks}>
         {tasks.map((t) => (
-          <TaskRow key={t.id} task={t} focus={focusId === t.id} onFocused={onFocused} onAdd={onAdd} onPatch={onPatch} onRemove={onRemove} />
+          <TaskRow key={t.id} task={t} focus={focusId === t.id} onFocused={onFocused} onAdd={onAdd} onPatch={onPatch} onRemove={onRemove} onAttach={onAttach} onRemoveMedia={onRemoveMedia} />
         ))}
         {!tasks.length && (
           <li className={styles.none}>
@@ -170,7 +204,7 @@ function ProjectList({ project, tasks, focusId, onFocused, onAdd, onPatch, onRem
   )
 }
 
-function TaskRow({ task, focus, onFocused, onAdd, onPatch, onRemove }: { task: TaskDTO; focus: boolean; onFocused: () => void } & Pick<ListProps, 'onAdd' | 'onPatch' | 'onRemove'>) {
+function TaskRow({ task, focus, onFocused, onAdd, onPatch, onRemove, onAttach, onRemoveMedia }: { task: TaskDTO; focus: boolean; onFocused: () => void } & Pick<ListProps, 'onAdd' | 'onPatch' | 'onRemove' | 'onAttach' | 'onRemoveMedia'>) {
   const ref = useRef<HTMLInputElement>(null)
   const [text, setText] = useState(task.text)
   useEffect(() => setText(task.text), [task.text])
@@ -190,17 +224,28 @@ function TaskRow({ task, focus, onFocused, onAdd, onPatch, onRemove }: { task: T
       e.preventDefault()
       const indent = Math.max(0, Math.min(MAX_INDENT, task.indent + (e.shiftKey ? -1 : 1)))
       if (indent !== task.indent) onPatch(task.id, { indent })
-    } else if (e.key === 'Backspace' && !text) {
+    } else if (e.key === 'Backspace' && !text && !task.media.length) {
       e.preventDefault()
       onRemove(task, true)
     } else if (e.key === 'Escape') ref.current?.blur()
   }
+  // Pictures and videos pasted into a task are attached to it; text is typed in as usual.
+  const onPaste = (e: ClipboardEvent<HTMLInputElement>) => {
+    const clip = readClipboard(e.clipboardData)
+    if (clip.refused.length) notify(`Not a picture or a video: ${clip.refused.join(', ')}`)
+    if (!clip.files.length) return
+    e.preventDefault()
+    onAttach(task.id, clip.files)
+  }
 
   return (
     <li className={task.done ? styles.done : ''} style={{ paddingLeft: task.indent * 22 }}>
-      <button className={styles.bullet} onClick={() => onPatch(task.id, { done: !task.done })} aria-label={task.done ? 'Mark open' : 'Mark done'} title={task.done ? 'Done: click to reopen' : 'Click to tick'} />
-      <input ref={ref} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={onKey} placeholder="Task" spellCheck={false} />
-      {task.due && <span className={styles.due}>{task.due}</span>}
+      <div className={styles.line}>
+        <button className={styles.bullet} onClick={() => onPatch(task.id, { done: !task.done })} aria-label={task.done ? 'Mark open' : 'Mark done'} title={task.done ? 'Done: click to reopen' : 'Click to tick'} />
+        <input ref={ref} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={onKey} onPaste={onPaste} placeholder="Task" spellCheck={false} />
+        {task.due && <span className={styles.due}>{task.due}</span>}
+      </div>
+      <MediaStrip media={task.media} onRemove={onRemoveMedia} />
     </li>
   )
 }

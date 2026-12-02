@@ -16,7 +16,7 @@
 
 
 ## PROJECTS
-- what activities are for; managed in Settings → Projects (Tasks' "+ task" adds to the top one)
+- what activities are for; managed in Settings → Projects, or made while adding a task
 - tasks and progress notes belong to a project (deleted with it)
 - tagged with a project (untagged when it is deleted): checklists, map trips (later: 2 levels of map groups),
   activity in 5-minute slots, digital activity (chrome, youtube, ai), comms, finance transactions, calendar events
@@ -39,6 +39,8 @@
 ### TASKS
 - bullet point overview of tasks, organized into projects
 - progress notes per project per day
+- new task: "+ task" or pasting (ctrl+v) into the tab; the project is picked (or made) as it is added
+- tasks carry pasted media: screenshots, gifs, videos
 
 ### COMMUNICATIONS
 - email, sms, calls, whatsapp messages

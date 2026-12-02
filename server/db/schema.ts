@@ -170,6 +170,24 @@ export const tasks = sqliteTable(
   (t) => [index('tasks_project_idx').on(t.projectId, t.position), index('tasks_done_idx').on(t.doneAt)],
 )
 
+// Pictures and videos attached to a task (pasted into the Tasks tab). The file is media/tasks/<file> in the data
+// folder; server/lib/taskMedia.ts deletes it with its row.
+export const taskMedia = sqliteTable(
+  'task_media',
+  {
+    id: text('id').primaryKey(),
+    taskId: text('task_id')
+      .notNull()
+      .references(() => tasks.id, { onDelete: 'cascade' }),
+    file: text('file').notNull(), // <id>.<ext>
+    name: text('name').notNull(), // as pasted
+    mime: text('mime').notNull(),
+    size: integer('size').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('task_media_task_idx').on(t.taskId)],
+)
+
 // A line of progress written for a project on a day; the Progress tab shows them with the tasks done that day.
 export const progressNotes = sqliteTable(
   'progress_notes',

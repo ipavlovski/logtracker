@@ -38,6 +38,12 @@
 }
 
 .tasks li {
+  min-height: 28px;
+}
+
+/* A task: its bullet, text and due date; its media below. */
+.line,
+.none {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -124,4 +130,158 @@
   padding: 2px 8px;
   font-size: 13px;
   min-height: 26px;
+}
+
+/* ── media: pasted pictures and videos ── */
+
+.media {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 0 6px 20px;
+}
+
+.thumb {
+  position: relative;
+  margin: 0;
+}
+
+.thumbOpen {
+  display: block;
+  position: relative;
+  width: 96px;
+  height: 64px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-2);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.thumbOpen img,
+.thumbOpen video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.thumbOpen:hover {
+  border-color: var(--c, var(--accent));
+}
+
+.play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 16px;
+  text-shadow: 0 0 6px rgb(0 0 0 / 0.7);
+}
+
+.thumbRemove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0;
+}
+
+.thumb:hover .thumbRemove,
+.thumbRemove:focus-visible {
+  opacity: 1;
+}
+
+.thumbRemove:hover {
+  color: var(--danger);
+}
+
+.done .media {
+  opacity: 0.6;
+}
+
+/* The full-size viewer. */
+[role='dialog'].viewer {
+  background: #000;
+}
+
+.viewerBody {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+}
+
+.viewerBody img,
+.viewerBody video {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+/* ── the new-task composer ── */
+
+[role='dialog'].composer {
+  padding: 16px 18px 14px;
+  overflow: visible;
+}
+
+.composerBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.composerText {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+  padding: 7px 10px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.composerText:focus,
+.composerNewProject:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.composer .media {
+  padding: 4px 0 0;
+}
+
+.composerProject {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.composerNewProject {
+  min-height: 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+  padding: 1px 8px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.composerHint {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 11px;
 }
