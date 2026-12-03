@@ -2,7 +2,7 @@
   "name": "logtracker",
   "productName": "Logtracker",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "An activity tracker and journal: logs, activity, travel, checklists, tasks, calendar, finance, communications and digital activity",
   "author": "IP",
   "main": "dist-electron/main.js",
