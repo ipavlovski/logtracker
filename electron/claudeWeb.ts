@@ -1,4 +1,4 @@
-import { BrowserWindow, session, shell, type Cookie, type Session } from 'electron'
+import { BrowserWindow, net, session, shell, type Cookie, type Session } from 'electron'
 import { NotSignedInError, RetryableError, type ClaudeWebClient } from '../server/lib/ai/claudeWeb.ts'
 
 // claude.ai sign-in for live chat sync (server/lib/ai/claudeWeb.ts). The session lives in its own partition, apart
@@ -98,6 +98,52 @@ function signIn(parent?: BrowserWindow): Promise<boolean> {
     })
     void w.loadURL(`${ORIGIN}/login`)
   })
+}
+
+// ── handing the session to ai-lib ──────────────────────────────────────────
+// ai-lib (../ai-lib, served from WSL at http://ai.localhost) syncs claude.ai chats too, with claude.ai's session key
+// in its settings. It is a web app, so it can't sign in itself: this app hands it the key of its own sign-in, at
+// startup and whenever claude.ai sets the cookie (a sign-in, a renewal). A key claude.ai no longer accepts is not
+// handed on, so a stale sign-in here never replaces a working key there. ai-lib not running is retried hourly.
+
+// Its service port, not ai.localhost: Windows resolves *.localhost only inside browsers.
+const AI_LIB = process.env.AI_LIB_URL ?? 'http://127.0.0.1:4430'
+const RETRY_MS = 60 * 60 * 1000
+
+let shared: string | null = null
+let sharing: Promise<void> | undefined
+
+async function shareKey(): Promise<void> {
+  const key = await cookie('sessionKey')
+  if (!key || key === shared) return
+  try {
+    await claudeWebClient.getJson('/api/organizations')
+  } catch {
+    return // signed out on claude.ai's side, or claude.ai unreachable: try again later
+  }
+  try {
+    const res = await net.fetch(`${AI_LIB}/api/settings`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ claudeSessionKey: key }),
+    })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    shared = key
+    console.log('claude.ai session handed to ai-lib')
+  } catch (err) {
+    console.warn(`ai-lib (${AI_LIB}) didn't take the claude.ai session: ${(err as Error).message}`)
+  }
+}
+
+const shareKeyOnce = () => (sharing ??= shareKey().finally(() => (sharing = undefined)))
+
+/** Keeps ai-lib's claude.ai session key the same as this app's sign-in. */
+export function shareSessionWithAiLib() {
+  claudeSession().cookies.on('changed', (_e, c, _cause, removed) => {
+    if (!removed && c.name === 'sessionKey' && /claude\.ai$/.test(c.domain ?? '')) void shareKeyOnce()
+  })
+  void shareKeyOnce()
+  setInterval(() => void shareKeyOnce(), RETRY_MS).unref()
 }
 
 /** Signs out: drops the partition's cookies and storage. */

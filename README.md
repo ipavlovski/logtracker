@@ -94,6 +94,10 @@ The desktop app (Windows) is Electron around the same code: the main process run
 - **Tray**: closing the window hides it; the app keeps running in the tray, recording and importing. The tray menu opens
   the window, pauses activity recording, turns **Start with Windows** on or off (it then starts hidden) and quits. A
   second launch brings the window back.
+- **ai-lib**: once claude.ai is connected (Digital → AI), the app hands its claude.ai session key to
+  [ai-lib](../ai-lib) (`PATCH /api/settings` on its port, 127.0.0.1:4430), at startup and whenever claude.ai sets the cookie
+  again, so ai-lib's own claude.ai sync never needs a pasted key. A key claude.ai no longer accepts is not handed on;
+  ai-lib not running is retried hourly (`electron/claudeWeb.ts`).
 - **Dev previews**: `pnpm preview` (from WSL or Windows) builds the working tree as **LogtrackerDev** into
   `%LOCALAPPDATA%\Programs\LogtrackerDev`, closing a running one first (gracefully, so the database is closed), and
   starts it. It has its own settings and data folder (`%APPDATA%\LogtrackerDev`), port 3013 and no auto-update.
