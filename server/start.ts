@@ -4,6 +4,8 @@ import type { Context } from 'hono'
 import path from 'node:path'
 import { app } from './app.ts'
 import { closeDb, db } from './db/client.ts'
+import { closeDbs as closeLogsDbs, db as logsDb } from './db/logs/client.ts'
+import { entries } from './db/logs/content-schema.ts'
 import { startRecorder, stopRecorder, type ActivityRecorder } from './lib/activity.ts'
 import { scanLocal } from './lib/ai/importer.ts'
 import { setClaudeWeb, type ClaudeWebClient } from './lib/ai/claudeWeb.ts'
@@ -11,6 +13,8 @@ import { scanChrome } from './lib/digital/chrome.ts'
 import { fillChannels } from './lib/digital/youtube.ts'
 import { autoReady, importNew } from './lib/gps/drive.ts'
 import { scanGps } from './lib/gps/scan.ts'
+import { adoptPages } from './logs/lib/captures.ts'
+import { flushJournalFiles, refreshMirror } from './logs/lib/journalFiles.ts'
 
 // Starts the API (and, given staticDir, the built web app) plus the background jobs. Shared by the dev server
 // (server/index.ts) and the desktop app, which runs it inside Electron's main process.
@@ -36,7 +40,7 @@ export interface RunningServer {
   port: number
   /** Set when recording activity, for the desktop app to report screen locks, sleep and pauses. */
   activity?: ActivityRecorder
-  /** Stops the jobs and the server and closes the database. */
+  /** Stops the jobs and the server, writes pending journal files and closes the databases. */
   stop(): Promise<void>
 }
 
@@ -53,6 +57,12 @@ export function startServer({ port, staticDir, idleSeconds, claudeWeb, backgroun
     app.use('/*', serveStatic({ root, onFound }))
     app.get('*', serveStatic({ path: path.join(root, 'index.html'), onFound }))
   }
+
+  // Logs: the markdown mirror is derived from the database, rebuilt when it is missing (e.g. after a data import) or
+  // older; bookmarks of a site that has a handler since (a Marketplace listing) become what the handler makes them.
+  refreshMirror(() => logsDb.selectDistinct({ date: entries.date }).from(entries).all().map((d) => d.date))
+  const adopted = adoptPages()
+  if (adopted) console.log(`bookmarks: ${adopted} page(s) taken by their site's handler`)
 
   const timers: NodeJS.Timeout[] = []
   const every = (ms: number, fn: () => void) => {
@@ -102,8 +112,10 @@ export function startServer({ port, staticDir, idleSeconds, claudeWeb, backgroun
           (stopped ??= new Promise<void>((done) => {
             for (const t of timers) clearInterval(t)
             stopRecorder()
+            flushJournalFiles()
             server.close(() => {
               closeDb()
+              closeLogsDbs()
               done()
             })
             // Open keep-alive connections would hold close() back.

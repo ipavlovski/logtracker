@@ -1,8 +1,8 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
-import { LogcadenceApi } from './api.ts'
+import { LogsApi } from './api.ts'
 import { createServer } from './server.ts'
 
-// Entry point: Claude Desktop runs this over stdio. LOGCADENCE_PORT picks the app: 3002 Logcadence, 3003 LogcadenceDev.
+// Entry point: Claude Desktop runs this over stdio. LOGTRACKER_PORT picks the app: 3012 Logtracker, 3013 LogtrackerDev.
 
-const port = Number(process.env.LOGCADENCE_PORT) || 3002
-await createServer(new LogcadenceApi(`http://127.0.0.1:${port}/api`)).connect(new StdioServerTransport())
+const port = Number(process.env.LOGTRACKER_PORT) || 3012
+await createServer(new LogsApi(`http://127.0.0.1:${port}/api/logs`)).connect(new StdioServerTransport())

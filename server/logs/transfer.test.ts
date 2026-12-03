@@ -6,21 +6,21 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { EntryDTO } from '../../shared/logs/types.ts'
 import type { Manifest } from './lib/transfer/format.ts'
 
-// The db client reads LOGCADENCE_DATA_DIR at import time, so the app is imported after setting it.
+// The db client reads LOGTRACKER_DATA_DIR at import time, so the app is imported after setting it.
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'logcadence-transfer-'))
 const dataDir = path.join(tmp, 'source')
-process.env.LOGCADENCE_DATA_DIR = dataDir
+process.env.LOGTRACKER_DATA_DIR = dataDir
 const zipFile = path.join(tmp, 'export.zip')
 
 type Client = typeof import('../db/logs/client.ts')
 type Transfer = typeof import('./lib/transfer/export.ts') & typeof import('./lib/transfer/import.ts')
-let app: typeof import('./app.ts').app
+let app: typeof import('../app.ts').app
 let client: Client
 let transfer: Transfer
 let tables: typeof import('./lib/transfer/format.ts')
 
 beforeAll(async () => {
-  app = (await import('./app.ts')).app
+  app = (await import('../app.ts')).app
   client = await import('../db/logs/client.ts')
   tables = await import('./lib/transfer/format.ts')
   transfer = { ...(await import('./lib/transfer/export.ts')), ...(await import('./lib/transfer/import.ts')) }
@@ -45,13 +45,13 @@ async function exportLibrary(file = zipFile) {
 
 describe('data export / import', () => {
   it('round-trips every table and the assets into an empty library', async () => {
-    const e = await req<EntryDTO>('POST', '/api/entries', { date: '2026-09-20', title: 'SSD check', tags: ['dev', 'hardware:disk'] })
-    await req('PATCH', `/api/nodes/${e.nodes[0]!.id}`, { content: 'smart data **ok**' })
-    await req('POST', '/api/entries', { date: '2026-09-21', title: 'archived one', tags: ['misc'] }).then((x) => req('PATCH', `/api/entries/${(x as EntryDTO).id}`, { archived: true }))
+    const e = await req<EntryDTO>('POST', '/api/logs/entries', { date: '2026-09-20', title: 'SSD check', tags: ['dev', 'hardware:disk'] })
+    await req('PATCH', `/api/logs/nodes/${e.nodes[0]!.id}`, { content: 'smart data **ok**' })
+    await req('POST', '/api/logs/entries', { date: '2026-09-21', title: 'archived one', tags: ['misc'] }).then((x) => req('PATCH', `/api/logs/entries/${(x as EntryDTO).id}`, { archived: true }))
 
     const form = new FormData()
     form.append('file', new File([Buffer.from('fake png bytes')], 'a.png', { type: 'image/png' }))
-    const up = await app.request(`/api/nodes/${e.nodes[0]!.id}/images`, { method: 'POST', body: form })
+    const up = await app.request(`/api/logs/nodes/${e.nodes[0]!.id}/images`, { method: 'POST', body: form })
     expect(up.status).toBe(201)
 
     const manifest = await exportLibrary()

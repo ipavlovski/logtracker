@@ -4,23 +4,23 @@ import path from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { LogcadenceApi } from './api.ts'
+import { LogsApi } from './api.ts'
 import { createServer } from './server.ts'
 
 // The MCP server end to end: an MCP client calls its tools, which call the app (server/app.ts) on a test library.
 
 const dataDir = mkdtempSync(path.join(os.tmpdir(), 'logcadence-mcp-'))
-process.env.LOGCADENCE_DATA_DIR = dataDir
+process.env.LOGTRACKER_DATA_DIR = dataDir
 let client: Client
-let app: typeof import('../server/logs/app.ts').app
+let app: typeof import('../server/app.ts').app
 
 beforeAll(async () => {
-  app = (await import('../server/logs/app.ts')).app
-  const post = (body: object) => app.request('/api/entries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  app = (await import('../server/app.ts')).app
+  const post = (body: object) => app.request('/api/logs/entries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   await post({ date: '2026-10-01', title: 'Drilling', tags: ['build/well/drilling'], category: 'dev' })
   await post({ date: '2026-10-02', title: 'Casing', tags: ['build/well/casing', 'build/well/drilling'] })
 
-  const api = new LogcadenceApi('http://logcadence/api', async (url, init) => app.request(url.replace('http://logcadence', ''), init))
+  const api = new LogsApi('http://logtracker/api/logs', async (url, init) => app.request(url.replace('http://logtracker', ''), init))
   const [a, b] = InMemoryTransport.createLinkedPair()
   await createServer(api).connect(a)
   client = new Client({ name: 'test', version: '0' })
@@ -63,7 +63,7 @@ describe('mcp server', () => {
   })
 
   it('says when the app is not running', async () => {
-    const down = new LogcadenceApi('http://127.0.0.1:9/api', async () => {
+    const down = new LogsApi('http://127.0.0.1:9/api', async () => {
       throw new TypeError('fetch failed')
     })
     await expect(down.get('/tags')).rejects.toThrow(/isn't running/)

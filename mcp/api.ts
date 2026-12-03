@@ -1,9 +1,9 @@
-// The running app's HTTP API (server/app.ts), as the MCP server sees it. The MCP server never opens the
+// The running app's Logs API (/api/logs, server/logs/app.ts), as the MCP server sees it. The MCP server never opens the
 // database itself: every read and write goes through the app, which validates, normalises tags and logs events.
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 
-export class LogcadenceApi {
+export class LogsApi {
   constructor(
     readonly base: string,
     private readonly fetchFn: Fetch = fetch,
@@ -18,7 +18,7 @@ export class LogcadenceApi {
     try {
       res = await this.fetchFn(this.base + path, { method, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined })
     } catch {
-      throw new Error(`Logcadence isn't running (nothing answers on ${this.base}). Start it, or check the port in the extension's settings.`)
+      throw new Error(`Logtracker isn't running (nothing answers on ${this.base}). Start it, or check the port in the extension's settings.`)
     }
     const json = (await res.json().catch(() => null)) as { error?: unknown } | null
     if (!res.ok) throw new Error(typeof json?.error === 'string' ? json.error : `${method} ${path} → HTTP ${res.status}`)

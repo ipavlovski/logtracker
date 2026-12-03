@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { DesktopApi, UpdateStatus } from '../shared/desktop.ts'
+import type { DesktopApi, TransferProgress, UpdateStatus } from '../shared/desktop.ts'
 
 // Sandboxed preload: the page gets window.desktop and nothing else from Electron or Node.
 
@@ -22,6 +22,10 @@ const api: DesktopApi = {
   connectClaude: () => ipcRenderer.invoke('claude-connect'),
   disconnectClaude: () => ipcRenderer.invoke('claude-disconnect'),
   setTitleBar: (colors) => ipcRenderer.invoke('set-title-bar', colors),
+  exportData: (opts) => ipcRenderer.invoke('export-data', opts),
+  importLogs: () => ipcRenderer.invoke('import-logs'),
+  onProgress: (cb) => subscribe<TransferProgress>('transfer-progress', cb),
+  clipboardFile: () => ipcRenderer.invoke('clipboard-file'),
 }
 
 contextBridge.exposeInMainWorld('desktop', api)

@@ -8,6 +8,7 @@ import { commsRoutes } from './routes/comms.ts'
 import { digitalRoutes } from './routes/digital.ts'
 import { financeRoutes } from './routes/finance.ts'
 import { gpsRoutes } from './routes/gps.ts'
+import { logsAssets, logsRoutes } from './logs/app.ts'
 import { projectRoutes } from './routes/projects.ts'
 import { taskRoutes } from './routes/tasks.ts'
 
@@ -30,4 +31,7 @@ const routes = app
   .route('/api', financeRoutes)
   .route('/api', commsRoutes)
   .route('/api', digitalRoutes)
+  .route('/api/logs', logsRoutes)
 export type AppType = typeof routes
+
+app.use('/assets/*', logsAssets)

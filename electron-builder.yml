@@ -15,8 +15,12 @@ files:
 extraResources:
   - from: dist
     to: dist
+  # tracker/, content/ and events/: one folder per database (server/db/paths.ts).
   - from: server/db/migrations
     to: migrations
+  # scripts/fetch-ffmpeg.ts: turns gifs pasted into the logs into mp4s.
+  - from: vendor/ffmpeg
+    to: ffmpeg
   # The tray icon (electron/tray.ts).
   - from: build/tray.png
     to: tray.png

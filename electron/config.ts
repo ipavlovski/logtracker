@@ -1,12 +1,15 @@
 import { app } from 'electron'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { APP_NAME } from './channel.ts'
 
 // The desktop app's own settings (userData/config.json).
 
 interface Config {
-  /** Where tracker.db and the GPS files live; defaults to userData/data. */
+  /** The data folder (server/db/paths.ts); defaults to Documents/<app name>. */
   dataDir?: string
+  /** Set (to the app version) once the merged apps' data has been brought in (electron/firstRun.ts). */
+  dataMerged?: string
   /** Activity recording paused from the tray. */
   recordingPaused?: boolean
   /** The version that last ran, to notice an update (main.ts clears the web cache then). */
@@ -29,4 +32,6 @@ export function writeConfig(c: Config) {
   writeFileSync(file(), JSON.stringify({ ...readConfig(), ...c }, null, 2))
 }
 
-export const dataDir = () => readConfig().dataDir ?? path.join(app.getPath('userData'), 'data')
+export const defaultDataDir = () => path.join(app.getPath('documents'), APP_NAME)
+
+export const dataDir = () => readConfig().dataDir ?? defaultDataDir()

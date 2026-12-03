@@ -1,10 +1,10 @@
 {
   "manifest_version": "0.2",
-  "name": "logcadence",
-  "display_name": "Logcadence",
+  "name": "logtracker-logs",
+  "display_name": "Logtracker logs",
   "version": "0.0.0",
-  "description": "Read and sort Logcadence's tags and categories, in the running app.",
-  "long_description": "Talks to Logcadence running on this computer (its local API on 127.0.0.1). Lets Claude list the tags and categories and rename tags. Logcadence must be running. (Videos and AI chats moved to youtube-lib and ai-lib, which have MCP servers of their own.)",
+  "description": "Read and sort the tags and categories of Logtracker's Logs tab, in the running app.",
+  "long_description": "Talks to Logtracker running on this computer (its local API on 127.0.0.1). Lets Claude list the Logs tab's tags and categories and rename tags. Logtracker must be running. (AI chats and videos are in ai-lib and youtube-lib, which have MCP servers of their own.)",
   "author": {
     "name": "IP"
   },
@@ -17,7 +17,7 @@
         "${__dirname}/server/index.mjs"
       ],
       "env": {
-        "LOGCADENCE_PORT": "${user_config.port}"
+        "LOGTRACKER_PORT": "${user_config.port}"
       }
     }
   },
@@ -39,8 +39,8 @@
     "port": {
       "type": "number",
       "title": "Port",
-      "description": "3002 for Logcadence, 3003 for LogcadenceDev.",
-      "default": 3002,
+      "description": "3012 for Logtracker, 3013 for LogtrackerDev.",
+      "default": 3012,
       "required": false
     }
   },

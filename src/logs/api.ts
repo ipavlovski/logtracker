@@ -1,7 +1,8 @@
 import { hc } from 'hono/client'
-import type { AppType } from '../../server/logs/app.ts'
+import type { AppType } from '../../server/app.ts'
 
-export const api = hc<AppType>('/').api
+// The Logs tab's part of the API (/api/logs).
+export const api = hc<AppType>('/').api.logs
 
 /** Awaits an RPC call, throwing the server's `{ error }` message on non-2xx responses. */
 export async function unwrap<R extends { ok: boolean; status: number; json(): Promise<unknown> }>(p: Promise<R>): Promise<Awaited<ReturnType<R['json']>>> {

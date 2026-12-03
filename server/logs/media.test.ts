@@ -5,14 +5,14 @@ import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { EntryDTO, ImageDTO } from '../../shared/logs/types.ts'
 
-// The db client reads LOGCADENCE_DATA_DIR at import time, so the app is imported after setting it.
+// The db client reads LOGTRACKER_DATA_DIR at import time, so the app is imported after setting it.
 const dataDir = mkdtempSync(path.join(os.tmpdir(), 'logcadence-'))
-process.env.LOGCADENCE_DATA_DIR = dataDir
-let app: typeof import('./app.ts').app
+process.env.LOGTRACKER_DATA_DIR = dataDir
+let app: typeof import('../app.ts').app
 let media: typeof import('./lib/media.ts')
 
 beforeAll(async () => {
-  app = (await import('./app.ts')).app
+  app = (await import('../app.ts')).app
   media = await import('./lib/media.ts')
 })
 // Databases closed first: Windows can't delete open database files.
@@ -35,13 +35,13 @@ const PIXEL = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBR
 async function upload(nodeId: string, name: string, type: string, data: Buffer): Promise<ImageDTO> {
   const form = new FormData()
   form.append('file', new File([new Uint8Array(data)], name, { type }))
-  const res = await app.request(`/api/nodes/${nodeId}/images`, { method: 'POST', body: form })
+  const res = await app.request(`/api/logs/nodes/${nodeId}/images`, { method: 'POST', body: form })
   expect(res.status).toBe(201)
   return ((await res.json()) as { image: ImageDTO }).image
 }
 
 async function newNode(date: string): Promise<string> {
-  const res = await app.request('/api/entries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ date, title: 'gifs', nodes: [{ content: 'x' }] }) })
+  const res = await app.request('/api/logs/entries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ date, title: 'gifs', nodes: [{ content: 'x' }] }) })
   return ((await res.json()) as EntryDTO).nodes[0]!.id
 }
 
@@ -67,7 +67,7 @@ describe('gif uploads', () => {
     const probe = execFileSync('ffprobe', ['-v', 'error', '-count_packets', '-show_entries', 'stream=codec_name,width,height,nb_read_packets', '-of', 'csv=p=0', file], { encoding: 'utf8' })
     expect(probe.trim()).toBe('h264,34,26,6')
     expect(existsSync(file.replace(/\.mp4$/, '.gif'))).toBe(false)
-    const res = await app.request(`/api/journal/2026-10-01`)
+    const res = await app.request(`/api/logs/journal/2026-10-01`)
     const node = ((await res.json()) as { entries: EntryDTO[] }).entries[0]!.nodes[0]!
     expect(node.images).toMatchObject([{ id: img.id, mime: 'video/mp4' }])
     expect(node.activeImageId).toBe(img.id)
@@ -83,13 +83,13 @@ describe('gif uploads', () => {
     // The pixel's frame twice (its graphic control extension and image), before the trailer.
     const twoFrames = Buffer.concat([PIXEL.subarray(0, -1), PIXEL.subarray(PIXEL.indexOf(0x21), -1), Buffer.from([0x3b])])
     expect(media.isAnimatedGif(twoFrames)).toBe(true)
-    process.env.LOGCADENCE_FFMPEG = path.join(dataDir, 'no-such-ffmpeg')
+    process.env.LOGTRACKER_FFMPEG = path.join(dataDir, 'no-such-ffmpeg')
     try {
       const kept = await upload(nodeId, 'loop.gif', 'image/gif', twoFrames)
       expect(kept).toMatchObject({ mime: 'image/gif', url: expect.stringMatching(/\.gif$/) })
       expect(readFileSync(path.join(dataDir, 'assets', kept.url.split('/').at(-1)!))).toEqual(twoFrames)
     } finally {
-      delete process.env.LOGCADENCE_FFMPEG
+      delete process.env.LOGTRACKER_FFMPEG
     }
   })
 })

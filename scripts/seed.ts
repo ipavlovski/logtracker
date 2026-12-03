@@ -2,7 +2,7 @@
 // Usage: pnpm seed   (no-op when entries already exist)
 
 import { shiftDate, today } from '../shared/dates.ts'
-import { app } from '../server/logs/app.ts'
+import { app } from '../server/app.ts'
 import { db } from '../server/db/logs/client.ts'
 import { entries } from '../server/db/logs/content-schema.ts'
 import { flushJournalFiles } from '../server/logs/lib/journalFiles.ts'
@@ -67,14 +67,14 @@ const samples: { date: string; title: string; tags: string[]; nodes: string[]; a
 ]
 
 for (const s of samples) {
-  const res = await app.request('/api/entries', {
+  const res = await app.request('/api/logs/entries', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ date: s.date, title: s.title, tags: s.tags, nodes: s.nodes.map((content) => ({ content })) }),
   })
   const entry = (await res.json()) as { id: string }
   if (s.archived) {
-    await app.request('/api/archive', {
+    await app.request('/api/logs/archive', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ entryIds: [entry.id], archived: true }),

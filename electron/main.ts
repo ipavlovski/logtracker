@@ -1,10 +1,12 @@
 import { app, BrowserWindow, ipcMain, Menu, powerMonitor, session, shell, dialog, type WebContents } from 'electron'
 import path from 'node:path'
-import type { AppInfo, TitleBarColors, TrayPrefs, UpdateStatus } from '../shared/desktop.ts'
+import type { AppInfo, TitleBarColors, TransferProgress, TrayPrefs, UpdateStatus } from '../shared/desktop.ts'
 import type { RunningServer } from '../server/start.ts'
 import { APP_NAME, BUILD_LABEL, IS_DEV_CHANNEL, PORT } from './channel.ts'
 import { claudeWebClient, connectClaude, disconnectClaude, relayForAiLib } from './claudeWeb.ts'
 import { dataDir, readConfig, writeConfig } from './config.ts'
+import { ensureDataFolder } from './firstRun.ts'
+import { adoptImportedLogs, clipboardFile, exportLogs, importLogs } from './logs/transfer.ts'
 import { createTray, destroyTray } from './tray.ts'
 import { checkForUpdates, initUpdater, installRelease, installUpdate, updateStatus } from './updater.ts'
 
@@ -25,6 +27,9 @@ const APP_URL = DEV_URL ?? `http://127.0.0.1:${PORT}`
 const RESOURCES = app.isPackaged ? process.resourcesPath : app.getAppPath()
 // Read lazily by server/db/open.ts.
 process.env.LOGTRACKER_MIGRATIONS_DIR = app.isPackaged ? path.join(RESOURCES, 'migrations') : path.join(RESOURCES, 'server/db/migrations')
+// The bundled ffmpeg (scripts/fetch-ffmpeg.ts), which turns gifs pasted into the logs into mp4s (server/logs/lib/media.ts);
+// unpackaged, the one on PATH.
+if (app.isPackaged) process.env.LOGTRACKER_FFMPEG = path.join(RESOURCES, 'ffmpeg', 'ffmpeg.exe')
 // Started with Windows: stay in the tray.
 const START_HIDDEN = process.argv.includes('--hidden')
 // Matches --topbar-h in src/styles/global.css.
@@ -43,7 +48,10 @@ else {
 
 async function main() {
   registerIpc()
-  process.env.LOGTRACKER_DATA_DIR ??= dataDir()
+  // The first start of the merged app copies Logtracker's and Logcadence's data into one folder.
+  process.env.LOGTRACKER_DATA_DIR ??= await ensureDataFolder()
+  // A logs import (Settings) finished before the restart: it moves in before the databases open.
+  adoptImportedLogs(process.env.LOGTRACKER_DATA_DIR)
 
   // Imported only now: the server opens the database when it loads.
   const { startServer } = await import('../server/start.ts')
@@ -123,14 +131,14 @@ function showWindow() {
   void win.loadURL(APP_URL)
 }
 
-/** The app's own pages only; web links and links into other apps (logcadence://, Claude Desktop's claude://,
- *  antigravity://) open outside. */
+/** The app's own pages only; web links (ai.localhost, yt.localhost too) and links into other apps (Claude Desktop's
+ *  claude://, antigravity://) open outside. */
 function guardNavigation(wc: WebContents) {
   const allowed = (url: string) => {
     const u = new URL(url)
     return u.origin === new URL(APP_URL).origin || u.origin === `http://127.0.0.1:${PORT}`
   }
-  const external = (url: string) => /^(https?|logcadence|claude|antigravity):/.test(url) && void shell.openExternal(url)
+  const external = (url: string) => /^(https?|claude|antigravity):/.test(url) && void shell.openExternal(url)
   wc.on('will-navigate', (e, url) => {
     if (!allowed(url)) e.preventDefault(), external(url)
   })
@@ -206,9 +214,21 @@ function registerIpc() {
   ipcMain.handle('set-title-bar', (_e, c: TitleBarColors) => {
     if (win && !win.isDestroyed()) win.setTitleBarOverlay({ color: c.color, symbolColor: c.symbolColor, height: TITLE_BAR_HEIGHT })
   })
+  // Logs
+  ipcMain.handle('export-data', (_e, opts?: { assets?: boolean }) => exportLogs(win, opts))
+  ipcMain.handle('import-logs', async () => {
+    const r = await importLogs(win, process.env.LOGTRACKER_DATA_DIR ?? dataDir())
+    if (r.ok) {
+      // before-quit stops the server; the next start moves the import in (adoptImportedLogs).
+      app.relaunch()
+      app.quit()
+    }
+    return r
+  })
+  ipcMain.handle('clipboard-file', () => clipboardFile())
 }
 
-function send(channel: string, value: UpdateStatus) {
+function send(channel: string, value: UpdateStatus | TransferProgress) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, value)
 }
 

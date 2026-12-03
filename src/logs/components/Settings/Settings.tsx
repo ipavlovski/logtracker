@@ -127,10 +127,10 @@ function DataExport() {
   if (!desktop)
     return (
       <div className={styles.buttons}>
-        <a href="/api/export" download>
+        <a href="/api/logs/export" download>
           Everything
         </a>
-        <a href="/api/export?assets=0" download>
+        <a href="/api/logs/export?assets=0" download>
           Without media
         </a>
       </div>

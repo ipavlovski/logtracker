@@ -8,7 +8,7 @@ import { extension } from './content.ts'
 const run = promisify(execFile)
 
 /** The packaged app ships its own ffmpeg (electron/main.ts sets this); in development it is the one on PATH. */
-const ffmpeg = () => process.env.LOGCADENCE_FFMPEG || 'ffmpeg'
+const ffmpeg = () => process.env.LOGTRACKER_FFMPEG || 'ffmpeg'
 
 /**
  * Whether a gif has more than one frame: walks its blocks (header, color tables, extensions, image descriptors)

@@ -1,4 +1,4 @@
-// Writes the library (data/, or LOGCADENCE_DATA_DIR) as an export zip that the desktop app can import.
+// Writes the logs (data/, or LOGTRACKER_DATA_DIR) as an export zip that the desktop app can import.
 // Usage: pnpm export:data [out.zip] [--no-assets]
 // Safe while the server runs: the databases are read in one snapshot.
 

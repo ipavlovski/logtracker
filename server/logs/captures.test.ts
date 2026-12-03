@@ -5,11 +5,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { CaptureRequest, CaptureResult, EntryDTO } from '../../shared/logs/types.ts'
 
 const dataDir = mkdtempSync(path.join(os.tmpdir(), 'logcadence-captures-'))
-process.env.LOGCADENCE_DATA_DIR = dataDir
-let app: typeof import('./app.ts').app
+process.env.LOGTRACKER_DATA_DIR = dataDir
+let app: typeof import('../app.ts').app
 
 beforeAll(async () => {
-  app = (await import('./app.ts')).app
+  app = (await import('../app.ts')).app
 })
 beforeEach(async () => {
   const { db } = await import('../db/logs/client.ts')
@@ -35,7 +35,7 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
 }
 
 const img = (text: string, type = 'image/jpeg') => `data:${type};base64,${Buffer.from(text).toString('base64')}`
-const send = (body: Partial<CaptureRequest>) => call('POST', '/api/capture', { title: '', image: img('shot'), ...body }, { 'x-logcadence-capture': '1' })
+const send = (body: Partial<CaptureRequest>) => call('POST', '/api/logs/capture', { title: '', image: img('shot'), ...body }, { 'x-logcadence-capture': '1' })
 
 const POST_URL = 'https://www.reddit.com/r/selfhosted/comments/1kq2x3v/my_homelab_tour/?utm_source=share'
 const redditPost = (over: Partial<CaptureRequest> = {}) =>
@@ -57,7 +57,7 @@ const LISTING_URL = 'https://www.facebook.com/marketplace/item/1234567890/?ref=s
 const listing = (over: Partial<CaptureRequest> = {}) =>
   send({ target: 'bookmark', url: LISTING_URL, title: 'Standing desk', fields: { price: '€250', condition: 'Used – good', location: 'Berlin, Germany', seller: 'Bob', mood: 'great' }, publishedAt: 1_760_000_000_000, ...over })
 
-const entryOf = async (id: string) => (await req<{ entries: EntryDTO[] }>('GET', `/api/entries?archived=1`)).entries.find((e) => e.id === id)!
+const entryOf = async (id: string) => (await req<{ entries: EntryDTO[] }>('GET', `/api/logs/entries?archived=1`)).entries.find((e) => e.id === id)!
 const asset = (url: string) => path.join(dataDir, 'assets', url.replace(/^\/assets\//, ''))
 
 describe('captures', () => {
@@ -88,7 +88,7 @@ describe('captures', () => {
 
   it('adds a page captured again to its entry, in a new node, keeping the title and tags it was given', async () => {
     const first = (await redditPost()).json as CaptureResult
-    await req('PATCH', `/api/entries/${first.entryId}`, { title: 'Homelab ideas', tags: ['build/server', 'reddit/selfhosted'] })
+    await req('PATCH', `/api/logs/entries/${first.entryId}`, { title: 'Homelab ideas', tags: ['build/server', 'reddit/selfhosted'] })
     const again = await redditPost({ url: 'https://old.reddit.com/r/selfhosted/comments/1kq2x3v/my_homelab_tour/mt0abcd/', image: img('shot 2'), fields: { score: 500 } })
     expect(again.status).toBe(200)
     expect(again.json).toMatchObject({ entryId: first.entryId, created: false, title: 'Homelab ideas' })
@@ -97,7 +97,7 @@ describe('captures', () => {
     expect(e.tags).toEqual(['build/server', 'reddit/selfhosted'])
     expect(e.nodes).toHaveLength(2)
     expect(e.source!.fields).toEqual({ score: 500 })
-    const all = (await req<{ entries: EntryDTO[] }>('GET', '/api/entries')).entries
+    const all = (await req<{ entries: EntryDTO[] }>('GET', '/api/logs/entries')).entries
     expect(all).toHaveLength(1)
   })
 
@@ -121,7 +121,7 @@ describe('captures', () => {
 
   it('appends to the day after its other entries, and a plain page gets no tags', async () => {
     const day = new Date().toISOString().slice(0, 10)
-    const own = await req<EntryDTO>('POST', '/api/entries', { date: day, title: 'Notes' })
+    const own = await req<EntryDTO>('POST', '/api/logs/entries', { date: day, title: 'Notes' })
     const r = (await send({ target: 'bookmark', url: 'https://example.com/docs#intro', title: 'Docs' })).json as CaptureResult
     const e = await entryOf(r.entryId)
     expect(e.position).toBeGreaterThan(own.position)
@@ -130,14 +130,14 @@ describe('captures', () => {
   })
 
   it('needs the extension’s header, a link and a screenshot', async () => {
-    expect((await call('POST', '/api/capture', { target: 'bookmark', url: 'https://example.com/', image: img('x') })).status).toBe(400)
+    expect((await call('POST', '/api/logs/capture', { target: 'bookmark', url: 'https://example.com/', image: img('x') })).status).toBe(400)
     expect((await send({ target: 'bookmark', url: 'file:///etc/passwd' })).status).toBe(400)
     expect((await send({ target: 'bookmark', url: 'https://example.com/', image: 'not a data url' })).status).toBe(400)
   })
 
   it('bumps the revision the app polls', async () => {
-    const before = await req<{ revision: string }>('GET', '/api/revision')
+    const before = await req<{ revision: string }>('GET', '/api/logs/revision')
     await send({ target: 'bookmark', url: 'https://example.com/a', title: 'A' })
-    expect((await req<{ revision: string }>('GET', '/api/revision')).revision).not.toBe(before.revision)
+    expect((await req<{ revision: string }>('GET', '/api/logs/revision')).revision).not.toBe(before.revision)
   })
 })

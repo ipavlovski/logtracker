@@ -1,4 +1,4 @@
-// Builds the Logcadence MCP server (mcp/) as a Claude Desktop extension: release/logcadence.mcpb.
+// Builds the Logs MCP server (mcp/) as a Claude Desktop extension: release/logtracker-logs.mcpb.
 // Usage: tsx scripts/build-mcp.ts
 //
 // The server is bundled with its packages into one file, since Claude Desktop runs it with its own Node and
@@ -9,7 +9,7 @@ import { build } from 'esbuild'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 
 const STAGE = 'release/mcpb'
-const OUT = 'release/logcadence.mcpb'
+const OUT = 'release/logtracker-logs.mcpb'
 const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
 
 rmSync(STAGE, { recursive: true, force: true })

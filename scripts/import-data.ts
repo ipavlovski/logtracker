@@ -1,5 +1,5 @@
 // Imports an export zip (pnpm export:data, or Export in the app) into an empty library folder.
-// Usage: pnpm import:data <export.zip> [--data-dir <dir>]   (default: LOGCADENCE_DATA_DIR, else data/)
+// Usage: pnpm import:data <export.zip> [--data-dir <dir>]   (default: LOGTRACKER_DATA_DIR, else data/)
 // Deliberately doesn't open the library's databases itself: the import replaces them.
 
 import path from 'node:path'
@@ -8,7 +8,7 @@ import { importFrom } from '../server/logs/lib/transfer/import.ts'
 
 const args = process.argv.slice(2)
 const flag = args.indexOf('--data-dir')
-const dataDir = path.resolve(flag >= 0 ? args[flag + 1]! : (process.env.LOGCADENCE_DATA_DIR ?? path.join(ROOT, 'data')))
+const dataDir = path.resolve(flag >= 0 ? args[flag + 1]! : (process.env.LOGTRACKER_DATA_DIR ?? path.join(ROOT, 'data')))
 const zip = args.find((a, i) => !a.startsWith('--') && i !== flag + 1)
 if (!zip) {
   console.error('Usage: pnpm import:data <export.zip> [--data-dir <dir>]')
