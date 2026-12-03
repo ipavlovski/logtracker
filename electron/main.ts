@@ -3,7 +3,7 @@ import path from 'node:path'
 import type { AppInfo, TitleBarColors, TrayPrefs, UpdateStatus } from '../shared/desktop.ts'
 import type { RunningServer } from '../server/start.ts'
 import { APP_NAME, BUILD_LABEL, IS_DEV_CHANNEL, PORT } from './channel.ts'
-import { claudeWebClient, connectClaude, disconnectClaude, shareSessionWithAiLib } from './claudeWeb.ts'
+import { claudeWebClient, connectClaude, disconnectClaude, relayForAiLib } from './claudeWeb.ts'
 import { dataDir, readConfig, writeConfig } from './config.ts'
 import { createTray, destroyTray } from './tray.ts'
 import { checkForUpdates, initUpdater, installRelease, installUpdate, updateStatus } from './updater.ts'
@@ -61,7 +61,7 @@ async function main() {
   }
   if (readConfig().recordingPaused) server.activity?.stop()
   watchPower()
-  shareSessionWithAiLib()
+  relayForAiLib()
 
   Menu.setApplicationMenu(null)
   createTray({
