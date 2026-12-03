@@ -1,0 +1,139 @@
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* The top bar: menu, logo (the Dashboard), the tabs in a row, Settings. In the desktop app it is also the window's
+   title bar: it drags the window, and Windows draws min/max/close over its right end (the titlebar-area env()s,
+   which are unset in a browser, keep the bar's own buttons clear of them). */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--topbar-h);
+  flex: none;
+  padding: 0 8px;
+  padding-right: calc(8px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.topbar button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 28px;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  border-radius: var(--radius);
+  padding: 0 10px;
+  white-space: nowrap;
+  -webkit-app-region: no-drag;
+}
+
+.topbar button:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+}
+
+.topbar button.active {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.topbar button svg {
+  flex: none;
+}
+
+.topbar button.brand {
+  margin-right: 10px;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: 0.02em;
+}
+
+.topbar button.icon {
+  width: 30px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* Shrinks into the space left over; the bar between and around the buttons still drags the window. */
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.main {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Narrower windows: icons only, except the open tab's name. */
+@media (max-width: 1220px) {
+  .tabs button:not(.active) span {
+    display: none;
+  }
+}
+
+.toast {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 300;
+  background: var(--surface);
+  border: 1px solid var(--danger);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 8px 14px;
+  box-shadow: var(--shadow);
+  font-size: 12.5px;
+}
+
+.update {
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 8px 8px 8px 14px;
+  box-shadow: var(--shadow);
+  font-size: 12.5px;
+}
+
+.update button {
+  border: 1px solid var(--accent);
+  background: none;
+  border-radius: var(--radius);
+  padding: 3px 10px;
+  color: var(--accent);
+}

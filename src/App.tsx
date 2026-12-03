@@ -1,0 +1,139 @@
+import { lazy, Suspense, useEffect, type ComponentType } from 'react'
+import { versionLabel } from '../shared/versions.ts'
+import { Activity } from './components/Activity/Activity.tsx'
+import { Calendar } from './components/Calendar/Calendar.tsx'
+import { Checklists } from './components/Checklists/Checklists.tsx'
+import { Comms } from './components/Comms/Comms.tsx'
+import { Dashboard } from './components/Dashboard/Dashboard.tsx'
+import { Digital } from './components/Digital/Digital.tsx'
+import { Finance } from './components/Finance/Finance.tsx'
+import { Settings } from './components/Settings/Settings.tsx'
+import { Shortcuts } from './components/Shortcuts/Shortcuts.tsx'
+import { Tasks } from './components/Tasks/Tasks.tsx'
+import { Updates } from './components/Updates/Updates.tsx'
+import { SETTINGS_ICON, TAB_ICONS } from './icons.tsx'
+import { useStore } from './state/store.ts'
+import { openSettings, openShortcuts, openTab, prefsStore, TAB_TITLES, TABS, uiStore, type TabId } from './state/ui.ts'
+import { updatesStore } from './state/updates.ts'
+import styles from './App.module.css'
+
+// One window, one tab at a time: a top bar (which is also the window's title bar in the desktop app) with the
+// logo, which opens the Dashboard, and the other tabs in a row; the open tab fills the rest.
+
+// Shorter names for the top bar; the full title is the button's tooltip.
+const TAB_LABELS: Partial<Record<TabId, string>> = { comms: 'Comms', digital: 'Digital' }
+
+
+// MapLibre + deck.gl are large: loaded only when the tab opens.
+const MapTab = lazy(() => import('./components/Map/MapTab.tsx').then((m) => ({ default: m.MapTab })))
+
+const VIEWS: Record<TabId, ComponentType> = {
+  dashboard: Dashboard,
+  checklists: Checklists,
+  tasks: Tasks,
+  calendar: Calendar,
+  finance: Finance,
+  comms: Comms,
+  digital: Digital,
+  activity: Activity,
+  map: MapTab,
+}
+
+export function App() {
+  const theme = useStore(prefsStore, (s) => s.theme)
+  const tab = useStore(prefsStore, (s) => s.tab)
+  const View = VIEWS[tab]
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    // The window buttons Windows draws over the top bar take the theme's colours.
+    const css = getComputedStyle(document.documentElement)
+    void window.desktop?.setTitleBar({ color: css.getPropertyValue('--bg-2').trim(), symbolColor: css.getPropertyValue('--text').trim() })
+  }, [theme])
+
+  // Ctrl+1…9, 0 switch tabs; Ctrl+, opens Settings; Ctrl+/ lists the shortcuts (keep Shortcuts.tsx in step).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
+      if (e.key === ',') {
+        e.preventDefault()
+        openSettings(!uiStore.get().settings)
+      }
+      if (e.key === '/' || e.code === 'Slash') {
+        e.preventDefault()
+        openShortcuts(!uiStore.get().shortcuts)
+      }
+      const n = '1234567890'.indexOf(e.key)
+      if (n >= 0 && TABS[n]) {
+        e.preventDefault()
+        openTab(TABS[n])
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  return (
+    <div className={styles.app}>
+      <header className={styles.topbar}>
+        <button className={`${styles.brand} ${tab === 'dashboard' ? styles.active : ''}`} aria-current={tab === 'dashboard' ? 'page' : undefined} onClick={() => openTab('dashboard')} title="Dashboard (Ctrl+1)">
+          logtracker
+        </button>
+        <nav className={styles.tabs} role="tablist">
+          {TABS.map((t, i) =>
+            t === 'dashboard' ? null : (
+              <button key={t} role="tab" aria-selected={t === tab} className={t === tab ? styles.active : ''} onClick={() => openTab(t)} title={`${TAB_TITLES[t]} (Ctrl+${(i + 1) % 10})`}>
+                {TAB_ICONS[t]}
+                <span>{TAB_LABELS[t] ?? TAB_TITLES[t]}</span>
+              </button>
+            ),
+          )}
+        </nav>
+        <SettingsButton />
+      </header>
+      <main className={styles.main}>
+        <Suspense fallback={null}>
+          <View key={tab} />
+        </Suspense>
+      </main>
+      <Settings />
+      <Shortcuts />
+      <Updates />
+      <UpdatePrompt />
+      <Toast />
+    </div>
+  )
+}
+
+/** Opens Settings (theme, tray, updates…); the dot means an update is downloading or ready. */
+function SettingsButton() {
+  const state = useStore(updatesStore, (s) => s.status?.state)
+  const pending = state === 'available' || state === 'downloading' || state === 'ready'
+  return (
+    <button className={styles.icon} onClick={() => openSettings(true)} title={pending ? 'Settings (Ctrl+,): an update is downloading or ready' : 'Settings (Ctrl+,)'}>
+      {SETTINGS_ICON}
+      {pending && <i className={styles.badge} />}
+    </button>
+  )
+}
+
+/** Desktop app only: offers a restart once an update has downloaded (it also installs on quit). */
+function UpdatePrompt() {
+  const status = useStore(updatesStore, (s) => s.status)
+  if (status?.state !== 'ready') return null
+  return (
+    <div className={styles.update} role="status">
+      Version {versionLabel(status.version)} is ready.
+      <button onClick={() => window.desktop!.installUpdate()}>Restart to update</button>
+    </div>
+  )
+}
+
+function Toast() {
+  const toast = useStore(uiStore, (s) => s.toast)
+  return toast ? (
+    <div className={styles.toast} role="status">
+      {toast.message}
+    </div>
+  ) : null
+}

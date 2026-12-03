@@ -45,4 +45,4 @@ jobs:
         run: >
           gh release create "$GITHUB_REF_NAME" --title "${{ steps.meta.outputs.title }}" --notes-file notes.md
           ${{ steps.meta.outputs.prerelease == 'true' && '--prerelease' || '--latest' }}
-          release/Logcadence-Setup-*.exe release/Logcadence-Setup-*.exe.blockmap release/latest.yml
+          release/Logtracker-Setup-*.exe release/Logtracker-Setup-*.exe.blockmap release/latest.yml

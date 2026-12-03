@@ -1,14 +1,20 @@
-# LogcadenceDev, the preview build of the dev branch (pnpm preview, scripts/preview.ts): the release config under
+# LogtrackerDev, the preview build of the dev branch (pnpm preview, scripts/preview.ts): the release config under
 # its own app id and name, unpacked only (no installer) and not published. The version comes from the command line.
 extends: ./electron-builder.yml
-appId: com.logcadence.dev
-productName: LogcadenceDev
+appId: com.logtracker.dev
+productName: LogtrackerDev
 extraMetadata:
-  productName: LogcadenceDev
+  productName: LogtrackerDev
 directories:
   output: release-dev
 publish: null
-# Its own icon, with a </> badge, so it can be told apart from the released app (build/icon-dev.svg → icon-dev.png).
+# Its own icons, with a </> badge, so it can be told apart from the released app (build/icon-dev.png, tray-dev.png).
 win:
   target: nsis
   icon: build/icon-dev.png
+# electron-builder merges this list into the parent's rather than replacing it, so the parent's entries are copied
+# too. Copying the dev icon to tray.png made the parent's tray.png overwrite it in place (the plain icon, plus
+# leftover bytes), so it keeps its own name and electron/tray.ts picks it.
+extraResources:
+  - from: build/tray-dev.png
+    to: tray-dev.png

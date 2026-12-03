@@ -1,9 +1,9 @@
 {
-  "name": "logcadence",
-  "productName": "Logcadence",
+  "name": "logtracker",
+  "productName": "Logtracker",
   "private": true,
-  "version": "0.2.0",
-  "description": "A journaling knowledge base: canvas, journal and tags panes",
+  "version": "0.0.0",
+  "description": "An activity tracker that runs in the background: activity, travel, checklists, tasks, calendar, finance, communications and digital activity",
   "author": "IP",
   "main": "dist-electron/main.js",
   "type": "module",
@@ -13,15 +13,12 @@
     "build": "tsc --noEmit && vite build",
     "build:electron": "pnpm build && tsx scripts/build-electron.ts",
     "dist:win": "pnpm build:electron && electron-builder --win --publish never",
-    "build:mcp": "tsx scripts/build-mcp.ts",
     "preview": "tsx scripts/preview.ts",
     "release": "tsx scripts/release.ts",
     "release:dev": "tsx scripts/release.ts --dev",
     "start": "NODE_ENV=production tsx server/index.ts",
-    "db:generate": "drizzle-kit generate --config drizzle.content.config.ts && drizzle-kit generate --config drizzle.events.config.ts",
-    "seed": "tsx scripts/seed.ts",
-    "export:data": "tsx scripts/export-data.ts",
-    "import:data": "tsx scripts/import-data.ts",
+    "db:generate": "drizzle-kit generate",
+    "import:logcadence": "tsx scripts/import-logcadence.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
@@ -33,10 +30,11 @@
     "hono": "^4.13.8"
   },
   "devDependencies": {
-    "@anthropic-ai/mcpb": "^2.1.2",
+    "@deck.gl/core": "^9.4.0",
+    "@deck.gl/layers": "^9.4.0",
+    "@deck.gl/mapbox": "^9.4.0",
     "@fontsource-variable/newsreader": "^5.3.0",
     "@fontsource/dm-mono": "^5.3.0",
-    "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.2",
     "@types/react": "^19.3.0",
@@ -47,12 +45,12 @@
     "electron": "^44.5.1",
     "electron-builder": "^26.15.3",
     "esbuild": "~0.28.2",
+    "maplibre-gl": "^5.24.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.3.0",
-    "vitest": "^5.0.1",
-    "zod": "^4.6.7"
+    "vitest": "^5.0.1"
   }
 }

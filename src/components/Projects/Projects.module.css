@@ -1,0 +1,69 @@
+/* Project pickers and labels: a colour dot (--c) and the project's name. */
+
+/* Styled here too, since it is used outside the tabs' forms (Activity's readout, the checklist editor, rows). */
+.select {
+  max-width: 16em;
+  min-height: 24px;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--c, var(--text-faint));
+  border-radius: var(--radius);
+  background: var(--bg-2);
+  color: var(--text);
+  font-size: 12px;
+  color-scheme: inherit;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 14em;
+  padding: 1px 6px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c) 14%, transparent);
+  color: var(--text);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.tag:hover {
+  border-color: color-mix(in srgb, var(--c) 60%, transparent);
+}
+
+.tag i,
+.label i {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--c);
+}
+
+/* Untagged: faint, and in tables only while the row is hovered (or the tag focused). */
+.unset,
+.unsetShown {
+  background: none;
+  color: var(--text-faint);
+}
+
+.unset {
+  opacity: 0;
+}
+
+:global(tr):hover .unset,
+:global(li):hover .unset,
+.unset:focus-visible {
+  opacity: 1;
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}

@@ -30,7 +30,7 @@ export function initUpdater(send: (s: UpdateStatus) => void) {
   autoUpdater.on('update-downloaded', (i) => set({ state: 'ready', version: i.version }))
   autoUpdater.on('update-not-available', () => {
     set({ state: 'none' })
-    if (manual) void dialog.showMessageBox({ message: 'You have the latest version.', detail: `Logcadence ${app.getVersion()}` })
+    if (manual) void dialog.showMessageBox({ message: 'You have the latest version.', detail: `Logtracker ${app.getVersion()}` })
     manual = false
   })
   autoUpdater.on('error', (err) => {
@@ -48,7 +48,7 @@ export const updateStatus = () => last
 
 export async function checkForUpdates(byUser = true) {
   if (IS_DEV_CHANNEL) {
-    if (byUser) await dialog.showMessageBox({ message: 'LogcadenceDev is updated with pnpm preview, not from GitHub.' })
+    if (byUser) await dialog.showMessageBox({ message: 'LogtrackerDev is updated with pnpm preview, not from GitHub.' })
     return
   }
   if (!app.isPackaged) {

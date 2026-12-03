@@ -58,7 +58,7 @@ if (devBuild) {
   console.log(`Dev build ${tag.slice(1)} of ${series} (main is ${pkg.version})\n\nCommits since ${previous ?? 'the start'}:\n${log}\n`)
   await confirm(`Tag ${git('rev-parse', '--short', 'HEAD')} as ${tag} and push dev + ${tag} to origin?`)
   check()
-  git('tag', '-a', tag, '-m', `Logcadence ${tag.slice(1)} (dev build)`)
+  git('tag', '-a', tag, '-m', `Logtracker ${tag.slice(1)} (dev build)`)
   run('git', ['push', 'origin', 'dev', tag])
 } else {
   const version = bump(pkg.version, kind)
@@ -71,8 +71,8 @@ if (devBuild) {
   git('commit', '-m', `Release ${version}`, '--', 'package.json')
   git('checkout', 'main')
   git('merge', '--ff-only', 'dev')
-  git('tag', '-a', `v${version}`, '-m', `Logcadence ${version}${devTags.length ? `\n\nRolls up the dev builds ${devTags.join(', ')}.` : ''}`)
+  git('tag', '-a', `v${version}`, '-m', `Logtracker ${version}${devTags.length ? `\n\nRolls up the dev builds ${devTags.join(', ')}.` : ''}`)
   git('checkout', 'dev')
   run('git', ['push', '--follow-tags', 'origin', 'main', 'dev'])
 }
-console.log('\nPushed. The release workflow is building it: https://github.com/ipavlovski/logcadence/actions')
+console.log('\nPushed. The release workflow is building it: https://github.com/ipavlovski/logtracker/actions')

@@ -1,0 +1,71 @@
+import { Fragment } from 'react'
+import { useStore } from '../../state/store.ts'
+import { openShortcuts, TAB_TITLES, TABS, uiStore } from '../../state/ui.ts'
+import { Modal } from '../Modal/Modal.tsx'
+import styles from './Shortcuts.module.css'
+
+// Ctrl+/: the app's keyboard shortcuts. The app ones are handled in App.tsx, the view ones by the desktop app's main
+// process (electron/main.ts, viewShortcuts), and the task ones in Tasks.tsx; keep this list in step with them.
+
+type Group = { title: string; keys: [keys: string, what: string][]; desktopOnly?: boolean }
+
+const GROUPS: Group[] = [
+  {
+    title: 'App',
+    keys: [
+      ...TABS.map((t, i): [string, string] => [`Ctrl+${(i + 1) % 10}`, t === 'dashboard' ? 'Dashboard (the logo)' : TAB_TITLES[t]]),
+      ['Ctrl+,', 'Settings'],
+      ['Ctrl+/', 'This list'],
+      ['Esc', 'Close a dialog'],
+    ],
+  },
+  {
+    title: 'View',
+    desktopOnly: true,
+    keys: [
+      ['Ctrl+=', 'Zoom in'],
+      ['Ctrl+-', 'Zoom out'],
+      ['Ctrl+Shift+0', 'Reset zoom'],
+      ['F11', 'Full screen'],
+      ['Ctrl+R  F5', 'Reload'],
+      ['Ctrl+Shift+I  F12', 'Developer tools'],
+    ],
+  },
+  {
+    title: 'Tasks',
+    keys: [
+      ['Enter', 'Save, and add a task below'],
+      ['Tab  Shift+Tab', 'Indent, outdent'],
+      ['Backspace', 'Delete an empty task'],
+      ['Esc', 'Stop editing'],
+    ],
+  },
+]
+
+export function Shortcuts() {
+  const open = useStore(uiStore, (s) => s.shortcuts)
+  if (!open) return null
+  return (
+    <Modal title="Keyboard shortcuts" onClose={() => openShortcuts(false)} className={styles.window}>
+      <div className={styles.groups}>
+        {GROUPS.filter((g) => !g.desktopOnly || window.desktop).map((g) => (
+          <section key={g.title}>
+            <h3>{g.title}</h3>
+            <dl>
+              {g.keys.map(([keys, what]) => (
+                <Fragment key={keys + what}>
+                  <dt>
+                    {keys.split('  ').map((k) => (
+                      <kbd key={k}>{k}</kbd>
+                    ))}
+                  </dt>
+                  <dd>{what}</dd>
+                </Fragment>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
+    </Modal>
+  )
+}
