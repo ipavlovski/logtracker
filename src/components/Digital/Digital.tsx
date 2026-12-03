@@ -1,6 +1,6 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { formatJournalDate, shiftDate, toIsoDate, today } from '../../../shared/dates.ts'
-import type { ChatSource, ImportReport } from '../../../shared/types.ts'
+import type { AiChatDTO, ChatSource, ImportReport } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
 import { useDebounced, useFetch } from '../../hooks/useFetch.ts'
 import { useRevision } from '../../state/bus.ts'
@@ -14,14 +14,16 @@ import styles from './Digital.module.css'
 
 // The Digital activity tab: what happened on screen, by day. Chrome history (timestamp, title, url) read from Chrome's
 // own History files; YouTube videos watched (timestamp, channel, title, url), from those visits and Takeout's watch
-// history; AI chats (timestamp, AI/model, title, and a logcadence:// link to the chat in logcadence's AI tab). Chrome
-// and AI scan in the background every 15 minutes; Scan does it now. Each row can be tagged with a project.
+// history; AI chats (timestamp, AI/model, title and every prompt; the title and each prompt open the chat in its app,
+// Claude Desktop or Antigravity, and a logcadence:// link opens it in logcadence's AI tab). Chrome and AI scan in the
+// background every 15 minutes; Scan does it now. Each row can be tagged with a project.
 
 type View = 'chrome' | 'youtube' | 'ai'
 
-const viewStore = persistedStore<{ view: View }>('digital.v1', { view: 'chrome' }, (s) => {
-  const v = (s as { view?: string } | null)?.view
-  return { view: v === 'youtube' || v === 'ai' ? v : 'chrome' }
+const viewStore = persistedStore<{ view: View; prompts: boolean }>('digital.v1', { view: 'chrome', prompts: true }, (s) => {
+  const o = s as { view?: string; prompts?: boolean } | null
+  const v = o?.view
+  return { view: v === 'youtube' || v === 'ai' ? v : 'chrome', prompts: o?.prompts !== false }
 })
 
 const SOURCE_LABEL: Record<ChatSource, string> = { claude: 'Claude', 'claude-code': 'Claude Code', gemini: 'Gemini', antigravity: 'Antigravity' }
@@ -31,6 +33,7 @@ const fail = (err: Error) => notify(err.message)
 
 export function Digital() {
   const view = useStore(viewStore, (s) => s.view)
+  const showPrompts = useStore(viewStore, (s) => s.prompts)
   const [day, setDay] = useState(today())
   const [span, setSpan] = useState<1 | 7>(1)
   const [q, setQ] = useState('')
@@ -75,7 +78,7 @@ export function Digital() {
         <h2>Digital activity</h2>
         <div className={tab.row}>
           {(['chrome', 'youtube', 'ai'] as const).map((v) => (
-            <button key={v} className={view === v ? tab.on : ''} onClick={() => viewStore.set(() => ({ view: v }))}>
+            <button key={v} className={view === v ? tab.on : ''} onClick={() => viewStore.set((s) => ({ ...s, view: v }))}>
               {v === 'chrome' ? 'Chrome' : v === 'youtube' ? 'YouTube' : 'AI'}
             </button>
           ))}
@@ -92,6 +95,11 @@ export function Digital() {
             week
           </button>
         </div>
+        {view === 'ai' && (
+          <button className={showPrompts ? tab.on : ''} onClick={() => viewStore.set((s) => ({ ...s, prompts: !s.prompts }))} title="Each chat's prompts under it">
+            prompts
+          </button>
+        )}
         <span className={tab.spacer} />
         <input className={styles.search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search…" />
         <button onClick={scan} disabled={scanning}>
@@ -114,7 +122,7 @@ export function Digital() {
         )}
         {view === 'chrome' && <ChromeTable range={range} bump={bump} />}
         {view === 'youtube' && <YoutubeTable range={range} bump={bump} />}
-        {view === 'ai' && <AiTable range={range} bump={bump} />}
+        {view === 'ai' && <AiTable range={range} bump={bump} prompts={showPrompts} />}
       </div>
     </div>
   )
@@ -234,7 +242,20 @@ function YoutubeTable({ range, bump }: { range: Range; bump: number }) {
   )
 }
 
-function AiTable({ range, bump }: { range: Range; bump: number }) {
+const appName = (c: AiChatDTO) => (c.source === 'antigravity' ? 'Antigravity' : 'Claude Desktop')
+
+/** Opens the chat in its app when it has a link there; plain text otherwise. */
+function OpenInApp({ chat, className, children }: { chat: AiChatDTO; className: string; children: ReactNode }) {
+  return chat.appUrl ? (
+    <a className={`${className} ${styles.open}`} href={chat.appUrl} title={`Open in ${appName(chat)}`}>
+      {children}
+    </a>
+  ) : (
+    <span className={className}>{children}</span>
+  )
+}
+
+function AiTable({ range, bump, prompts }: { range: Range; bump: number; prompts: boolean }) {
   const rev = useRevision()
   const { data, error } = useFetch(`ai-chats|${JSON.stringify(range)}|${bump}|${rev}`, (signal) => unwrap(api.digital.ai.chats.$get({ query: range }, { init: { signal } })))
   const rows = data?.chats.map((c) => ({ ...c, at: c.startedAt }))
@@ -246,36 +267,58 @@ function AiTable({ range, bump }: { range: Range; bump: number }) {
         cols={['Time', 'AI / model', 'Title', 'Url', 'Project']}
         empty="No AI chats in this range."
         render={(c) => (
-          <tr key={c.id}>
-            <td className={tab.time}>{clock(c.startedAt)}</td>
-            <td className={styles.channel}>
-              {SOURCE_LABEL[c.source]}
-              {c.model && <span className={tab.muted}> · {c.model}</span>}
-            </td>
-            <td className={tab.clip} title={`${c.title} (${c.turns} prompt${c.turns === 1 ? '' : 's'})`}>
-              {c.title}
-            </td>
-            <td className={styles.url}>
-              <a className={tab.link} href={c.logcadenceUrl} title="Open in logcadence">
-                logcadence
-              </a>
-              {c.url && (
-                <>
-                  {' · '}
-                  <a className={tab.link} href={c.url} target="_blank" rel="noreferrer">
-                    claude.ai
-                  </a>
-                </>
-              )}
-            </td>
-            <td>
-              <ProjectTag value={c.projectId} onChange={(id) => void assignProject('ai', [c.id], id).catch(fail)} />
-            </td>
-          </tr>
+          <Fragment key={c.id}>
+            <tr className={prompts && c.prompts.length ? styles.chatHead : ''}>
+              <td className={tab.time}>{clock(c.startedAt)}</td>
+              <td className={styles.channel}>
+                {SOURCE_LABEL[c.source]}
+                {c.model && <span className={tab.muted}> · {c.model}</span>}
+              </td>
+              <td className={tab.clip} title={`${c.title} (${c.turns} prompt${c.turns === 1 ? '' : 's'})`}>
+                <OpenInApp chat={c} className={styles.title}>
+                  {c.title}
+                </OpenInApp>
+              </td>
+              <td className={styles.url}>
+                <a className={tab.link} href={c.logcadenceUrl} title="Open in logcadence">
+                  logcadence
+                </a>
+                {c.url && (
+                  <>
+                    {' · '}
+                    <a className={tab.link} href={c.url} target="_blank" rel="noreferrer">
+                      claude.ai
+                    </a>
+                  </>
+                )}
+              </td>
+              <td>
+                <ProjectTag value={c.projectId} onChange={(id) => void assignProject('ai', [c.id], id).catch(fail)} />
+              </td>
+            </tr>
+            {prompts &&
+              c.prompts.map((p, i) => (
+                <tr key={i} className={styles.prompt}>
+                  <td className={`${tab.time} ${styles.promptTime}`}>{promptClock(p.at, c.startedAt)}</td>
+                  <td />
+                  <td colSpan={3} className={tab.clip} title={p.text}>
+                    <OpenInApp chat={c} className={styles.promptText}>
+                      {p.text || <span className={tab.muted}>(empty)</span>}
+                    </OpenInApp>
+                  </td>
+                </tr>
+              ))}
+          </Fragment>
         )}
       />
     </>
   )
+}
+
+/** A prompt's time, with its day too when it was sent on a later day than the chat started. */
+function promptClock(at: number, startedAt: number) {
+  const day = toIsoDate(new Date(at))
+  return day === toIsoDate(new Date(startedAt)) ? clock(at) : `${new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${clock(at)}`
 }
 
 /** Where chats come from, and claude.ai's live sync (desktop app). */

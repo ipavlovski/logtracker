@@ -39,3 +39,42 @@
   font: inherit;
   text-decoration: underline;
 }
+
+/* AI: a chat's row, then its prompts under it. */
+.chatHead td {
+  border-bottom: none;
+}
+
+.title {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.prompt td {
+  border-bottom: none;
+  padding-top: 1px;
+  padding-bottom: 1px;
+}
+
+tr.prompt td.promptTime {
+  color: var(--text-faint);
+}
+
+.prompt:last-of-type td,
+.prompt:has(+ tr:not(.prompt)) td {
+  padding-bottom: 8px;
+}
+
+.promptText {
+  color: var(--text-muted);
+}
+
+.open {
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.open:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}

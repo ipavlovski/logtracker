@@ -1,9 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { and, desc, eq, gte, inArray, like, lt } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, like, lt, or } from 'drizzle-orm'
 import { toIsoDate } from '../../../shared/dates.ts'
-import type { AiChatDTO, ChatSource, DayCount, ImportCounts, ImportReport } from '../../../shared/types.ts'
+import type { AiChatDTO, AiPrompt, ChatSource, DayCount, ImportCounts, ImportReport } from '../../../shared/types.ts'
 import { db } from '../../db/client.ts'
 import { aiChats } from '../../db/schema.ts'
 import { isZip, withZip, type ZipMember } from '../zip.ts'
@@ -11,7 +11,7 @@ import { listAntigravity, parseAntigravity } from './antigravity.ts'
 import { oneLine, type ParsedChat } from './chat.ts'
 import { CLAUDE_RENDER_VERSION, isClaudeExport, parseClaudeConversation, parseClaudeExport } from './claudeConversation.ts'
 import { fetchConversation, listConversations, NotSignedInError } from './claudeWeb.ts'
-import { desktopTitles, parseClaudeCode } from './claudeCode.ts'
+import { desktopSessions, parseClaudeCode } from './claudeCode.ts'
 import { isGeminiActivity, parseGeminiActivity } from './geminiTakeout.ts'
 import { antigravityRoots, claudeCodeFiles, claudeDesktopSessionFiles, exportFiles } from './sources.ts'
 
@@ -29,6 +29,26 @@ function sourceUrl(source: string, externalId: string): string | null {
   return source === 'claude' ? `https://claude.ai/chat/${externalId}` : null
 }
 
+/**
+ * Opens the chat in its desktop app. Claude: Claude Desktop, for claude.ai chats and every Claude Code session (its Code
+ * tab focuses a session it started, and imports one started elsewhere, VS Code or a terminal, on the first open).
+ * Antigravity: the app itself, since it has no link to one conversation. Gemini web chats have none (Takeout keeps no
+ * conversation id).
+ */
+export function appUrl(p: ParsedChat): string | null {
+  if (p.source === 'claude') return `claude://claude.ai/chat/${p.externalId}`
+  if (p.source === 'antigravity') return 'antigravity://open'
+  if (p.source !== 'claude-code') return null
+  // A Code-tab session: focus it; claude://resume would import a second copy of it.
+  if (p.meta.desktopSessionId) return `claude://code/continue?session=${encodeURIComponent(p.meta.desktopSessionId)}`
+  return `claude://resume?session=${encodeURIComponent(p.externalId)}`
+}
+
+/** Longest prompt text kept; the rest is in the source. */
+const PROMPT_CHARS = 1000
+
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
 /** The chat in logcadence's AI tab. */
 export const logcadenceUrl = (id: string) => `logcadence://ai/${encodeURIComponent(id)}`
 
@@ -43,6 +63,8 @@ export function upsertChat(p: ParsedChat, stamp: string | null = null): Outcome 
     updatedAt: p.updatedAt,
     turns: prompts.length,
     promptTimes: prompts.map((m) => m.ts ?? p.startedAt),
+    prompts: prompts.map((m): AiPrompt => ({ at: m.ts ?? p.startedAt, text: oneLine(m.text || (m.attachments?.length ? `[${m.attachments.map((a) => a.name).join(', ')}]` : ''), PROMPT_CHARS) })),
+    appUrl: appUrl(p),
     sourceStamp: stamp,
     importedAt: Date.now(),
   }
@@ -53,9 +75,11 @@ export function upsertChat(p: ParsedChat, stamp: string | null = null): Outcome 
       .run()
     return 'created'
   }
-  const same = existing.title === row.title && existing.turns === row.turns && existing.model === row.model
-  // An export never replaces a live sync of the same moment: it lacks the model.
-  const outdated = p.updatedAt < existing.updatedAt || (!stamp && !!existing.sourceStamp?.startsWith(LIVE_STAMP) && p.updatedAt <= existing.updatedAt)
+  const same =
+    existing.title === row.title && existing.turns === row.turns && existing.model === row.model && existing.appUrl === row.appUrl && sameJson(existing.prompts, row.prompts)
+  // An export never replaces a live sync of the same moment: it lacks the model. Either fills in missing prompts.
+  const outdated =
+    !!existing.prompts && (p.updatedAt < existing.updatedAt || (!stamp && !!existing.sourceStamp?.startsWith(LIVE_STAMP) && p.updatedAt <= existing.updatedAt))
   if (same || outdated) {
     if (stamp && stamp !== existing.sourceStamp) db.update(aiChats).set({ sourceStamp: stamp }).where(eq(aiChats.id, id)).run()
     return 'unchanged'
@@ -164,7 +188,7 @@ async function doScan(): Promise<ImportReport> {
   const report: ImportReport = {}
 
   const files = claudeCodeFiles()
-  const titles = desktopTitles(claudeDesktopSessionFiles())
+  const desktop = desktopSessions(claudeDesktopSessionFiles())
   const known = storedStamps(files.map((f) => `claude-code:${f.sessionId}`))
   for (const f of files) {
     try {
@@ -173,7 +197,7 @@ async function doScan(): Promise<ImportReport> {
         tally(report, 'claude-code', 'unchanged')
         continue
       }
-      const p = await parseClaudeCode(f.file, titles, f.origin)
+      const p = await parseClaudeCode(f.file, desktop, f.origin)
       if (p) tally(report, 'claude-code', upsertChat(p, stamp))
     } catch (err) {
       fail(report, 'claude-code', path.basename(f.file), err)
@@ -252,16 +276,18 @@ const toDTO = (r: typeof aiChats.$inferSelect): AiChatDTO => ({
   updatedAt: r.updatedAt,
   turns: r.turns,
   url: sourceUrl(r.source, r.externalId),
+  appUrl: r.appUrl,
+  prompts: r.prompts ?? [],
   logcadenceUrl: logcadenceUrl(r.id),
   projectId: r.projectId,
 })
 
-/** Chats active in [from, to) (epoch ms), newest first. */
+/** Chats active in [from, to) (epoch ms), newest first; q matches the title or any prompt. */
 export function listChats(from: number, to: number, q?: string, limit = 2000): AiChatDTO[] {
   return db
     .select()
     .from(aiChats)
-    .where(and(gte(aiChats.updatedAt, from), lt(aiChats.startedAt, to), q ? like(aiChats.title, `%${q}%`) : undefined))
+    .where(and(gte(aiChats.updatedAt, from), lt(aiChats.startedAt, to), q ? or(like(aiChats.title, `%${q}%`), like(aiChats.prompts, `%${q}%`)) : undefined))
     .orderBy(desc(aiChats.startedAt))
     .limit(limit)
     .all()

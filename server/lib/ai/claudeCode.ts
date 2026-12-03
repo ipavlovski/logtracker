@@ -14,6 +14,7 @@ type Rec = {
   isMeta?: boolean
   isCompactSummary?: boolean
   origin?: { kind?: string }
+  entrypoint?: string
   timestamp?: string
   cwd?: string
   gitBranch?: string
@@ -42,13 +43,19 @@ function promptText(content: string | Block[] | undefined): string {
   return parts.join('\n\n')
 }
 
-/** Titles from the desktop app's session metadata files, keyed by CLI session id. */
-export function desktopTitles(files: string[]): Map<string, string> {
-  const map = new Map<string, string>()
+/** A Code-tab session of the desktop app: its title, and its own id (`local_…`, what claude://code links name). */
+export interface DesktopSession {
+  title: string
+  localId: string
+}
+
+/** The desktop app's session metadata files, keyed by CLI session id. */
+export function desktopSessions(files: string[]): Map<string, DesktopSession> {
+  const map = new Map<string, DesktopSession>()
   for (const f of files) {
     try {
-      const o = JSON.parse(readFileSync(f, 'utf8')) as { cliSessionId?: string; title?: string }
-      if (o.cliSessionId && o.title) map.set(o.cliSessionId, o.title)
+      const o = JSON.parse(readFileSync(f, 'utf8')) as { cliSessionId?: string; sessionId?: string; title?: string }
+      if (o.cliSessionId) map.set(o.cliSessionId, { title: o.title ?? '', localId: o.sessionId ?? path.basename(f, '.json') })
     } catch {
       // partially written or foreign file
     }
@@ -56,7 +63,7 @@ export function desktopTitles(files: string[]): Map<string, string> {
   return map
 }
 
-export async function parseClaudeCode(file: string, titles: Map<string, string> = new Map(), origin = ''): Promise<ParsedChat | null> {
+export async function parseClaudeCode(file: string, desktop: Map<string, DesktopSession> = new Map(), origin = ''): Promise<ParsedChat | null> {
   const sessionId = path.basename(file, '.jsonl')
   const tr = new Transcript()
   let aiTitle = ''
@@ -65,6 +72,7 @@ export async function parseClaudeCode(file: string, titles: Map<string, string> 
   let cwd = ''
   let model = ''
   let branch = ''
+  let entrypoint = ''
   let lastTs: number | null = null
 
   const lines = createInterface({ input: createReadStream(file, 'utf8'), crlfDelay: Infinity })
@@ -84,6 +92,7 @@ export async function parseClaudeCode(file: string, titles: Map<string, string> 
     if ((r.type !== 'user' && r.type !== 'assistant') || r.isSidechain || !r.message) continue
     cwd ||= r.cwd ?? ''
     branch ||= r.gitBranch ?? ''
+    entrypoint ||= r.entrypoint ?? ''
 
     if (r.type === 'user') {
       if (r.isMeta || r.isCompactSummary || r.origin?.kind === 'system') continue
@@ -109,10 +118,14 @@ export async function parseClaudeCode(file: string, titles: Map<string, string> 
   if (branch && branch !== 'HEAD') meta.branch = branch
   if (model) meta.model = model
   if (origin) meta.origin = origin
+  // Which client ran it: claude-vscode, claude-desktop, cli, sdk-cli…
+  if (entrypoint) meta.entrypoint = entrypoint
+  const app = desktop.get(sessionId)
+  if (app) meta.desktopSessionId = app.localId
   return {
     source: 'claude-code',
     externalId: sessionId,
-    title: titles.get(sessionId) || customTitle || aiTitle || summary,
+    title: app?.title || customTitle || aiTitle || summary,
     startedAt,
     updatedAt: lastTs ?? startedAt,
     messages: tr.messages,

@@ -83,9 +83,11 @@ export function claudeCodeFiles(): ClaudeCodeFile[] {
   return [...best.values()].map((b) => b.f)
 }
 
-/** Desktop app session metadata (titles for its Code tab). */
+/** Desktop app session metadata (titles and ids for its Code tab). */
 export function claudeDesktopSessionFiles(): string[] {
   const roots = homes().flatMap((h) => [
+    // Where the Windows Store build keeps its data now; the Roaming folders are the older builds'.
+    ...glob(path.join(h, 'AppData', 'Local', 'Claude-Data', 'claude_*')),
     path.join(h, 'AppData', 'Roaming', 'Claude'),
     ...glob(path.join(h, 'AppData', 'Local', 'Packages', 'Claude_*', 'LocalCache', 'Roaming', 'Claude')),
     path.join(h, 'Library', 'Application Support', 'Claude'),

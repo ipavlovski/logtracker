@@ -63,9 +63,15 @@ untags them. Untagged table rows show **+ project** on hover.
     YouTube's oEmbed, no API key) and Google Takeout's watch history (drop it on the tab), which has channels and other
     devices. Visits to one video within 30 minutes are one watch.
   - **AI**: timestamp, AI/model, title, url: the same sources as logcadence's AI tab (Claude Code, Antigravity, claude.ai
-    exports or live sync in the desktop app, Gemini Takeout), with the import logic copied rather than shared. Only what
-    each chat was is kept, not its transcript. The url is a `logcadence://ai/<chat id>` link (both apps key chats as
-    `source:externalId`) and, for claude.ai, the chat's address. Logcadence doesn't register that link yet.
+    exports or live sync in the desktop app, Gemini Takeout), with the import logic copied rather than shared. What
+    each chat was and its prompts (up to 1,000 characters each) are kept, not the replies; **prompts** shows them under
+    each chat, and the search matches them too. The title and each prompt open the chat in its desktop app: claude.ai
+    chats with `claude://claude.ai/chat/<id>` (Claude Desktop); Claude Code sessions in Claude Desktop's Code tab, with
+    `claude://code/continue?session=local_…` for one it started and `claude://resume?session=<id>` (which imports
+    it on the first open) for one from VS Code or a terminal; Antigravity chats with `antigravity://open`, which only
+    brings the app forward (it has no link to one conversation). Gemini web chats have no link: Takeout keeps no
+    conversation id. The url is a `logcadence://ai/<chat id>` link (both apps key chats as `source:externalId`) and,
+    for claude.ai, the chat's address. Logcadence doesn't register that link yet.
   Chrome and AI are scanned 10 s after start and every 15 minutes; **Scan** does it now.
 - **Activity**, **Map**: as they were in logcadence, below.
 - **Calendar**: a month of events (daily, weekly or monthly repeats; a monthly one on the 31st skips shorter months) and

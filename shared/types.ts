@@ -144,7 +144,13 @@ export interface ChatSourceInfo {
   connected?: boolean
 }
 
-/** One chat in the AI history: what it was, not its transcript (that stays in logcadence). */
+/** One prompt of an AI chat: when it was sent (epoch ms) and what it said, clipped. */
+export interface AiPrompt {
+  at: number
+  text: string
+}
+
+/** One chat in the AI history: what it was and its prompts, not its transcript (that stays in logcadence). */
 export interface AiChatDTO {
   id: string
   source: ChatSource
@@ -156,6 +162,10 @@ export interface AiChatDTO {
   turns: number
   /** Where the chat lives at its source (claude.ai), when it has a web address. */
   url: string | null
+  /** Opens the chat in its desktop app (Claude Desktop, Antigravity), when the app has a link for it. */
+  appUrl: string | null
+  /** The prompts, in order; empty until a chat imported before prompts were kept is scanned again. */
+  prompts: AiPrompt[]
   /** The same chat in logcadence's AI tab (both apps key chats as `source:externalId`). */
   logcadenceUrl: string
   /** The project it is tagged with (Projects), if any. */

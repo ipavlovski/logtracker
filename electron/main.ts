@@ -122,13 +122,14 @@ function showWindow() {
   void win.loadURL(APP_URL)
 }
 
-/** The app's own pages only; web links and logcadence:// links open outside. */
+/** The app's own pages only; web links and links into other apps (logcadence://, Claude Desktop's claude://,
+ *  antigravity://) open outside. */
 function guardNavigation(wc: WebContents) {
   const allowed = (url: string) => {
     const u = new URL(url)
     return u.origin === new URL(APP_URL).origin || u.origin === `http://127.0.0.1:${PORT}`
   }
-  const external = (url: string) => /^(https?|logcadence):/.test(url) && void shell.openExternal(url)
+  const external = (url: string) => /^(https?|logcadence|claude|antigravity):/.test(url) && void shell.openExternal(url)
   wc.on('will-navigate', (e, url) => {
     if (!allowed(url)) e.preventDefault(), external(url)
   })

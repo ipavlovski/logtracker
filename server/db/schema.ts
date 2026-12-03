@@ -1,4 +1,5 @@
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import type { AiPrompt } from '../../shared/types.ts'
 
 // tracker.db: everything logtracker records. The GPS, activity and checklist tables have the same shape as they had in
 // logcadence's content.db, so scripts/import-logcadence.ts copies their rows as they are.
@@ -329,6 +330,10 @@ export const aiChats = sqliteTable(
     turns: integer('turns').notNull(),
     // When each prompt was sent (epoch ms; a prompt without a time counts on the chat's start).
     promptTimes: text('prompt_times', { mode: 'json' }).$type<number[]>().notNull(),
+    // What each prompt said (clipped), in order; null for chats imported before prompts were kept, until re-read.
+    prompts: text('prompts', { mode: 'json' }).$type<AiPrompt[]>(),
+    // Opens the chat in its desktop app (claude://, antigravity://), when the app has a link for it.
+    appUrl: text('app_url'),
     // Source file fingerprint (mtime:size), or the claude.ai sync stamp; an unchanged source is not parsed again.
     sourceStamp: text('source_stamp'),
     importedAt: integer('imported_at').notNull(),
