@@ -161,7 +161,6 @@ export const tasks = sqliteTable(
       .references(() => projects.id, { onDelete: 'cascade' }),
     text: text('text').notNull().default(''),
     doneAt: integer('done_at'), // epoch ms; null while open
-    indent: integer('indent').notNull().default(0),
     position: real('position').notNull(), // fractional order within the project
     due: text('due'), // YYYY-MM-DD
     createdAt: integer('created_at').notNull(),

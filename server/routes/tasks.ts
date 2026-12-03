@@ -7,14 +7,6 @@ import { addMedia, deleteMedia, MAX_MEDIA, mediaFile } from '../lib/taskMedia.ts
 import { addProgressNote, createTask, deleteProgressNote, deleteTask, listTasks, progressItems, updateTask } from '../lib/tasks.ts'
 import { bad, date, defined, obj, optBool, optNum, optStr, str, type Obj } from '../lib/validate.ts'
 
-const MAX_INDENT = 6
-
-function indent(o: Obj): number | undefined {
-  const n = optNum(o, 'indent')
-  if (n !== undefined && (!Number.isInteger(n) || n < 0 || n > MAX_INDENT)) bad(`indent is 0 to ${MAX_INDENT}`)
-  return n
-}
-
 function due(o: Obj): string | null | undefined {
   const v = o.due
   if (v === undefined || v === null) return v
@@ -26,17 +18,17 @@ export const taskRoutes = new Hono()
   .get('/tasks', (c) => c.json({ tasks: listTasks(c.req.query('project')) }))
   .post(
     '/tasks',
-    validator('json', (v): { projectId: string; text: string; afterId?: string; indent?: number; due?: string | null } => {
+    validator('json', (v): { projectId: string; text: string; due?: string | null } => {
       const o = obj(v)
-      return defined({ projectId: str(o, 'projectId'), text: str(o, 'text'), afterId: optStr(o, 'afterId'), indent: indent(o), due: due(o) })
+      return defined({ projectId: str(o, 'projectId'), text: str(o, 'text'), due: due(o) })
     }),
     (c) => c.json(createTask(c.req.valid('json'))),
   )
   .patch(
     '/tasks/:id',
-    validator('json', (v): { text?: string; done?: boolean; indent?: number; due?: string | null; projectId?: string; position?: number } => {
+    validator('json', (v): { text?: string; done?: boolean; due?: string | null; projectId?: string; position?: number } => {
       const o = obj(v)
-      return defined({ text: optStr(o, 'text'), done: optBool(o, 'done'), indent: indent(o), due: due(o), projectId: optStr(o, 'projectId'), position: optNum(o, 'position') })
+      return defined({ text: optStr(o, 'text'), done: optBool(o, 'done'), due: due(o), projectId: optStr(o, 'projectId'), position: optNum(o, 'position') })
     }),
     (c) => c.json(updateTask(c.req.param('id'), c.req.valid('json'))),
   )

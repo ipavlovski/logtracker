@@ -1,25 +1,35 @@
 import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type KeyboardEvent } from 'react'
-import { today } from '../../../shared/dates.ts'
+import { formatJournalDate, shiftDate, today, toIsoDate, weekday } from '../../../shared/dates.ts'
 import type { ProjectDTO, TaskDTO, TaskMediaDTO } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
 import { useFetch } from '../../hooks/useFetch.ts'
 import { emitChange, useRevision } from '../../state/bus.ts'
+import { projectColor, useProjects } from '../../state/projects.ts'
 import { notify } from '../../state/ui.ts'
+import { ProjectSelect, ProjectTag } from '../Projects/ProjectTag.tsx'
 import tab from '../Tab/Tab.module.css'
 import { NewTask, type Draft } from './NewTask.tsx'
 import { MediaStrip, readClipboard, uploadMedia } from './TaskMedia.tsx'
 import styles from './Tasks.module.css'
 
-// The Tasks tab: every project as a bullet list of its tasks. Typing edits a task (saved when the caret leaves it);
-// Enter adds one below, Tab / Shift+Tab indent, Backspace on an empty task deletes it, a click on the bullet ticks it.
-// A project's "progress" line logs a note for today (the Dashboard's Progress card shows notes with the tasks ticked).
-// Double-click a project's name to rename it. Projects also tag checklists, activity, trips and the rest (Settings → Projects).
+// The Tasks tab: every task as its own card, under a heading per day it was added (newest day first; within a day, in
+// the order they were added). Each card carries its project's tag (click to move it to another). Typing edits a task
+// (saved when the caret leaves it); Enter adds another in the same project, Backspace on an empty task deletes it, a
+// click on the bullet ticks it. The "progress" line at the bottom logs a note for today on a project (the Dashboard's
+// Progress card shows notes with the tasks ticked). Projects are managed in Settings → Projects.
 // "+ task", or pasting anywhere in the tab outside a text box, opens the new-task composer (NewTask.tsx): pasted text
 // and pictures or videos fill it, and its project can be a new one. Pasting a picture into a task attaches it there.
 
-const MAX_INDENT = 6
-
 const fail = (err: Error) => notify(err.message)
+
+const dayOf = (ms: number) => toIsoDate(new Date(ms))
+
+function dayHeading(day: string): string {
+  const now = today()
+  if (day === now) return 'Today'
+  if (day === shiftDate(now, -1)) return 'Yesterday'
+  return `${weekday(day)} · ${formatJournalDate(day)}`
+}
 
 export function Tasks() {
   const rev = useRevision('tasks')
@@ -35,14 +45,13 @@ export function Tasks() {
   useEffect(() => setLocal(data?.tasks ?? null), [data])
   const tasks = local ?? []
 
-  const reload = () => emitChange('global')
   const patch = (id: string, p: Partial<TaskDTO>) => {
     setLocal((l) => l?.map((t) => (t.id === id ? { ...t, ...p } : t)) ?? null)
     unwrap(api.tasks[':id'].$patch({ param: { id }, json: p })).then(() => emitChange('tasks'), fail)
   }
-  const add = async (projectId: string, afterId?: string, indent?: number) => {
+  const add = async (projectId: string) => {
     try {
-      const t = await unwrap(api.tasks.$post({ json: { projectId, text: '', ...(afterId ? { afterId } : {}), ...(indent !== undefined ? { indent } : {}) } }))
+      const t = await unwrap(api.tasks.$post({ json: { projectId, text: '' } }))
       setLocal((l) => [...(l ?? []), t])
       setFocusId(t.id)
       emitChange('tasks')
@@ -51,8 +60,7 @@ export function Tasks() {
     }
   }
   const remove = (t: TaskDTO, focusPrev: boolean) => {
-    const list = tasks.filter((x) => x.projectId === t.projectId).sort((a, b) => a.position - b.position)
-    const prev = list[list.findIndex((x) => x.id === t.id) - 1]
+    const prev = shown[shown.findIndex((x) => x.id === t.id) - 1]
     setLocal((l) => l?.filter((x) => x.id !== t.id) ?? null)
     if (focusPrev && prev) setFocusId(prev.id)
     unwrap(api.tasks[':id'].$delete({ param: { id: t.id } })).then(() => emitChange('tasks'), fail)
@@ -88,8 +96,16 @@ export function Tasks() {
     return () => document.removeEventListener('paste', onPaste)
   }, [composing])
 
-  const projects = (data?.projects ?? []).filter((p) => showArchived || !p.archived)
-  const open = tasks.filter((t) => !t.done).length
+  const projects = data?.projects ?? []
+  const archived = new Set(projects.filter((p) => p.archived).map((p) => p.id))
+  // Oldest first, as the server sends them; a task added here goes last.
+  const shown = tasks.filter((t) => (showDone || !t.done) && (showArchived || !archived.has(t.projectId)))
+  const days = new Map<string, TaskDTO[]>()
+  for (const t of shown) {
+    const d = dayOf(t.createdAt)
+    days.set(d, [...(days.get(d) ?? []), t])
+  }
+  const open = tasks.filter((t) => !t.done && !archived.has(t.projectId)).length
 
   return (
     <div className={tab.frame}>
@@ -100,7 +116,7 @@ export function Tasks() {
         <button className={showDone ? tab.on : ''} onClick={() => setShowDone((v) => !v)} title="Show ticked tasks">
           done
         </button>
-        <button className={showArchived ? tab.on : ''} onClick={() => setShowArchived((v) => !v)} title="Show archived projects">
+        <button className={showArchived ? tab.on : ''} onClick={() => setShowArchived((v) => !v)} title="Show tasks of archived projects">
           archived
         </button>
         <button className={tab.primary} onClick={() => setDraft({ text: '', files: [] })} title="New task (or paste text, a screenshot or a video into the tab)">
@@ -109,102 +125,52 @@ export function Tasks() {
       </header>
       <div className={tab.body}>
         {error && <p className={tab.error}>{error.message}</p>}
-        {data && !data.projects.some((p) => !p.archived) && (
-          <p className={tab.empty}>No tasks yet. Click + task, or paste text, a screenshot, a GIF or a video here, to add one: tasks are organized by project, and a new one can be made as you add the task. Ticking tasks (and progress notes) shows on the Dashboard’s Progress card.</p>
+        {data && !shown.length && (
+          <p className={tab.empty}>No tasks yet. Click + task, or paste text, a screenshot, a GIF or a video here, to add one: each task is tagged with a project, and a new one can be made as you add the task. Ticking tasks (and progress notes) shows on the Dashboard’s Progress card.</p>
         )}
-        {projects.map((p) => (
-          <ProjectList
-            key={p.id}
-            project={p}
-            tasks={tasks.filter((t) => t.projectId === p.id && (showDone || !t.done)).sort((a, b) => a.position - b.position)}
-            focusId={focusId}
-            onFocused={() => setFocusId(null)}
-            onAdd={(afterId, indent) => add(p.id, afterId, indent)}
-            onPatch={patch}
-            onRemove={remove}
-            onAttach={attach}
-            onRemoveMedia={removeMedia}
-            onChanged={reload}
-          />
+        {[...days.keys()].reverse().map((day) => (
+          <section key={day} className={styles.day}>
+            <h3 className={styles.divider}>
+              <span>{dayHeading(day)}</span>
+            </h3>
+            <ul className={styles.tasks}>
+              {days.get(day)!.map((t) => (
+                <TaskCard
+                  key={t.id}
+                  task={t}
+                  projects={projects}
+                  focus={focusId === t.id}
+                  onFocused={() => setFocusId(null)}
+                  onAdd={add}
+                  onPatch={patch}
+                  onRemove={remove}
+                  onAttach={attach}
+                  onRemoveMedia={removeMedia}
+                />
+              ))}
+            </ul>
+          </section>
         ))}
+        {data && projects.some((p) => !p.archived) && <ProgressNote />}
       </div>
-      {draft && data && <NewTask projects={data.projects} draft={draft} onClose={() => setDraft(null)} />}
+      {draft && data && <NewTask projects={projects} draft={draft} onClose={() => setDraft(null)} />}
     </div>
   )
 }
 
-interface ListProps {
-  project: ProjectDTO
-  tasks: TaskDTO[]
-  focusId: string | null
+interface CardProps {
+  task: TaskDTO
+  projects: ProjectDTO[]
+  focus: boolean
   onFocused: () => void
-  onAdd: (afterId?: string, indent?: number) => void
+  onAdd: (projectId: string) => void
   onPatch: (id: string, p: Partial<TaskDTO>) => void
   onRemove: (t: TaskDTO, focusPrev: boolean) => void
   onAttach: (taskId: string, files: File[]) => void
   onRemoveMedia: (m: TaskMediaDTO) => void
-  onChanged: () => void
 }
 
-function ProjectList({ project, tasks, focusId, onFocused, onAdd, onPatch, onRemove, onAttach, onRemoveMedia, onChanged }: ListProps) {
-  const [note, setNote] = useState('')
-  const saveNote = () => {
-    const text = note.trim()
-    if (!text) return
-    unwrap(api.progress.notes.$post({ json: { projectId: project.id, date: today(), text } })).then(() => {
-      setNote('')
-      notify(`Progress noted on ${project.title}`)
-      onChanged()
-    }, fail)
-  }
-  const [renaming, setRenaming] = useState(false)
-  const rename = (value: string) => {
-    setRenaming(false)
-    const title = value.trim()
-    if (title && title !== project.title) unwrap(api.projects[':id'].$patch({ param: { id: project.id }, json: { title } })).then(onChanged, fail)
-  }
-  const archive = () => unwrap(api.projects[':id'].$patch({ param: { id: project.id }, json: { archived: !project.archived } })).then(onChanged, fail)
-  const del = () => {
-    if (confirm(`Delete ${project.title} and its ${tasks.length} task(s)?`)) unwrap(api.projects[':id'].$delete({ param: { id: project.id } })).then(onChanged, fail)
-  }
-
-  return (
-    <section className={`${styles.project} ${project.archived ? styles.archived : ''}`} style={{ '--c': project.color ?? 'var(--accent)' } as CSSProperties}>
-      <header>
-        <span className={styles.swatch} />
-        {renaming ? (
-          <NameInput initial={project.title} placeholder="Project name" onDone={rename} />
-        ) : (
-          <h3 onDoubleClick={() => setRenaming(true)} title="Double-click to rename">
-            {project.title}
-          </h3>
-        )}
-        <span className={tab.muted}>{tasks.filter((t) => !t.done).length} open</span>
-        <span className={tab.spacer} />
-        <div className={tab.row}>
-          <button onClick={() => onAdd()}>+ task</button>
-          <button onClick={archive}>{project.archived ? 'unarchive' : 'archive'}</button>
-          <button onClick={del}>delete</button>
-        </div>
-      </header>
-      <ul className={styles.tasks}>
-        {tasks.map((t) => (
-          <TaskRow key={t.id} task={t} focus={focusId === t.id} onFocused={onFocused} onAdd={onAdd} onPatch={onPatch} onRemove={onRemove} onAttach={onAttach} onRemoveMedia={onRemoveMedia} />
-        ))}
-        {!tasks.length && (
-          <li className={styles.none}>
-            <button onClick={() => onAdd()}>Add a task</button>
-          </li>
-        )}
-      </ul>
-      <div className={styles.note}>
-        <input value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && saveNote()} placeholder="Progress today… (Enter to log it)" />
-      </div>
-    </section>
-  )
-}
-
-function TaskRow({ task, focus, onFocused, onAdd, onPatch, onRemove, onAttach, onRemoveMedia }: { task: TaskDTO; focus: boolean; onFocused: () => void } & Pick<ListProps, 'onAdd' | 'onPatch' | 'onRemove' | 'onAttach' | 'onRemoveMedia'>) {
+function TaskCard({ task, projects, focus, onFocused, onAdd, onPatch, onRemove, onAttach, onRemoveMedia }: CardProps) {
   const ref = useRef<HTMLInputElement>(null)
   const [text, setText] = useState(task.text)
   useEffect(() => setText(task.text), [task.text])
@@ -219,11 +185,7 @@ function TaskRow({ task, focus, onFocused, onAdd, onPatch, onRemove, onAttach, o
     if (e.key === 'Enter') {
       e.preventDefault()
       commit()
-      onAdd(task.id, task.indent)
-    } else if (e.key === 'Tab') {
-      e.preventDefault()
-      const indent = Math.max(0, Math.min(MAX_INDENT, task.indent + (e.shiftKey ? -1 : 1)))
-      if (indent !== task.indent) onPatch(task.id, { indent })
+      onAdd(task.projectId)
     } else if (e.key === 'Backspace' && !text && !task.media.length) {
       e.preventDefault()
       onRemove(task, true)
@@ -237,39 +199,44 @@ function TaskRow({ task, focus, onFocused, onAdd, onPatch, onRemove, onAttach, o
     e.preventDefault()
     onAttach(task.id, clip.files)
   }
+  const del = () => (text || task.media.length ? confirm(`Delete “${text || 'this task'}”?`) : true) && onRemove(task, false)
+  const project = projects.find((p) => p.id === task.projectId)
 
   return (
-    <li className={task.done ? styles.done : ''} style={{ paddingLeft: task.indent * 22 }}>
+    <li className={`${styles.task} ${task.done ? styles.done : ''}`} style={{ '--c': projectColor(project, projects) } as CSSProperties}>
       <div className={styles.line}>
         <button className={styles.bullet} onClick={() => onPatch(task.id, { done: !task.done })} aria-label={task.done ? 'Mark open' : 'Mark done'} title={task.done ? 'Done: click to reopen' : 'Click to tick'} />
         <input ref={ref} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={onKey} onPaste={onPaste} placeholder="Task" spellCheck={false} />
         {task.due && <span className={styles.due}>{task.due}</span>}
+        <ProjectTag value={task.projectId} onChange={(id) => id && onPatch(task.id, { projectId: id })} always />
+        <button className={styles.remove} onClick={del} aria-label="Delete task" title="Delete task">
+          ×
+        </button>
       </div>
       <MediaStrip media={task.media} onRemove={onRemoveMedia} />
     </li>
   )
 }
 
-/** A one-line name editor: Enter or leaving it saves, Esc cancels (an empty name too). */
-function NameInput({ initial = '', placeholder, onDone }: { initial?: string; placeholder: string; onDone: (value: string) => void }) {
-  const done = useRef(false)
-  const finish = (v: string) => {
-    if (done.current) return
-    done.current = true
-    onDone(v)
+/** Logs a progress note for today on a project. */
+function ProgressNote() {
+  const projects = useProjects()
+  const [projectId, setProjectId] = useState<string | null>(null)
+  const [note, setNote] = useState('')
+  const project = projects.find((p) => p.id === projectId && !p.archived) ?? projects.find((p) => !p.archived)
+  const save = () => {
+    const text = note.trim()
+    if (!text || !project) return
+    unwrap(api.progress.notes.$post({ json: { projectId: project.id, date: today(), text } })).then(() => {
+      setNote('')
+      notify(`Progress noted on ${project.title}`)
+      emitChange('global')
+    }, fail)
   }
   return (
-    <input
-      className={styles.name}
-      autoFocus
-      defaultValue={initial}
-      placeholder={placeholder}
-      onFocus={(e) => e.target.select()}
-      onBlur={(e) => finish(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') finish(e.currentTarget.value)
-        if (e.key === 'Escape') finish('')
-      }}
-    />
+    <div className={styles.note} style={{ '--c': projectColor(project, projects) } as CSSProperties}>
+      <ProjectSelect value={project?.id ?? null} onChange={(id) => id && setProjectId(id)} none="Project…" />
+      <input value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} placeholder="Progress today… (Enter to log it)" />
+    </div>
   )
 }

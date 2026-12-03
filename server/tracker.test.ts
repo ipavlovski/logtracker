@@ -44,15 +44,14 @@ const local = (date: string, h = 0, m = 0) => new Date(`${date}T${String(h).padS
 describe('tasks and progress', () => {
   it('keeps tasks in order, ticks them, and reports progress by the day they were done', async () => {
     const p = await req<ProjectDTO>('POST', '/api/projects', { title: 'Coop', color: '#5fb878' })
-    const a = await req<TaskDTO>('POST', '/api/tasks', { projectId: p.id, text: 'frame' })
-    const c = await req<TaskDTO>('POST', '/api/tasks', { projectId: p.id, text: 'roof' })
-    const b = await req<TaskDTO>('POST', '/api/tasks', { projectId: p.id, text: 'walls', afterId: a.id, indent: 1 })
-    const list = (await req<{ tasks: TaskDTO[] }>('GET', `/api/tasks?project=${p.id}`)).tasks
-    expect(list.map((t) => [t.text, t.indent])).toEqual([
-      ['frame', 0],
-      ['walls', 1],
-      ['roof', 0],
-    ])
+    const q = await req<ProjectDTO>('POST', '/api/projects', { title: 'Garden' })
+    await req<TaskDTO>('POST', '/api/tasks', { projectId: p.id, text: 'frame' })
+    await req<TaskDTO>('POST', '/api/tasks', { projectId: q.id, text: 'weed' })
+    await req<TaskDTO>('POST', '/api/tasks', { projectId: p.id, text: 'roof' })
+    const b = await req<TaskDTO>('POST', '/api/tasks', { projectId: p.id, text: 'walls' })
+    // In the order they were added, whatever their project.
+    expect((await req<{ tasks: TaskDTO[] }>('GET', '/api/tasks')).tasks.map((t) => t.text)).toEqual(['frame', 'weed', 'roof', 'walls'])
+    expect((await req<{ tasks: TaskDTO[] }>('GET', `/api/tasks?project=${p.id}`)).tasks.map((t) => t.text)).toEqual(['frame', 'roof', 'walls'])
 
     const done = await req<TaskDTO>('PATCH', `/api/tasks/${b.id}`, { done: true })
     expect(done.done).toBe(true)
@@ -65,7 +64,6 @@ describe('tasks and progress', () => {
       ['note', 'poured footings'],
     ])
     expect((await req<{ items: ProgressItem[] }>('GET', '/api/progress?from=2026-10-02&to=2026-10-02')).items).toEqual([])
-    await expect(req('PATCH', `/api/tasks/${c.id}`, { indent: 9 })).rejects.toThrow(/indent/)
   })
 
   it('attaches pasted pictures and videos to a task, serves them with ranges, and deletes their files with it', async () => {

@@ -1,49 +1,48 @@
-.project {
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--c);
-  border-radius: 8px;
-  background: var(--bg);
-  padding: 8px 12px 10px;
+/* A day: its heading, a rule across, then its tasks. */
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
-.archived {
-  opacity: 0.55;
-}
-
-.project header {
+.divider {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-bottom: 4px;
-}
-
-.project h3 {
-  margin: 0;
-  font-size: 14px;
+  margin: 0 0 2px;
+  font-size: 11px;
   font-weight: 500;
-  cursor: default;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
 }
 
-.swatch {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--c);
+.divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
 }
 
 .tasks {
   list-style: none;
   margin: 0;
   padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
-.tasks li {
-  min-height: 28px;
+/* A task: a card of its own, edged in its project's colour. */
+.task {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--c);
+  border-radius: 8px;
+  background: var(--bg);
+  padding: 4px 10px;
 }
 
-/* A task: its bullet, text and due date; its media below. */
-.line,
-.none {
+.line {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -69,7 +68,7 @@
   background: var(--c);
 }
 
-.tasks input {
+.line input {
   flex: 1;
   min-width: 0;
   border: none;
@@ -78,7 +77,7 @@
   outline: none;
 }
 
-.tasks input:focus {
+.line input:focus {
   border-bottom: 1px solid var(--border);
 }
 
@@ -92,24 +91,38 @@
   font-size: 11px;
 }
 
-.none button {
+.remove {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
   border: none;
   background: none;
-  padding: 0;
   color: var(--text-faint);
-  font-size: 12px;
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0;
 }
 
-.none button:hover {
-  color: var(--accent);
+.task:hover .remove,
+.remove:focus-visible {
+  opacity: 1;
 }
 
+.remove:hover {
+  color: var(--danger);
+}
+
+/* Logging progress: a project and a note. */
 .note {
-  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .note input {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   border: 1px dashed var(--border);
   border-radius: var(--radius);
   background: none;
@@ -121,15 +134,6 @@
 .note input:focus {
   outline: none;
   border-color: var(--c);
-}
-
-.name {
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--bg-2);
-  padding: 2px 8px;
-  font-size: 13px;
-  min-height: 26px;
 }
 
 /* ── media: pasted pictures and videos ── */

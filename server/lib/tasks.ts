@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, isNotNull, lt, lte } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, isNotNull, lt, lte, sql } from 'drizzle-orm'
 import { shiftDate, toIsoDate } from '../../shared/dates.ts'
 import { between, newId } from '../../shared/id.ts'
 import type { ProgressItem, ProgressNoteDTO, TaskDTO } from '../../shared/types.ts'
@@ -8,19 +8,19 @@ import { projectRow } from './projects.ts'
 import { deleteMediaOf, mediaByTask } from './taskMedia.ts'
 import { notFound } from './validate.ts'
 
-// Tasks: bullet lists of tasks, one per project. A task is done once ticked (doneAt); Progress shows, per project and
+// Tasks: each tagged with a project, listed in the order they were added. A task is done once ticked (doneAt); Progress shows, per project and
 // day, the tasks done that day and the progress notes written for it.
 
 type TaskRow = typeof tasks.$inferSelect
 
-const toTask = (t: TaskRow, media: TaskDTO['media'] = []): TaskDTO => ({ id: t.id, projectId: t.projectId, text: t.text, done: t.doneAt != null, doneAt: t.doneAt, indent: t.indent, position: t.position, due: t.due, media })
+const toTask = (t: TaskRow, media: TaskDTO['media'] = []): TaskDTO => ({ id: t.id, projectId: t.projectId, text: t.text, done: t.doneAt != null, doneAt: t.doneAt, createdAt: t.createdAt, position: t.position, due: t.due, media })
 
 export function listTasks(projectId?: string): TaskDTO[] {
   const rows = db
     .select()
     .from(tasks)
     .where(projectId ? eq(tasks.projectId, projectId) : undefined)
-    .orderBy(asc(tasks.projectId), asc(tasks.position))
+    .orderBy(asc(tasks.createdAt), sql`rowid`) // rowid: tasks added in the same millisecond keep their order
     .all()
   const media = mediaByTask(projectId ? rows.map((t) => t.id) : undefined)
   return rows.map((t) => toTask(t, media.get(t.id)))
@@ -28,20 +28,17 @@ export function listTasks(projectId?: string): TaskDTO[] {
 
 const taskRow = (id: string) => db.select().from(tasks).where(eq(tasks.id, id)).get() ?? notFound('task')
 
-/** A task at the end of its project, or right after `afterId` (taking its indent unless given). */
-export function createTask(b: { projectId: string; text: string; afterId?: string; indent?: number; due?: string | null }): TaskDTO {
+/** A new task, after every other one. */
+export function createTask(b: { projectId: string; text: string; due?: string | null }): TaskDTO {
   projectRow(b.projectId)
-  const siblings = listTasks(b.projectId)
-  const i = b.afterId ? siblings.findIndex((t) => t.id === b.afterId) : -1
-  const prev = i >= 0 ? siblings[i] : siblings.at(-1)
-  const next = i >= 0 ? siblings[i + 1] : undefined
+  const last = db.select({ position: tasks.position }).from(tasks).where(eq(tasks.projectId, b.projectId)).orderBy(desc(tasks.position)).limit(1).get()
   const now = Date.now()
-  const row = { id: newId(), projectId: b.projectId, text: b.text, doneAt: null, indent: b.indent ?? (i >= 0 ? prev!.indent : 0), position: between(prev?.position, next?.position), due: b.due ?? null, createdAt: now, updatedAt: now }
+  const row = { id: newId(), projectId: b.projectId, text: b.text, doneAt: null, position: between(last?.position, undefined), due: b.due ?? null, createdAt: now, updatedAt: now }
   db.insert(tasks).values(row).run()
   return toTask(row)
 }
 
-export function updateTask(id: string, patch: { text?: string; done?: boolean; indent?: number; due?: string | null; projectId?: string; position?: number }): TaskDTO {
+export function updateTask(id: string, patch: { text?: string; done?: boolean; due?: string | null; projectId?: string; position?: number }): TaskDTO {
   const before = taskRow(id)
   const { done, ...cols } = patch
   const doneAt = done === undefined ? before.doneAt : done ? (before.doneAt ?? Date.now()) : null

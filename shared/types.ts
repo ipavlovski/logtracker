@@ -223,8 +223,8 @@ export interface TaskDTO {
   done: boolean
   /** Epoch ms it was ticked; null while open. */
   doneAt: number | null
-  /** Bullet depth, 0 = top level. */
-  indent: number
+  /** Epoch ms it was added; the Tasks tab lists tasks by it, under a heading per day. */
+  createdAt: number
   position: number
   /** YYYY-MM-DD, optional. */
   due: string | null

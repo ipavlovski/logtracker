@@ -44,8 +44,10 @@ untags them. Untagged table rows show **+ project** on hover.
   written); tasks done this week, what's coming up in the calendar and this month's spending.
 - **Checklists**: the daily checklists (from logcadence's dashboard), grouped by project, with counters that can count
   on their own: AI prompts sent, YouTube videos watched, web pages visited, tasks done.
-- **Tasks**: one bullet list per project. Enter adds a task below, Tab / Shift+Tab indent, Backspace on an empty task
-  deletes it, a click on the bullet ticks it. A project's "progress today" line logs a progress note. **+ task**, or
+- **Tasks**: every task is its own card, tagged with a project (click the tag to move it), under a heading per day it
+  was added: newest day first, each day's tasks in the order they were added. Enter adds another task in the same
+  project, Backspace on an empty task deletes it, a click on the bullet ticks it. The "progress today" line at the
+  bottom logs a progress note on the chosen project. **+ task**, or
   pasting (Ctrl+V) anywhere in the tab outside a text box, opens the new-task composer: pasted text fills it, pasted
   screenshots, GIFs and videos are attached, and its project can be picked or made there. Pasting a picture or video
   into a task attaches it to that task; thumbnails open full size, and × removes one.
