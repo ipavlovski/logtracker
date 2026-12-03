@@ -320,7 +320,7 @@ export const ytWatches = sqliteTable(
 export const aiChats = sqliteTable(
   'ai_chats',
   {
-    id: text('id').primaryKey(), // `${source}:${externalId}`, as logcadence keys them
+    id: text('id').primaryKey(), // `${source}:${externalId}`, as ai-lib keys them
     source: text('source').notNull(),
     externalId: text('external_id').notNull(),
     model: text('model'),

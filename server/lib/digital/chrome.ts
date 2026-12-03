@@ -6,7 +6,7 @@ import { and, desc, gte, like, lt, or } from 'drizzle-orm'
 import type { ScanReport, WebVisitDTO } from '../../../shared/types.ts'
 import { db } from '../../db/client.ts'
 import { webVisits } from '../../db/schema.ts'
-import { homes } from '../ai/sources.ts'
+import { homes } from '@logtracker/ai-sources/sources.ts'
 import { getSetting, setSetting } from '../settings.ts'
 import { addChromeWatches } from './youtube.ts'
 

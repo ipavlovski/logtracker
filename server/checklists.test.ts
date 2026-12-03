@@ -104,7 +104,7 @@ describe('checklists', () => {
       ])
       .run()
     db.insert(aiChats)
-      .values({ id: 'claude:x', source: 'claude', externalId: 'x', title: 't', startedAt: at(20) - 86_400_000, updatedAt: at(12), turns: 3, promptTimes: [at(20) - 86_400_000, at(10), at(12)], importedAt: 0 })
+      .values({ id: 'claude-chat:x', source: 'claude-chat', externalId: 'x', title: 't', startedAt: at(20) - 86_400_000, updatedAt: at(12), turns: 3, promptTimes: [at(20) - 86_400_000, at(10), at(12)], importedAt: 0 })
       .run()
     const auto = await req<ChecklistDTO>('POST', '/api/checklists', {
       title: 'Auto',

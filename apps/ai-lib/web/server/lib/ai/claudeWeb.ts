@@ -1,6 +1,6 @@
 import { isRetryableStatus, RetryableError, withRetry } from '../http.ts'
 import { saveImage, storedImage } from '../images.ts'
-import { imageFiles, isClaudeConversation, type ClaudeConversation } from './claudeConversation.ts'
+import { imageFiles, isClaudeConversation, type ClaudeConversation } from '@logtracker/ai-sources/claudeConversation.ts'
 import { relayConnected, relayFetch, RelayTimeoutError, type RelayAnswer, type RelayKind } from './claudeRelay.ts'
 
 // Live sync of claude.ai chats (what Claude Desktop shows: it keeps nothing on disk). claude.ai answers only

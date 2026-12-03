@@ -1,4 +1,4 @@
-import type { ChatAttachment, ChatMessage, ChatSource, ChatTool } from '../../../../shared/types.ts'
+import type { ChatAttachment, ChatMessage, ChatSource, ChatTool } from './types.ts'
 
 // What every source parser produces; importer.ts turns it into a journal entry.
 

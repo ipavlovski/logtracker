@@ -10,17 +10,20 @@ import { startAutoScan } from './lib/ai/autoScan.ts'
 import { deliver, nextRequests } from './lib/ai/claudeRelay.ts'
 import { claudeWebConnected } from './lib/ai/claudeWeb.ts'
 import { deleteChat, getChat, importUpload, listChats, promptDays, scanLocal, sourceCounts } from './lib/ai/importer.ts'
-import { describeSources } from './lib/ai/sources.ts'
+import { describeSources } from '@logtracker/ai-sources/sources.ts'
 import { readImage } from './lib/images.ts'
 import { publicSettings, saveSettings } from './lib/settings.ts'
 import { bad, defined, notFound, obj, optBool } from './lib/validate.ts'
+// How claude.ai chats get here: claude.ai answers only browsers, so Logtracker fetches them (lib/ai/claudeRelay.ts).
+const CLAUDE_CHAT_HINT = 'Every chat (Claude Desktop’s too) syncs through Logtracker while it runs signed in to claude.ai (Digital → AI → Connect claude.ai).'
+
 
 const MAX_UPLOAD = 2 * 1024 * 1024 * 1024
 
 const api = new Hono()
   .get('/sources', async (c) => {
     const connected = await claudeWebConnected()
-    return c.json({ sources: describeSources().map((s) => (s.source === 'claude-chat' && connected !== undefined ? { ...s, connected } : s)), counts: sourceCounts() })
+    return c.json({ sources: describeSources(CLAUDE_CHAT_HINT).map((s) => (s.source === 'claude-chat' && connected !== undefined ? { ...s, connected } : s)), counts: sourceCounts() })
   })
   .get('/chats', (c) => {
     const { source, from, to, q, text } = c.req.query()

@@ -1,6 +1,6 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { formatJournalDate, shiftDate, toIsoDate, today } from '../../../shared/dates.ts'
-import type { AiChatDTO, ChatSource, ImportReport } from '../../../shared/types.ts'
+import { SOURCE_LABEL, type AiChatDTO, type ChatSource, type ImportReport } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
 import { useDebounced, useFetch } from '../../hooks/useFetch.ts'
 import { useRevision } from '../../state/bus.ts'
@@ -26,7 +26,6 @@ const viewStore = persistedStore<{ view: View; prompts: boolean }>('digital.v1',
   return { view: v === 'youtube' || v === 'ai' ? v : 'chrome', prompts: o?.prompts !== false }
 })
 
-const SOURCE_LABEL: Record<ChatSource, string> = { claude: 'Claude', 'claude-code': 'Claude Code', gemini: 'Gemini', antigravity: 'Antigravity' }
 const clock = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 const midnight = (date: string) => new Date(date + 'T00:00:00').getTime()
 const fail = (err: Error) => notify(err.message)
@@ -242,7 +241,7 @@ function YoutubeTable({ range, bump }: { range: Range; bump: number }) {
   )
 }
 
-const appName = (c: AiChatDTO) => (c.source === 'antigravity' ? 'Antigravity' : 'Claude Desktop')
+const appName = (c: AiChatDTO) => (c.source === 'gemini-code' ? 'Antigravity' : 'Claude Desktop')
 
 /** Opens the chat in its app when it has a link there; plain text otherwise. */
 function OpenInApp({ chat, className, children }: { chat: AiChatDTO; className: string; children: ReactNode }) {
@@ -325,7 +324,7 @@ function promptClock(at: number, startedAt: number) {
 function AiSources() {
   const [bump, setBump] = useState(0)
   const { data } = useFetch(`ai-sources|${bump}`, (signal) => unwrap(api.digital.ai.sources.$get({}, { init: { signal } })))
-  const claude = data?.sources.find((s) => s.source === 'claude')
+  const claude = data?.sources.find((s) => s.source === 'claude-chat')
   const desktop = window.desktop
   if (!desktop || !claude || claude.connected === undefined) return null
   return claude.connected ? (

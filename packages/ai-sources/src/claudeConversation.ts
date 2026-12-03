@@ -1,4 +1,4 @@
-import type { ChatAttachment } from '../../../../shared/types.ts'
+import type { ChatAttachment } from './types.ts'
 import { ms, toolCall, Transcript, type ParsedChat } from './chat.ts'
 
 // A claude.ai conversation as a transcript. Two places hand out the same shape: the data export

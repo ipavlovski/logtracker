@@ -7,17 +7,17 @@ import type { AiChatDTO, AiPrompt, ChatSource, DayCount, ImportCounts, ImportRep
 import { db } from '../../db/client.ts'
 import { aiChats } from '../../db/schema.ts'
 import { isZip, withZip, type ZipMember } from '../zip.ts'
-import { listAntigravity, parseAntigravity } from './antigravity.ts'
-import { oneLine, type ParsedChat } from './chat.ts'
-import { CLAUDE_RENDER_VERSION, isClaudeExport, parseClaudeConversation, parseClaudeExport } from './claudeConversation.ts'
+import { listAntigravity, parseAntigravity } from '@logtracker/ai-sources/antigravity.ts'
+import { oneLine, type ParsedChat } from '@logtracker/ai-sources/chat.ts'
+import { CLAUDE_CODE_PARSE_VERSION, desktopSessions, parseClaudeCode } from '@logtracker/ai-sources/claudeCode.ts'
+import { CLAUDE_RENDER_VERSION, isClaudeExport, parseClaudeConversation, parseClaudeExport } from '@logtracker/ai-sources/claudeConversation.ts'
+import { isGeminiActivity, parseGeminiActivity } from '@logtracker/ai-sources/geminiTakeout.ts'
+import { antigravityRoots, claudeCodeFiles, claudeDesktopSessionFiles, exportFiles } from '@logtracker/ai-sources/sources.ts'
 import { fetchConversation, listConversations, NotSignedInError } from './claudeWeb.ts'
-import { desktopSessions, parseClaudeCode } from './claudeCode.ts'
-import { isGeminiActivity, parseGeminiActivity } from './geminiTakeout.ts'
-import { antigravityRoots, claudeCodeFiles, claudeDesktopSessionFiles, exportFiles } from './sources.ts'
 
 // The AI history: every chat found on this machine (Claude Code, Antigravity, claude.ai, Gemini Takeout), kept as what
 // it was (source, model, title, when each prompt was sent) rather than its transcript, which ai-lib (apps/ai-lib,
-// ai.localhost) keeps. The sources and parsers are the same as ai-lib's.
+// ai.localhost) keeps. The sources and parsers are ai-lib's too (packages/ai-sources).
 
 type Outcome = 'created' | 'updated' | 'unchanged' | 'skipped'
 
@@ -26,7 +26,7 @@ const LIVE_STAMP = 'live:'
 
 /** Where a chat lives at its source; only claude.ai chats have an address. */
 function sourceUrl(source: string, externalId: string): string | null {
-  return source === 'claude' ? `https://claude.ai/chat/${externalId}` : null
+  return source === 'claude-chat' ? `https://claude.ai/chat/${externalId}` : null
 }
 
 /**
@@ -36,8 +36,8 @@ function sourceUrl(source: string, externalId: string): string | null {
  * conversation id).
  */
 export function appUrl(p: ParsedChat): string | null {
-  if (p.source === 'claude') return `claude://claude.ai/chat/${p.externalId}`
-  if (p.source === 'antigravity') return 'antigravity://open'
+  if (p.source === 'claude-chat') return `claude://claude.ai/chat/${p.externalId}`
+  if (p.source === 'gemini-code') return 'antigravity://open'
   if (p.source !== 'claude-code') return null
   // A Code-tab session: focus it; claude://resume would import a second copy of it.
   if (p.meta.desktopSessionId) return `claude://code/continue?session=${encodeURIComponent(p.meta.desktopSessionId)}`
@@ -49,15 +49,11 @@ const PROMPT_CHARS = 1000
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
-// ai-lib names the sources by app (claude-chat, gemini-code…); its chat ids are `source:externalId` as here.
-const AI_LIB_SOURCE: Record<ChatSource, string> = { claude: 'claude-chat', 'claude-code': 'claude-code', gemini: 'gemini-chat', antigravity: 'gemini-code' }
 const AI_LIB_URL = process.env.AI_LIB_WEB_URL ?? 'http://ai.localhost'
 
-/** The chat in ai-lib, with its transcript. */
+/** The chat in ai-lib, with its transcript (ai-lib keys chats as `source:externalId` too). */
 export function aiLibUrl(id: string) {
-  const i = id.indexOf(':')
-  const source = AI_LIB_SOURCE[id.slice(0, i) as ChatSource] ?? id.slice(0, i)
-  return `${AI_LIB_URL}/?chat=${encodeURIComponent(`${source}:${id.slice(i + 1)}`)}`
+  return `${AI_LIB_URL}/?chat=${encodeURIComponent(id)}`
 }
 
 export function upsertChat(p: ParsedChat, stamp: string | null = null): Outcome {
@@ -145,7 +141,7 @@ function importMembers(report: ImportReport, members: ZipMember[], label: string
       importJson(report, m.read().toString('utf8'))
     } else if (/MyActivity\.html$/i.test(m.name) && /gemini/i.test(m.name)) {
       recognized = true
-      counts(report, 'gemini').errors.push(`${label}: Takeout was exported as HTML; export “My Activity” again with format JSON`)
+      counts(report, 'gemini-chat').errors.push(`${label}: Takeout was exported as HTML; export “My Activity” again with format JSON`)
     }
   }
   return recognized
@@ -200,12 +196,12 @@ async function doScan(): Promise<ImportReport> {
   const known = storedStamps(files.map((f) => `claude-code:${f.sessionId}`))
   for (const f of files) {
     try {
-      const stamp = stampOf(f.file)
+      const stamp = `v${CLAUDE_CODE_PARSE_VERSION}:${stampOf(f.file)}`
       if (known.get(`claude-code:${f.sessionId}`) === stamp) {
         tally(report, 'claude-code', 'unchanged')
         continue
       }
-      const p = await parseClaudeCode(f.file, desktop, f.origin)
+      const p = await parseClaudeCode(f.file, { desktop, origin: f.origin })
       if (p) tally(report, 'claude-code', upsertChat(p, stamp))
     } catch (err) {
       fail(report, 'claude-code', path.basename(f.file), err)
@@ -220,17 +216,17 @@ async function doScan(): Promise<ImportReport> {
         try {
           const stamp = `${stampOf(c.file)}:${c.title}`
           if (seen.get(`antigravity:${c.id}`) === stamp) {
-            tally(report, 'antigravity', 'unchanged')
+            tally(report, 'gemini-code', 'unchanged')
             continue
           }
           const p = parseAntigravity(c)
-          if (p) tally(report, 'antigravity', upsertChat(p, stamp))
+          if (p) tally(report, 'gemini-code', upsertChat(p, stamp))
         } catch (err) {
-          fail(report, 'antigravity', c.title || c.id, err)
+          fail(report, 'gemini-code', c.title || c.id, err)
         }
       }
     } catch (err) {
-      fail(report, 'antigravity', root, err)
+      fail(report, 'gemini-code', root, err)
     }
   }
 
@@ -239,7 +235,7 @@ async function doScan(): Promise<ImportReport> {
       if (file.endsWith('.json')) importJson(report, readFileSync(file, 'utf8'))
       else withZip(file, (members) => importMembers(report, members, path.basename(file)))
     } catch (err) {
-      fail(report, /takeout/i.test(file) ? 'gemini' : 'claude', path.basename(file), err)
+      fail(report, /takeout/i.test(file) ? 'gemini-chat' : 'claude-chat', path.basename(file), err)
     }
   }
 
@@ -253,22 +249,22 @@ async function syncClaudeWeb(report: ImportReport) {
   try {
     listed = await listConversations()
   } catch (err) {
-    return fail(report, 'claude', 'claude.ai', err)
+    return fail(report, 'claude-chat', 'claude.ai', err)
   }
   if (!listed) return
   const known = storedStamps(listed.list.map((c) => `claude:${c.uuid}`))
   for (const c of listed.list) {
     const stamp = `${LIVE_STAMP}v${CLAUDE_RENDER_VERSION}:${c.updatedAt}`
     if (c.updatedAt && known.get(`claude:${c.uuid}`) === stamp) {
-      tally(report, 'claude', 'unchanged')
+      tally(report, 'claude-chat', 'unchanged')
       continue
     }
     try {
       const p = parseClaudeConversation(await fetchConversation(listed.org, c.uuid))
-      if (p) tally(report, 'claude', upsertChat(p, stamp))
+      if (p) tally(report, 'claude-chat', upsertChat(p, stamp))
     } catch (err) {
-      if (err instanceof NotSignedInError) return fail(report, 'claude', 'claude.ai', err)
-      fail(report, 'claude', c.name || c.uuid, err)
+      if (err instanceof NotSignedInError) return fail(report, 'claude-chat', 'claude.ai', err)
+      fail(report, 'claude-chat', c.name || c.uuid, err)
     }
   }
 }

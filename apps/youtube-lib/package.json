@@ -12,7 +12,6 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "mcp": "tsx mcp/server.ts",
-    "import:logcadence": "tsx scripts/import-logcadence.ts",
     "release": "tsx scripts/release.ts",
     "setup:local": "bash ops/setup-local.sh"
   },

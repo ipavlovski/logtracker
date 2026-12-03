@@ -7,7 +7,7 @@ import { db } from '../db/client.ts'
 import { webVisits, ytWatches } from '../db/schema.ts'
 import { claudeWebConnected } from '../lib/ai/claudeWeb.ts'
 import { importUpload, listChats, promptDays, scanLocal } from '../lib/ai/importer.ts'
-import { describeSources } from '../lib/ai/sources.ts'
+import { describeSources } from '@logtracker/ai-sources/sources.ts'
 import { historyFiles, listVisits, scanChrome } from '../lib/digital/chrome.ts'
 import { fillChannels, importTakeout, listWatches } from '../lib/digital/youtube.ts'
 import { bad } from '../lib/validate.ts'
@@ -41,6 +41,9 @@ const fileForm = validator('form', (v) => {
   if (file.size > MAX_UPLOAD) bad('file too large')
   return { file }
 })
+
+// How claude.ai chats get here: the app signs in to claude.ai in a window of its own (electron/claudeWeb.ts).
+const CLAUDE_CHAT_HINT = 'In the desktop app, connect claude.ai to sync every chat (Claude Desktop’s too).'
 
 export const digitalRoutes = new Hono()
   // ── Chrome ──
@@ -90,7 +93,7 @@ export const digitalRoutes = new Hono()
   })
   .get('/digital/ai/sources', async (c) => {
     const connected = await claudeWebConnected()
-    return c.json({ sources: describeSources().map((s) => (s.source === 'claude' && connected !== undefined ? { ...s, connected } : s)) })
+    return c.json({ sources: describeSources(CLAUDE_CHAT_HINT).map((s) => (s.source === 'claude-chat' && connected !== undefined ? { ...s, connected } : s)) })
   })
   .post('/digital/ai/scan', async (c) => c.json({ report: await scanLocal() }))
   .post('/digital/ai/import', fileForm, async (c) => {

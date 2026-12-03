@@ -1,5 +1,5 @@
 import { RetryableError, withRetry } from '../http.ts'
-import { isClaudeConversation, type ClaudeConversation } from './claudeConversation.ts'
+import { isClaudeConversation, type ClaudeConversation } from '@logtracker/ai-sources/claudeConversation.ts'
 
 // Live sync of claude.ai chats (what Claude Desktop shows: it keeps nothing on disk). The desktop app signs in
 // to claude.ai in a window of its own (electron/claudeWeb.ts) and hands the server a client for that session;

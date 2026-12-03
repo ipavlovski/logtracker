@@ -2,18 +2,18 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, globSync, readdirSync, statSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { ChatSourceInfo } from '../../../../shared/types.ts'
+import type { ChatSourceInfo } from './types.ts'
 
 // Where each AI app keeps its chats. Under WSL the Windows profiles (/mnt/c/Users/*) are
 // scanned too, since the desktop apps (Claude, Antigravity) and the browser live there; on native
 // Windows (the desktop app) it is the other way round, and the homes of running WSL distros are added.
-// AILIB_HOMES (path-delimited) replaces the list of home directories.
+// AI_HOMES (path-delimited; also AILIB_HOMES, LOGTRACKER_AI_HOMES) replaces the list of home directories.
 
 const NOT_USERS = new Set(['Public', 'Default', 'Default User', 'All Users', 'Administrator'])
 const WIN_USERS = '/mnt/c/Users'
 
 export function homes(): string[] {
-  const env = process.env.AILIB_HOMES
+  const env = process.env.AI_HOMES || process.env.AILIB_HOMES || process.env.LOGTRACKER_AI_HOMES
   if (env) return env.split(path.delimiter).filter(Boolean)
   const list = [os.homedir()]
   if (existsSync(WIN_USERS))
@@ -83,9 +83,11 @@ export function claudeCodeFiles(): ClaudeCodeFile[] {
   return [...best.values()].map((b) => b.f)
 }
 
-/** Desktop app session metadata (titles for its Code tab). */
+/** Desktop app session metadata (titles and ids for its Code tab). */
 export function claudeDesktopSessionFiles(): string[] {
   const roots = homes().flatMap((h) => [
+    // Where the Windows Store build keeps its data now; the Roaming folders are the older builds'.
+    ...glob(path.join(h, 'AppData', 'Local', 'Claude-Data', 'claude_*')),
     path.join(h, 'AppData', 'Roaming', 'Claude'),
     ...glob(path.join(h, 'AppData', 'Local', 'Packages', 'Claude_*', 'LocalCache', 'Roaming', 'Claude')),
     path.join(h, 'Library', 'Application Support', 'Claude'),
@@ -118,7 +120,8 @@ export function exportFiles(): string[] {
   return files.sort((a, b) => a.mtime - b.mtime).map((f) => f.file)
 }
 
-export function describeSources(): ChatSourceInfo[] {
+/** Each source's places and how to get its chats in; `claudeChatHint` is how the app syncs claude.ai. */
+export function describeSources(claudeChatHint: string): ChatSourceInfo[] {
   const exportsIn = homes()
     .map((h) => path.join(h, 'Downloads'))
     .filter(existsSync)
@@ -127,7 +130,7 @@ export function describeSources(): ChatSourceInfo[] {
     {
       source: 'claude-chat',
       paths: exportsIn,
-      hint: 'Every chat (Claude Desktop’s too) syncs through Logtracker while it runs signed in to claude.ai (Digital → AI → Connect claude.ai). Or: claude.ai → Settings → Privacy → Export data, and leave the zip in Downloads (or drop it here).',
+      hint: `${claudeChatHint} Or: claude.ai → Settings → Privacy → Export data, and leave the zip in Downloads (or drop it here).`,
     },
     {
       source: 'claude-code',

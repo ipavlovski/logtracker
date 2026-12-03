@@ -43,6 +43,13 @@
       "when": 1796261005530,
       "tag": "0005_ai_app_links",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796301798281,
+      "tag": "0006_ai_source_names",
+      "breakpoints": true
     }
   ]
 }

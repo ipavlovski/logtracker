@@ -6,13 +6,14 @@ import { toIsoDate } from '../../../../shared/dates.ts'
 import type { ChatDTO, ChatMessage, ChatSource, ChatSummary, DayCount, ImportCounts, ImportReport } from '../../../../shared/types.ts'
 import { db } from '../../db/client.ts'
 import { chats } from '../../db/schema.ts'
-import { listAntigravity, parseAntigravity } from './antigravity.ts'
-import { oneLine, type ParsedChat } from './chat.ts'
-import { CLAUDE_RENDER_VERSION, isClaudeExport, parseClaudeConversation, parseClaudeExport } from './claudeConversation.ts'
+import { listAntigravity, parseAntigravity } from '@logtracker/ai-sources/antigravity.ts'
+import { oneLine, type ParsedChat } from '@logtracker/ai-sources/chat.ts'
+import { CLAUDE_CODE_PARSE_VERSION, desktopSessions, parseClaudeCode } from '@logtracker/ai-sources/claudeCode.ts'
+import { CLAUDE_RENDER_VERSION, isClaudeExport, parseClaudeConversation, parseClaudeExport } from '@logtracker/ai-sources/claudeConversation.ts'
+import { isGeminiActivity, parseGeminiActivity } from '@logtracker/ai-sources/geminiTakeout.ts'
+import { antigravityRoots, claudeCodeFiles, claudeDesktopSessionFiles, exportFiles } from '@logtracker/ai-sources/sources.ts'
+import { saveImage } from '../images.ts'
 import { fetchConversation, fetchImages, listConversations, NotSignedInError } from './claudeWeb.ts'
-import { CLAUDE_CODE_PARSE_VERSION, desktopTitles, parseClaudeCode } from './claudeCode.ts'
-import { isGeminiActivity, parseGeminiActivity } from './geminiTakeout.ts'
-import { antigravityRoots, claudeCodeFiles, claudeDesktopSessionFiles, exportFiles } from './sources.ts'
 import { isZip, withZip, type ZipMember } from '../zip.ts'
 
 // Every source parser produces a ParsedChat; upsertChat keeps it as one row, transcript and all. A chat is titled
@@ -140,7 +141,7 @@ export async function importUpload(name: string, buf: Buffer): Promise<ImportRep
     try {
       const file = path.join(dir, path.basename(name))
       writeFileSync(file, buf)
-      const p = await parseClaudeCode(file)
+      const p = await parseClaudeCode(file, { saveImage })
       if (p) tally(report, 'claude-code', upsertChat(p))
     } finally {
       rmSync(dir, { recursive: true, force: true })
@@ -163,7 +164,7 @@ async function doScan(): Promise<ImportReport> {
 
   // Claude Code: skip transcripts whose file has not changed since the last import.
   const files = claudeCodeFiles()
-  const titles = desktopTitles(claudeDesktopSessionFiles())
+  const desktop = desktopSessions(claudeDesktopSessionFiles())
   const known = storedStamps(files.map((f) => `claude-code:${f.sessionId}`))
   for (const f of files) {
     try {
@@ -172,7 +173,7 @@ async function doScan(): Promise<ImportReport> {
         tally(report, 'claude-code', 'unchanged')
         continue
       }
-      const p = await parseClaudeCode(f.file, titles, f.origin)
+      const p = await parseClaudeCode(f.file, { desktop, origin: f.origin, saveImage })
       if (p) tally(report, 'claude-code', upsertChat(p, stamp))
     } catch (err) {
       fail(report, 'claude-code', path.basename(f.file), err)

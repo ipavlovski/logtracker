@@ -96,53 +96,10 @@ export interface GpsDriveResult {
 
 // ── AI chats (Digital tab) ──────────────────────────────────────────────────
 
-export const CHAT_SOURCES = ['claude', 'claude-code', 'gemini', 'antigravity'] as const
-export type ChatSource = (typeof CHAT_SOURCES)[number]
-
-export interface ChatTool {
-  name: string
-  /** Short description of the call (command, file, query…). */
-  summary: string
-}
-
-export interface ChatMessage {
-  role: 'user' | 'assistant'
-  /** Markdown. */
-  text: string
-  /** Epoch ms, when the source records it. */
-  ts: number | null
-  tools?: ChatTool[]
-  /** Files sent with a prompt. */
-  attachments?: ChatAttachment[]
-}
-
-export interface ChatAttachment {
-  name: string
-  /** Kind, type, size or pages, e.g. "document · 3 pages". */
-  meta?: string
-  /** Text the AI app extracted from the file (.md, .docx, .txt…). */
-  text?: string
-}
-
-export interface ImportCounts {
-  found: number
-  created: number
-  updated: number
-  unchanged: number
-  errors: string[]
-}
-
-export type ImportReport = Partial<Record<ChatSource, ImportCounts>>
-
-export interface ChatSourceInfo {
-  source: ChatSource
-  /** Locations scanned automatically (existing ones only). */
-  paths: string[]
-  /** How to get chats from this source into the app. */
-  hint: string
-  /** Signed in for live sync (claude.ai, desktop app only); absent when the source has no live sync. */
-  connected?: boolean
-}
+// The chats as the parsers make them: packages/ai-sources, shared with ai-lib.
+export { CHAT_SOURCES, isChatSource, SOURCE_LABEL } from '@logtracker/ai-sources/types.ts'
+export type { ChatAttachment, ChatMessage, ChatSource, ChatSourceInfo, ChatTool, ImportCounts, ImportReport } from '@logtracker/ai-sources/types.ts'
+import type { ChatSource } from '@logtracker/ai-sources/types.ts'
 
 /** One prompt of an AI chat: when it was sent (epoch ms) and what it said, clipped. */
 export interface AiPrompt {
