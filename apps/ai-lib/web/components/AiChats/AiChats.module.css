@@ -261,15 +261,24 @@
   font-size: 11px;
 }
 
+/* One row: images shrink to fit side by side (none narrower than 96px), and the row scrolls past that. */
 .images {
   display: flex;
-  flex-wrap: wrap;
+  align-items: flex-start;
   gap: 8px;
   margin: 4px 0 8px;
+  overflow-x: auto;
+}
+
+.images a {
+  flex: 0 1 auto;
+  min-width: 96px;
 }
 
 .images img {
   display: block;
+  width: auto;
+  height: auto;
   max-width: 100%;
   max-height: 240px;
   border: 1px solid var(--border);

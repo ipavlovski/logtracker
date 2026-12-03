@@ -44,7 +44,7 @@ function prompt(content: string | Block[] | undefined): { text: string; images: 
   for (const b of content) {
     if (b.type === 'text' && b.text && !NOISE.test(b.text)) parts.push(clean(b.text))
     else if (b.type === 'image' && b.source?.type === 'base64' && b.source.data) {
-      const name = saveImage(b.source.data, b.source.media_type ?? '')
+      const name = saveImage(Buffer.from(b.source.data, 'base64'), b.source.media_type ?? '')
       if (name) images.push(name)
     }
   }

@@ -13,7 +13,18 @@ import { ms, toolCall, Transcript, type ParsedChat } from './chat.ts'
 // (str_replace, Edit) the same way, and a published artifact (Artifact) is a link. Other tools stay as tool calls.
 
 type Block = { type: string; text?: string; name?: string; input?: unknown }
-type File = { file_kind?: string; file_name?: string; size_bytes?: number; document_asset?: { page_count?: number } }
+// The API names a file `uuid` and adds preview_url (or preview_asset.url) to an image; the export has file_uuid and
+// file_name only.
+type File = {
+  file_kind?: string
+  file_name?: string
+  uuid?: string
+  file_uuid?: string
+  size_bytes?: number
+  preview_url?: string
+  preview_asset?: { url?: string }
+  document_asset?: { page_count?: number }
+}
 type Attachment = { file_name?: string; name?: string; file_type?: string; file_size?: number; extracted_content?: string }
 type Message = {
   uuid: string
@@ -42,7 +53,7 @@ export type ClaudeConversation = {
 }
 
 /** Bumped when the rendering changes: live sync then fetches every conversation again, once. */
-export const CLAUDE_RENDER_VERSION = 3
+export const CLAUDE_RENDER_VERSION = 4
 
 export const isClaudeExport = (data: unknown): data is ClaudeConversation[] =>
   Array.isArray(data) && data.length > 0 && typeof data[0] === 'object' && 'chat_messages' in data[0] && 'uuid' in data[0]
@@ -240,13 +251,31 @@ function size(n: unknown): string | undefined {
 
 const joinMeta = (...bits: (string | undefined)[]) => bits.filter(Boolean).join(' · ') || undefined
 
+const fileId = (f: File) => f.uuid ?? f.file_uuid
+const isImage = (f: File) => f.file_kind === 'image' || (!f.file_kind && /\.(png|jpe?g|gif|webp)$/i.test(f.file_name ?? ''))
+
+/** The images in the prompts of the current branch, to download (claudeWeb.ts: fetchImages). */
+export function imageFiles(c: ClaudeConversation): { id: string; name: string; url?: string }[] {
+  return currentBranch(c).flatMap((m) =>
+    m.sender !== 'human'
+      ? []
+      : (m.files ?? []).flatMap((f) => {
+          const id = fileId(f)
+          const url = f.preview_url || f.preview_asset?.url
+          return id && isImage(f) ? [{ id, name: f.file_name || 'image', ...(url && { url }) }] : []
+        }),
+  )
+}
+
 /**
  * Uploaded files (images, PDFs, other blobs) by name; their urls need the claude.ai session, so they are not kept.
- * Text extractions (.md, .docx, .txt…) keep the extracted text.
+ * An image that was downloaded (by its file id in `images`) is shown instead. Text extractions (.md, .docx, .txt…)
+ * keep the extracted text.
  */
-function attachmentsOf(m: Message): ChatAttachment[] {
+function attachmentsOf(m: Message, images: Map<string, string>): ChatAttachment[] {
   const out: ChatAttachment[] = []
   for (const f of m.files ?? []) {
+    if (images.has(fileId(f) ?? '')) continue
     const pages = f.document_asset?.page_count
     const meta =
       f.file_kind === 'image' ? 'image' : f.file_kind === 'document' ? joinMeta('document', pages ? `${pages} page${pages === 1 ? '' : 's'}` : undefined) : joinMeta(f.file_kind, size(f.size_bytes))
@@ -268,8 +297,11 @@ function incompleteNote(m: Message): string {
 
 // ── conversation → chat ────────────────────────────────────────────────────
 
-/** Null for a conversation without prompts. Problems rebuilding it go to meta.warnings (one per line). */
-export function parseClaudeConversation(c: ClaudeConversation): ParsedChat | null {
+/**
+ * Null for a conversation without prompts. Problems rebuilding it go to meta.warnings (one per line). `images`: the
+ * stored file of each downloaded image, by claude.ai file id.
+ */
+export function parseClaudeConversation(c: ClaudeConversation, images: Map<string, string> = new Map()): ParsedChat | null {
   const warnings: string[] = []
   const branch = currentBranch(c)
   const folded = collect(branch, (w) => warnings.push(w))
@@ -285,7 +317,8 @@ export function parseClaudeConversation(c: ClaudeConversation): ParsedChat | nul
             .map((b) => b.text ?? '')
             .join('\n\n')
         : (m.text ?? '')
-      tr.user(text, ts, attachmentsOf(m))
+      const pasted = (m.files ?? []).flatMap((f) => images.get(fileId(f) ?? '') ?? [])
+      tr.user(text, ts, attachmentsOf(m, images), pasted)
       continue
     }
     if (m.sender !== 'assistant') warnings.push(`unexpected sender “${m.sender}”, shown as Claude`)
@@ -326,4 +359,4 @@ export function parseClaudeConversation(c: ClaudeConversation): ParsedChat | nul
 }
 
 export const parseClaudeExport = (data: ClaudeConversation[]): ParsedChat[] =>
-  data.map(parseClaudeConversation).filter((p): p is ParsedChat => p !== null)
+  data.map((c) => parseClaudeConversation(c)).filter((p): p is ParsedChat => p !== null)

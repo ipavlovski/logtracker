@@ -348,7 +348,14 @@ describe('claude.ai live sync', () => {
         msg('m1', '00000000-0000-4000-8000-000000000000', 'human', [{ type: 'text', text: 'Design a 20s6p pack' }], 0),
         msg('m2', 'm1', 'assistant', [{ type: 'text', text: 'An abandoned answer' }], 1),
         msg('m3', 'm1', 'assistant', [{ type: 'text', text: 'Here is a **layout**.' }], 2),
-        msg('m4', 'm3', 'human', [{ type: 'text', text: 'Add a BMS' }], 20),
+        {
+          ...msg('m4', 'm3', 'human', [{ type: 'text', text: 'Add a BMS' }], 20),
+          files: [
+            { file_kind: 'image', uuid: 'img-1', file_name: 'wiring.png', preview_url: 'https://claude.ai/api/org-1/files/img-1/preview' },
+            { file_kind: 'image', uuid: 'img-2', file_name: 'photo.jpg', preview_url: 'https://elsewhere.example/img-2' },
+            { file_kind: 'image', uuid: 'img-gone', file_name: 'gone.png' },
+          ],
+        },
         msg('m5', 'm4', 'assistant', [{ type: 'tool_use', name: 'artifacts', input: { command: 'create', id: 'b', title: 'BMS', type: 'text/markdown', content: '# BMS', version_uuid: 'v1' } }], 21),
       ],
     },
@@ -378,6 +385,11 @@ describe('claude.ai live sync', () => {
         }
         return details[/chat_conversations\/([^?]+)/.exec(url)![1]!]
       },
+      getBytes: async (url) => {
+        calls.push(url)
+        if (url.includes('img-gone')) throw new Error('claude.ai answered HTTP 404')
+        return url.includes('img-1') ? { bytes: Buffer.from('png-bytes'), type: 'image/png' } : { bytes: Buffer.from('jpeg-bytes'), type: 'image/jpeg; charset=binary' }
+      },
     })
   })
   afterAll(async () => (await import('./lib/ai/claudeWeb.ts')).setClaudeWeb(null))
@@ -388,7 +400,12 @@ describe('claude.ai live sync', () => {
     expect((await claudeSource()).connected).toBe(true)
     const report = (await scan())['claude-chat']!
     expect(report).toMatchObject({ created: 1, updated: 1 })
-    expect(report.errors).toEqual(['Broken: unexpected answer: no chat_messages (claude.ai’s API may have changed)'])
+    expect(report.errors).toEqual([
+      'Battery pack layout: image not downloaded: gone.png: claude.ai answered HTTP 404',
+      'Broken: unexpected answer: no chat_messages (claude.ai’s API may have changed)',
+    ])
+    // The session cookie goes to claude.ai only: an image elsewhere is fetched from claude.ai's file path.
+    expect(calls.filter((c) => c.includes('/files/'))).toEqual(['/api/org-1/files/img-1/preview', '/api/org-1/files/img-2/preview', '/api/org-1/files/img-gone/preview'])
     expect(detailCalls()).toBe(3)
 
     const chats = await chatList('?source=claude-chat')
@@ -399,6 +416,11 @@ describe('claude.ai live sync', () => {
     const conv1 = chats[1]!
     const chat = await req<ChatDTO>('GET', `/api/chats/${conv1.id}`)
     expect(prompts(chat)).toEqual(['Design a 20s6p pack', 'Add a BMS'])
+    const bms = chat.messages.find((m) => m.text === 'Add a BMS')!
+    expect(bms.attachments).toEqual([{ name: 'gone.png', meta: 'image' }])
+    expect(bms.images).toEqual([expect.stringMatching(/\.png$/), expect.stringMatching(/\.jpg$/)])
+    const img = await app.request(`/api/images/${bms.images![1]}`)
+    expect([img.headers.get('content-type'), await img.text()]).toEqual(['image/jpeg', 'jpeg-bytes'])
     expect(chat.meta.model).toBe('claude-opus-5-5')
     expect(chat.messages.at(-1)!.text).toBe('**Artifact: BMS · Markdown**\n\n```markdown\n# BMS\n```')
   })
@@ -419,6 +441,13 @@ describe('claude.ai live sync', () => {
     calls.length = 0
     expect((await scan())['claude-chat']).toMatchObject({ updated: 1 })
     expect((await chatList()).find((c) => c.id === 'claude-chat:conv-2')!.turns).toBe(2)
+  })
+
+  it('downloads an image once, retrying only the ones that failed', async () => {
+    ;(details['conv-1'] as { updated_at: string }).updated_at = iso(day + 40)
+    calls.length = 0
+    await scan()
+    expect(calls.filter((c) => c.includes('/files/'))).toEqual(['/api/org-1/files/img-gone/preview'])
   })
 
   it('reports an expired session, and nothing when signed out', async () => {

@@ -9,7 +9,7 @@ import { chats } from '../../db/schema.ts'
 import { listAntigravity, parseAntigravity } from './antigravity.ts'
 import { oneLine, type ParsedChat } from './chat.ts'
 import { CLAUDE_RENDER_VERSION, isClaudeExport, parseClaudeConversation, parseClaudeExport } from './claudeConversation.ts'
-import { fetchConversation, listConversations, NotSignedInError } from './claudeWeb.ts'
+import { fetchConversation, fetchImages, listConversations, NotSignedInError } from './claudeWeb.ts'
 import { CLAUDE_CODE_PARSE_VERSION, desktopTitles, parseClaudeCode } from './claudeCode.ts'
 import { isGeminiActivity, parseGeminiActivity } from './geminiTakeout.ts'
 import { antigravityRoots, claudeCodeFiles, claudeDesktopSessionFiles, exportFiles } from './sources.ts'
@@ -232,7 +232,10 @@ async function syncClaudeWeb(report: ImportReport) {
       continue
     }
     try {
-      const p = parseClaudeConversation(await fetchConversation(listed.org, c.uuid))
+      const conv = await fetchConversation(listed.org, c.uuid)
+      const { images, failed } = await fetchImages(listed.org, conv)
+      const p = parseClaudeConversation(conv, images)
+      if (p && failed.length) p.meta.warnings = [p.meta.warnings, ...failed.map((f) => `image not downloaded: ${f}`)].filter(Boolean).join('\n')
       if (p) record(report, p, stamp)
     } catch (err) {
       if (err instanceof NotSignedInError) return fail(report, 'claude-chat', 'claude.ai', err)
