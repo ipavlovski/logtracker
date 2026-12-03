@@ -122,7 +122,8 @@ function Settings() {
 
         <h3>claude.ai</h3>
         <p className={styles.help}>
-          claude.ai (and Claude Desktop’s chats) sync with your browser’s session. On claude.ai, open the developer tools (F12) → Application → Cookies →
+          claude.ai (and Claude Desktop’s chats) sync with a claude.ai session key. Logtracker saves it here on its own once it is signed in (Digital → AI →
+          Connect claude.ai), and again whenever claude.ai renews it. Or paste one: on claude.ai, open the developer tools (F12) → Application → Cookies →
           https://claude.ai, and copy the value of <code>sessionKey</code>. It lasts until you sign out of claude.ai.
         </p>
         <p className={styles.help}>{settings?.claudeSessionKey ? `A session key is saved (${settings.claudeSessionKey}).` : 'No session key saved.'}</p>

@@ -11,15 +11,20 @@ drop an export onto the page.
 - **Where chats come from** (the scan reads all of them; the list at the bottom of the page shows the paths):
   - **Claude Code**: `~/.claude/projects/*/*.jsonl`, in WSL and in the Windows profile. That covers the VS Code extension, the CLI and the desktop app's Code tab.
   - **Antigravity**: `~/.gemini/antigravity` in the Windows profile.
-  - **Claude**: a live sync of claude.ai with your session key (see below), plus Claude exports (`data-….zip`, `conversations….zip`) left in Downloads or dropped on the page.
+  - **Claude**: a live sync of claude.ai with your session key, which Logtracker provides (see below), plus Claude exports (`data-….zip`, `conversations….zip`) left in Downloads or dropped on the page.
   - **Gemini**: Google Takeout zips (My Activity → Gemini Apps, format JSON) left in Downloads or dropped on the page.
 - **When it scans**: the server scans every 10 minutes (Settings can turn that off). The page also scans when opened, and the **Scan** button scans now. An unchanged file is skipped by its fingerprint, so scans are quick.
 - **Links**: `/?chat=<id>&turn=<n>` opens a chat at prompt *n*, and `/?source=claude-code&q=word` opens the list filtered. Back works, and the page refetches when its tab regains focus.
 
 ### claude.ai (session key)
 
-claude.ai keeps nothing on disk, so ai-lib asks claude.ai directly, the way its own page does. It sends your
-browser's session cookie:
+claude.ai keeps nothing on disk, so ai-lib asks claude.ai directly, the way its own page does, with claude.ai's
+session cookie. ai-lib is a web app and can't sign in itself, so the key comes from
+[Logtracker](../logtracker): its **Connect claude.ai** sign-in (Digital → AI) saves its key in ai-lib's settings
+(`PATCH /api/settings`) when it starts and whenever claude.ai sets the cookie again, as long as claude.ai still
+accepts the key. ai-lib has to be running at http://ai.localhost for that; Logtracker retries hourly.
+
+Without Logtracker, paste a key by hand:
 
 1. Open claude.ai, then the developer tools (F12) → Application → Cookies → `https://claude.ai`.
 2. Copy the value of `sessionKey` (`sk-ant-sid…`).
