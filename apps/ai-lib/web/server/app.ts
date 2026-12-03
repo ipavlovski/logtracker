@@ -7,6 +7,7 @@ import { validator } from 'hono/validator'
 import { isIsoDate } from '../../shared/dates.ts'
 import { isChatSource } from '../../shared/types.ts'
 import { startAutoScan } from './lib/ai/autoScan.ts'
+import { deliver, nextRequests } from './lib/ai/claudeRelay.ts'
 import { claudeWebConnected } from './lib/ai/claudeWeb.ts'
 import { deleteChat, getChat, importUpload, listChats, promptDays, scanLocal, sourceCounts } from './lib/ai/importer.ts'
 import { describeSources } from './lib/ai/sources.ts'
@@ -60,20 +61,30 @@ const api = new Hono()
       }
     },
   )
+  // Logtracker fetching claude.ai for the live sync (lib/ai/claudeRelay.ts): it long-polls for requests…
+  .get('/claude-relay/next', async (c) => {
+    const wait = Math.min(Math.max(Number(c.req.query('wait')) || 25, 0), 55)
+    return c.json({ requests: await nextRequests(wait * 1000, c.req.raw.signal) })
+  })
+  // …and posts claude.ai's answer to each.
+  .post(
+    '/claude-relay/result',
+    validator('json', (v) => {
+      const o = obj(v)
+      if (typeof o.id !== 'string') bad('id is required')
+      for (const k of ['type', 'body', 'error'] as const) if (o[k] !== undefined && typeof o[k] !== 'string') bad(`${k} must be a string`)
+      for (const k of ['status', 'retryAfter'] as const) if (o[k] !== undefined && typeof o[k] !== 'number') bad(`${k} must be a number`)
+      return { ...(o as object), challenge: o.challenge === true } as Parameters<typeof deliver>[0]
+    }),
+    (c) => c.json({ taken: deliver(c.req.valid('json')) }),
+  )
   .get('/settings', (c) => c.json(publicSettings()))
   .patch(
     '/settings',
-    validator('json', (v) => {
-      const o = obj(v)
-      const key = o.claudeSessionKey
-      if (key !== undefined && key !== null && typeof key !== 'string') bad('claudeSessionKey must be a string or null')
-      // Pasted as the whole cookie ("sessionKey=sk-ant-…") or just its value.
-      const value = typeof key === 'string' ? key.trim().replace(/^sessionKey=/, '').replace(/;.*$/, '') : key
-      return defined({ autoScan: optBool(o, 'autoScan'), claudeSessionKey: value }) as { autoScan?: boolean; claudeSessionKey?: string | null }
-    }),
+    validator('json', (v) => defined({ autoScan: optBool(obj(v), 'autoScan') }) as { autoScan?: boolean }),
     (c) => {
-      const { autoScan, claudeSessionKey } = c.req.valid('json')
-      saveSettings({ ...(autoScan !== undefined && { autoScan }), ...(claudeSessionKey !== undefined && { claudeSessionKey: claudeSessionKey || undefined }) })
+      const { autoScan } = c.req.valid('json')
+      saveSettings({ ...(autoScan !== undefined && { autoScan }) })
       return c.json(publicSettings())
     },
   )

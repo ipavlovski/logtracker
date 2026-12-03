@@ -1,9 +1,9 @@
 import Database from 'better-sqlite3'
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { deflateRawSync } from 'node:zlib'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { ChatDTO, ChatSourceInfo, ChatSummary, DayCount, ImportReport, SettingsDTO } from '../../shared/types.ts'
 
 // A fake machine: one home with Claude Code, Antigravity and a Claude export in Downloads.
@@ -301,31 +301,14 @@ describe('chat import', () => {
 })
 
 describe('settings', () => {
-  it('keeps the session key secret, taking it with or without the cookie name', async () => {
-    expect(await req<SettingsDTO>('GET', '/api/settings')).toEqual({ autoScan: true, claudeSessionKey: null })
-    expect(await req<SettingsDTO>('PATCH', '/api/settings', { claudeSessionKey: ' sessionKey=sk-ant-sid01-abcd1234; Path=/ ' })).toEqual({ autoScan: true, claudeSessionKey: '…1234' })
-    const { claudeSessionKey } = await import('./lib/settings.ts')
-    expect(claudeSessionKey()).toBe('sk-ant-sid01-abcd1234')
-    expect(await req<SettingsDTO>('PATCH', '/api/settings', { claudeSessionKey: null, autoScan: false })).toEqual({ autoScan: false, claudeSessionKey: null })
+  it('saves the background scan, and drops a claude.ai session key an earlier version kept', async () => {
+    const { DATA_DIR } = await import('./db/client.ts')
+    const file = path.join(DATA_DIR, 'settings.json')
+    writeFileSync(file, JSON.stringify({ autoScan: true, claudeSessionKey: 'sk-ant-sid01-old' }))
+    expect(await req<SettingsDTO>('GET', '/api/settings')).toEqual({ autoScan: true })
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ autoScan: true })
+    expect(await req<SettingsDTO>('PATCH', '/api/settings', { autoScan: false })).toEqual({ autoScan: false })
     await req('PATCH', '/api/settings', { autoScan: true })
-  })
-
-  it('sends the key as claude.ai’s cookie, and finds the organization that holds the chats', async () => {
-    const { cookieClient, NotSignedInError } = await import('./lib/ai/claudeWeb.ts')
-    const seen: { url: string; cookie: string | null }[] = []
-    let status = 200
-    const fake = (async (url: string, init?: RequestInit) => {
-      seen.push({ url, cookie: new Headers(init?.headers).get('cookie') })
-      const body = url.endsWith('/api/organizations') ? [{ uuid: 'api-org', capabilities: ['api'] }, { uuid: 'chat-org', capabilities: ['chat', 'claude_pro'] }] : { ok: 1 }
-      return new Response(JSON.stringify(body), { status })
-    }) as typeof fetch
-    const client = cookieClient('sk-1', fake)
-    expect(await client.org()).toBe('chat-org')
-    expect(await client.org()).toBe('chat-org')
-    expect(seen).toEqual([{ url: 'https://claude.ai/api/organizations', cookie: 'sessionKey=sk-1' }])
-    status = 401
-    await expect(client.getJson('/api/x')).rejects.toBeInstanceOf(NotSignedInError)
-    expect(await cookieClient('sk-2', fake).org()).toBeNull()
   })
 })
 
@@ -452,12 +435,96 @@ describe('claude.ai live sync', () => {
 
   it('reports an expired session, and nothing when signed out', async () => {
     expired = true
-    expect((await scan())['claude-chat']!.errors).toContain('claude.ai: claude.ai session expired: paste a new session key in Settings')
+    expect((await scan())['claude-chat']!.errors).toContain('claude.ai: claude.ai refused Logtracker’s session: connect claude.ai again in Logtracker (Digital → AI)')
     expired = false
     org = null
     expect((await claudeSource()).connected).toBe(false)
     calls.length = 0
     await scan()
     expect(calls).toEqual([])
+  })
+})
+
+describe('claude.ai through Logtracker', () => {
+  // A fake Logtracker: polls the relay and answers from a fake claude.ai, as electron/claudeWeb.ts does there.
+  const fetched: string[] = []
+  let signedIn = true
+  let running = false
+  const t = iso(5 * 24 * 60)
+  const claude = (p: string): { status: number; type?: string; body?: Buffer | object } => {
+    if (!signedIn) return { status: 401, body: { error: 'unauthorized' } }
+    if (p === '/api/organizations') return { status: 200, body: [{ uuid: 'org-r', capabilities: ['chat'] }] }
+    if (p.startsWith('/api/organizations/org-r/chat_conversations?')) return { status: 200, body: [{ uuid: 'conv-r', name: 'Relayed chat', updated_at: t }] }
+    if (p.startsWith('/api/organizations/org-r/chat_conversations/conv-r?'))
+      return {
+        status: 200,
+        body: {
+          uuid: 'conv-r',
+          name: 'Relayed chat',
+          created_at: t,
+          updated_at: t,
+          chat_messages: [
+            { uuid: 'r1', sender: 'human', created_at: t, content: [{ type: 'text', text: 'What is in this photo?' }], files: [{ file_kind: 'image', uuid: 'img-r', file_name: 'photo.png' }] },
+            { uuid: 'r2', parent_message_uuid: 'r1', sender: 'assistant', created_at: t, content: [{ type: 'text', text: 'A hinge.' }] },
+          ],
+        },
+      }
+    if (p === '/api/org-r/files/img-r/preview') return { status: 200, type: 'image/png', body: Buffer.from('relayed-png') }
+    return { status: 404, body: {} }
+  }
+  async function logtracker() {
+    while (running) {
+      const { requests } = await req<{ requests: { id: string; path: string; kind: string }[] }>('GET', '/api/claude-relay/next?wait=0.2')
+      for (const r of requests) {
+        fetched.push(r.path)
+        const a = claude(r.path)
+        const body = Buffer.isBuffer(a.body) ? a.body : Buffer.from(JSON.stringify(a.body))
+        await req('POST', '/api/claude-relay/result', { id: r.id, status: a.status, type: a.type ?? 'application/json', body: body.toString('base64') })
+      }
+    }
+  }
+  let loop: Promise<void> | undefined
+
+  beforeAll(async () => (await import('./lib/ai/claudeWeb.ts')).setClaudeWeb(undefined))
+  afterAll(async () => {
+    running = false
+    await loop
+    ;(await import('./lib/ai/claudeWeb.ts')).setClaudeWeb(null)
+  })
+
+  const claudeSource = async () => (await req<{ sources: ChatSourceInfo[] }>('GET', '/api/sources')).sources.find((s) => s.source === 'claude-chat')!
+
+  it('is not connected before Logtracker polls', async () => {
+    expect((await claudeSource()).connected).toBeUndefined()
+  })
+
+  it('syncs chats and images through Logtracker’s session', async () => {
+    running = true
+    loop = logtracker()
+    expect((await claudeSource()).connected).toBe(true)
+    expect((await scan())['claude-chat']).toMatchObject({ created: 1, errors: [] })
+    expect(fetched).toContain('/api/org-r/files/img-r/preview')
+    const chat = await req<ChatDTO>('GET', '/api/chats/claude-chat:conv-r')
+    expect(chat.messages[0]).toMatchObject({ text: 'What is in this photo?', images: [expect.stringMatching(/\.png$/)] })
+    expect(await (await app.request(`/api/images/${chat.messages[0]!.images![0]}`)).text()).toBe('relayed-png')
+  })
+
+  it('reports a session claude.ai refuses', async () => {
+    signedIn = false
+    const { claudeWebConnected } = await import('./lib/ai/claudeWeb.ts')
+    // The organization is remembered while connected; a refused request shows in the scan.
+    expect((await scan())['claude-chat']!.errors.join()).toMatch(/refused Logtracker’s session/)
+    expect(await claudeWebConnected()).toBe(false)
+    signedIn = true
+  })
+
+  it('answers at once when Logtracker is gone', async () => {
+    running = false
+    await loop
+    const { relayFetch } = await import('./lib/ai/claudeRelay.ts')
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 120_000)
+    await expect(relayFetch('/api/organizations', 'json')).rejects.toThrow(/isn’t connected/)
+    vi.useRealTimers()
   })
 })

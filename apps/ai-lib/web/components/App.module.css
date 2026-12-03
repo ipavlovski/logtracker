@@ -36,7 +36,6 @@
 }
 
 .barActions button,
-.keyRow button,
 .dialogEnd button {
   border: 1px solid var(--border);
   background: var(--surface);
@@ -47,7 +46,6 @@
 }
 
 .barActions button:hover,
-.keyRow button:hover:not(:disabled),
 .dialogEnd button:hover {
   border-color: var(--accent);
 }
@@ -100,21 +98,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.keyRow {
-  display: flex;
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.keyRow input {
-  flex: 1;
-  min-width: 0;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  border-radius: var(--radius);
-  padding: 3px 8px;
 }
 
 .dialogEnd {

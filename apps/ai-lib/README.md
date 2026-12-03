@@ -11,28 +11,23 @@ drop an export onto the page.
 - **Where chats come from** (the scan reads all of them; the list at the bottom of the page shows the paths):
   - **Claude Code**: `~/.claude/projects/*/*.jsonl`, in WSL and in the Windows profile. That covers the VS Code extension, the CLI and the desktop app's Code tab.
   - **Antigravity**: `~/.gemini/antigravity` in the Windows profile.
-  - **Claude**: a live sync of claude.ai with your session key, which Logtracker provides (see below), plus Claude exports (`data-….zip`, `conversations….zip`) left in Downloads or dropped on the page.
+  - **Claude**: a live sync of claude.ai through Logtracker (see below), plus Claude exports (`data-….zip`, `conversations….zip`) left in Downloads or dropped on the page.
   - **Gemini**: Google Takeout zips (My Activity → Gemini Apps, format JSON) left in Downloads or dropped on the page.
 - **When it scans**: the server scans every 10 minutes (Settings can turn that off). The page also scans when opened, and the **Scan** button scans now. An unchanged file is skipped by its fingerprint, so scans are quick.
 - **Links**: `/?chat=<id>&turn=<n>` opens a chat at prompt *n*, and `/?source=claude-code&q=word` opens the list filtered. Back works, and the page refetches when its tab regains focus.
 
-### claude.ai (session key)
+### claude.ai (through Logtracker)
 
-claude.ai keeps nothing on disk, so ai-lib asks claude.ai directly, the way its own page does, with claude.ai's
-session cookie. ai-lib is a web app and can't sign in itself, so the key comes from
-[Logtracker](../logtracker): its **Connect claude.ai** sign-in (Digital → AI) saves its key in ai-lib's settings
-(`PATCH /api/settings`) when it starts and whenever claude.ai sets the cookie again, as long as claude.ai still
-accepts the key. ai-lib has to be running at http://ai.localhost for that; Logtracker retries hourly.
+claude.ai keeps nothing on disk, so the chats come from claude.ai's internal API, the way its own page gets them.
+claude.ai sits behind Cloudflare, which answers only browsers: this server's own requests get a browser check,
+whatever session key they carry. So [Logtracker](../logtracker), a desktop app that is signed in to claude.ai in its
+own browser session (Digital → AI → **Connect claude.ai**), fetches for ai-lib:
 
-Without Logtracker, paste a key by hand:
-
-1. Open claude.ai, then the developer tools (F12) → Application → Cookies → `https://claude.ai`.
-2. Copy the value of `sessionKey` (`sk-ant-sid…`).
-3. Paste it in ai-lib's **Settings**.
-
-The key is stored in `data/settings.json` and never sent back to the page. It lasts until you sign out of claude.ai.
-When it expires, the scan reports "session expired" and **Connect claude.ai** reappears; paste a new key. You can also
-set `CLAUDE_SESSION_KEY` in place of the setting.
+- Logtracker can reach ai-lib (WSL forwards Windows' localhost), but ai-lib can't reach Logtracker. So Logtracker
+  long-polls `GET /api/claude-relay/next` for the requests a scan queues, fetches each from claude.ai, and posts the
+  answer to `POST /api/claude-relay/result` (`web/server/lib/ai/claudeRelay.ts`).
+- Logtracker polls only while it is signed in, so ai-lib counts as connected while polls keep coming. Settings shows
+  the state. Without Logtracker, claude.ai chats come only from exports.
 
 ## Stack
 
@@ -47,7 +42,7 @@ It's laid out like `../jerb-applicator`:
 | Path | What |
 |---|---|
 | `data/app.db` | The chats (git-ignored) |
-| `data/settings.json` | Background scan on/off, claude.ai session key (git-ignored) |
+| `data/settings.json` | Background scan on/off (git-ignored) |
 
 ## Running
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { SettingsDTO } from '../../shared/types.ts'
 import { api, unwrap } from '../client/api.ts'
 import { emitChange } from '../client/bus.ts'
 import { openChat } from '../client/nav.ts'
@@ -80,14 +81,16 @@ function ThemeToggle() {
 
 function Settings() {
   const open = useStore(settingsStore, (s) => s)
-  const [settings, setSettings] = useState<{ autoScan: boolean; claudeSessionKey: string | null } | null>(null)
-  const [key, setKey] = useState('')
+  const [settings, setSettings] = useState<SettingsDTO | null>(null)
+  // Live claude.ai sync through Logtracker: undefined while it isn't connected.
+  const [claudeLive, setClaudeLive] = useState<boolean | undefined | null>(null)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     if (!open) return
-    setKey('')
+    setClaudeLive(null)
     unwrap(api.settings.$get()).then(setSettings, (e: Error) => notify(e.message))
+    unwrap(api.sources.$get()).then((r) => setClaudeLive(r.sources.find((s) => s.source === 'claude-chat')?.connected), () => setClaudeLive(undefined))
   }, [open])
 
   useEffect(() => {
@@ -98,11 +101,10 @@ function Settings() {
   }, [open])
 
   if (!open) return null
-  const save = async (patch: { autoScan?: boolean; claudeSessionKey?: string | null }) => {
+  const save = async (patch: { autoScan?: boolean }) => {
     setBusy(true)
     try {
       setSettings(await unwrap(api.settings.$patch({ json: patch })))
-      setKey('')
       emitChange()
     } catch (e) {
       notify((e as Error).message)
@@ -122,28 +124,18 @@ function Settings() {
 
         <h3>claude.ai</h3>
         <p className={styles.help}>
-          claude.ai (and Claude Desktop’s chats) sync with a claude.ai session key. Logtracker saves it here on its own once it is signed in (Digital → AI →
-          Connect claude.ai), and again whenever claude.ai renews it. Or paste one: on claude.ai, open the developer tools (F12) → Application → Cookies →
-          https://claude.ai, and copy the value of <code>sessionKey</code>. It lasts until you sign out of claude.ai.
+          claude.ai (and Claude Desktop’s chats) sync through Logtracker: claude.ai answers only browsers, so Logtracker fetches them with its own claude.ai
+          sign-in while it runs. To connect, open Logtracker → Digital → AI → Connect claude.ai.
         </p>
-        <p className={styles.help}>{settings?.claudeSessionKey ? `A session key is saved (${settings.claudeSessionKey}).` : 'No session key saved.'}</p>
-        <form
-          className={styles.keyRow}
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (key.trim()) void save({ claudeSessionKey: key })
-          }}
-        >
-          <input type="password" value={key} placeholder="sk-ant-sid…" autoComplete="off" spellCheck={false} onChange={(e) => setKey(e.target.value)} />
-          <button type="submit" disabled={busy || !key.trim()}>
-            Save
-          </button>
-          {settings?.claudeSessionKey && (
-            <button type="button" disabled={busy} onClick={() => void save({ claudeSessionKey: null })}>
-              Remove
-            </button>
-          )}
-        </form>
+        <p className={styles.help}>
+          {claudeLive === null
+            ? 'Checking…'
+            : claudeLive
+              ? 'Logtracker is connected: Scan syncs your claude.ai chats.'
+              : claudeLive === false
+                ? 'Logtracker is running, but claude.ai refused its session: connect claude.ai again in Logtracker.'
+                : 'Logtracker isn’t connected: it isn’t running, or isn’t signed in to claude.ai.'}
+        </p>
         <div className={styles.dialogEnd}>
           <button onClick={closeSettings}>Close</button>
         </div>

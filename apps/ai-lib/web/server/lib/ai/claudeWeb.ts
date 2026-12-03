@@ -1,18 +1,16 @@
-import { claudeSessionKey } from '../settings.ts'
-import { isRetryableStatus, RetryableError, retryAfter, withRetry } from '../http.ts'
+import { isRetryableStatus, RetryableError, withRetry } from '../http.ts'
 import { saveImage, storedImage } from '../images.ts'
 import { imageFiles, isClaudeConversation, type ClaudeConversation } from './claudeConversation.ts'
+import { relayConnected, relayFetch, RelayTimeoutError, type RelayAnswer, type RelayKind } from './claudeRelay.ts'
 
-// Live sync of claude.ai chats (what Claude Desktop shows: it keeps nothing on disk). There is no sign-in here:
-// the requests carry claude.ai's `sessionKey` cookie, pasted once into the settings (or CLAUDE_SESSION_KEY), until
-// claude.ai ends that session and a new one is pasted.
+// Live sync of claude.ai chats (what Claude Desktop shows: it keeps nothing on disk). claude.ai answers only
+// browsers, so Logtracker's signed-in session fetches for this server (claudeRelay.ts); with Logtracker not
+// running or not signed in, there is no live sync.
 //
 // claude.ai's internal API is undocumented and unversioned; the endpoints below are the ones claude.ai's own
 // page calls. Shapes accepted for the conversation list: a bare array, or { data: [...] } (a paged answer).
 
 const ORIGIN = 'https://claude.ai'
-// claude.ai sits behind Cloudflare, which turns away clients that don't look like a browser.
-const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36'
 
 /** A claude.ai session. */
 export interface ClaudeWebClient {
@@ -26,63 +24,78 @@ export interface ClaudeWebClient {
 
 export class NotSignedInError extends Error {
   constructor() {
-    super('claude.ai session expired: paste a new session key in Settings')
+    super('claude.ai refused Logtracker’s session: connect claude.ai again in Logtracker (Digital → AI)')
   }
 }
 
 export { RetryableError }
 
-/** A client for one session key. */
-export function cookieClient(sessionKey: string, fetchFn: typeof fetch = fetch): ClaudeWebClient {
-  let org: Promise<string | null> | undefined
-  const get = async (path: string, accept: string) => {
-    const res = await fetchFn(ORIGIN + path, { headers: { accept, cookie: `sessionKey=${sessionKey}`, 'user-agent': USER_AGENT } })
-    if (res.headers.get('cf-mitigated') === 'challenge') throw new Error('claude.ai asked for a browser check (Cloudflare); try again later, or import an export')
-    if (res.status === 401 || res.status === 403) throw new NotSignedInError()
-    if (isRetryableStatus(res.status)) throw new RetryableError(`claude.ai answered HTTP ${res.status}`, retryAfter(res))
-    if (!res.ok) throw new Error(`claude.ai answered HTTP ${res.status}`)
-    return res
+/** The organization that holds the chats, from GET /api/organizations. */
+function chatOrg(list: unknown): string | null {
+  const orgs = (Array.isArray(list) ? list : []) as { uuid?: unknown; capabilities?: unknown }[]
+  const chat = orgs.find((o) => Array.isArray(o.capabilities) && o.capabilities.includes('chat')) ?? orgs[0]
+  return typeof chat?.uuid === 'string' ? chat.uuid : null
+}
+
+/** claude.ai's answer as Logtracker relayed it: its body, or the error it stands for. */
+async function relayed(path: string, kind: RelayKind): Promise<RelayAnswer & { bytes: Buffer }> {
+  let a: RelayAnswer
+  try {
+    a = await relayFetch(path, kind)
+  } catch (err) {
+    if (err instanceof RelayTimeoutError) throw new RetryableError(err.message)
+    throw err
   }
-  const getJson = async (path: string) => (await get(path, 'application/json')).json()
+  if (a.error) throw new RetryableError(`Logtracker couldn’t reach claude.ai: ${a.error}`)
+  if (a.challenge) throw new Error('claude.ai asked Logtracker for a browser check (Cloudflare): open claude.ai in Logtracker once')
+  const status = a.status ?? 0
+  if (status === 401 || status === 403) throw new NotSignedInError()
+  if (isRetryableStatus(status)) throw new RetryableError(`claude.ai answered HTTP ${status}`, a.retryAfter)
+  if (status < 200 || status > 299) throw new Error(`claude.ai answered HTTP ${status}`)
+  return { ...a, bytes: Buffer.from(a.body ?? '', 'base64') }
+}
+
+/** A client that goes through Logtracker. */
+function relayClient(): ClaudeWebClient {
+  let org: Promise<string | null> | undefined
+  // A refused session forgets the organization, so the next check asks claude.ai again.
+  const get = (path: string, kind: RelayKind) =>
+    relayed(path, kind).catch((err: unknown) => {
+      if (err instanceof NotSignedInError) org = undefined
+      throw err
+    })
+  const getJson = async (path: string) => JSON.parse((await get(path, 'json')).bytes.toString('utf8')) as unknown
   return {
     getJson,
     getBytes: async (path) => {
-      const res = await get(path, 'image/*,*/*')
-      return { bytes: Buffer.from(await res.arrayBuffer()), type: res.headers.get('content-type') ?? '' }
+      const a = await get(path, 'bytes')
+      return { bytes: a.bytes, type: a.type ?? '' }
     },
     org: () =>
-      (org ??= getJson('/api/organizations').then(
-        (list) => {
-          const orgs = (Array.isArray(list) ? list : []) as { uuid?: unknown; capabilities?: unknown }[]
-          const chat = orgs.find((o) => Array.isArray(o.capabilities) && o.capabilities.includes('chat')) ?? orgs[0]
-          return typeof chat?.uuid === 'string' ? chat.uuid : null
-        },
-        (err) => {
-          org = undefined
-          if (err instanceof NotSignedInError) return null
-          throw err
-        },
-      )),
+      (org ??= getJson('/api/organizations').then(chatOrg, (err) => {
+        org = undefined
+        if (err instanceof NotSignedInError) return null
+        throw err
+      })),
   }
 }
 
 let override: ClaudeWebClient | null | undefined
-let cached: { key: string; client: ClaudeWebClient } | undefined
+let relay: ClaudeWebClient | undefined
 
-/** Tests put a fake client in place (null: none); undefined goes back to the settings' key. */
+/** Tests put a fake client in place (null: none); undefined goes back to Logtracker. */
 export function setClaudeWeb(c: ClaudeWebClient | null | undefined) {
   override = c
 }
 
 function current(): ClaudeWebClient | undefined {
   if (override !== undefined) return override ?? undefined
-  const key = claudeSessionKey()
-  if (!key) return undefined
-  if (cached?.key !== key) cached = { key, client: cookieClient(key) }
-  return cached.client
+  // A new connection may be another account: its organization is looked up again.
+  if (!relayConnected()) return (relay = undefined)
+  return (relay ??= relayClient())
 }
 
-/** Signed in to claude.ai; undefined when no session key is set. */
+/** Signed in to claude.ai; undefined when Logtracker isn't connected. */
 export async function claudeWebConnected(): Promise<boolean | undefined> {
   const client = current()
   if (!client) return undefined

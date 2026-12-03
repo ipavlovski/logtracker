@@ -81,7 +81,7 @@ function ChatList() {
 
   const { data, error } = useFetch(`${rev}|${tick}`, (signal) => unwrap(api.chats.$get({}, { init: { signal } })))
   const { data: sources } = useFetch(`sources|${tick}`, (signal) => unwrap(api.sources.$get({}, { init: { signal } })))
-  // Live claude.ai sync: undefined until a session key is pasted in Settings.
+  // Live claude.ai sync, through Logtracker: undefined while it isn't connected, false when claude.ai refuses its session.
   const claudeLive = sources?.sources.find((s) => s.source === 'claude-chat')?.connected
 
   // Keep the list current without a click: a rescan of unchanged sources is cheap.
@@ -129,7 +129,7 @@ function ChatList() {
         <h2>AI chats</h2>
         <div className={styles.actions}>
           {claudeLive !== true && (
-            <button onClick={openSettings} disabled={!!busy} title="Paste your claude.ai session key, so Scan imports your claude.ai and Claude Desktop chats">
+            <button onClick={openSettings} disabled={!!busy} title="How claude.ai and Claude Desktop chats sync (through Logtracker)">
               {claudeLive === false ? 'Reconnect claude.ai' : 'Connect claude.ai'}
             </button>
           )}
@@ -205,7 +205,7 @@ function ChatList() {
               <p>{s.hint}</p>
               {s.source === 'claude-chat' && (
                 <p>
-                  {claudeLive ? 'Connected to claude.ai. ' : claudeLive === false ? 'The claude.ai session key has expired. ' : 'Not connected to claude.ai. '}
+                  {claudeLive ? 'Syncing through Logtracker. ' : claudeLive === false ? 'claude.ai refused Logtracker’s session. ' : 'Logtracker isn’t connected. '}
                   <button className={styles.link} onClick={openSettings}>
                     Settings
                   </button>

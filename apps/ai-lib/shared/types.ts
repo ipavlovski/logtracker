@@ -83,9 +83,7 @@ export interface DayCount {
   count: number
 }
 
-/** The settings as the page sees them: the claude.ai session key only as its last characters. */
 export interface SettingsDTO {
   /** Scan every source in the background every few minutes. */
   autoScan: boolean
-  claudeSessionKey: string | null
 }

@@ -127,7 +127,7 @@ export function describeSources(): ChatSourceInfo[] {
     {
       source: 'claude-chat',
       paths: exportsIn,
-      hint: 'Sync every chat (Claude Desktop’s too) with a claude.ai session key: Logtracker’s claude.ai sign-in saves it here, or paste one in Settings. Or: claude.ai → Settings → Privacy → Export data, and leave the zip in Downloads (or drop it here).',
+      hint: 'Every chat (Claude Desktop’s too) syncs through Logtracker while it runs signed in to claude.ai (Digital → AI → Connect claude.ai). Or: claude.ai → Settings → Privacy → Export data, and leave the zip in Downloads (or drop it here).',
     },
     {
       source: 'claude-code',
