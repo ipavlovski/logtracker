@@ -1,7 +1,7 @@
 import { dialog, utilityProcess, type BrowserWindow, type OpenDialogOptions } from 'electron'
 import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import path from 'node:path'
-import type { TransferProgress } from '../../shared/logs/desktop.ts'
+import type { TransferProgress } from '../../shared/desktop.ts'
 import { libraryNotEmpty } from '../../server/logs/lib/transfer/import.ts'
 import { defaultLibraryPath } from '../config.ts'
 

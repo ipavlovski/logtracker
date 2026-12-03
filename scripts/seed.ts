@@ -1,7 +1,7 @@
 // Fills an empty database with a few sample days so the UI has something to show.
 // Usage: pnpm seed   (no-op when entries already exist)
 
-import { shiftDate, today } from '../shared/logs/dates.ts'
+import { shiftDate, today } from '../shared/dates.ts'
 import { app } from '../server/logs/app.ts'
 import { db } from '../server/db/logs/client.ts'
 import { entries } from '../server/db/logs/content-schema.ts'

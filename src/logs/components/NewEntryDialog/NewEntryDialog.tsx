@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { isIsoDate } from '../../../../shared/logs/dates.ts'
+import { isIsoDate } from '../../../../shared/dates.ts'
 import { createEntry } from '../../actions.ts'
 import { useStore } from '../../state/store.ts'
 import { openNewEntry, uiStore, type NewEntryDefaults } from '../../state/ui.ts'

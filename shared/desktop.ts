@@ -7,12 +7,33 @@ export type UpdateStatus =
   | { state: 'downloading'; percent: number }
   | { state: 'error'; message: string }
 
+/** Progress of a logs export or import (tables first, then asset files). */
+export interface TransferProgress {
+  phase: 'tables' | 'assets'
+  done: number
+  total: number
+}
+
+export interface ActionResult {
+  ok: boolean
+  /** Set when the user cancelled a dialog. */
+  cancelled?: boolean
+  error?: string
+}
+
+/** A file copied to the clipboard as a file (Explorer, ShareX), for pastes where the page sees none. */
+export interface ClipboardFile {
+  name: string
+  type: string
+  data: Uint8Array
+}
+
 export interface AppInfo {
   /** Semver: 0.1.0, 0.2.0-dev.3 (a dev build), 0.2.0-preview.3 (LogtrackerDev). */
   version: string
   /** "dev" is LogtrackerDev, which is updated by pnpm preview rather than from GitHub. */
   channel: 'release' | 'dev'
-  /** Where the database and GPS files are. */
+  /** The data folder: every database, the logs' journals and assets, the GPS files. */
   dataDir: string
 }
 
@@ -49,6 +70,15 @@ export interface DesktopApi {
   disconnectClaude(): Promise<void>
   /** Recolours the window buttons to the theme. */
   setTitleBar(colors: TitleBarColors): Promise<void>
+
+  // Logs
+  /** Writes a logs export zip to a file picked in a save dialog. */
+  exportData(opts?: { assets?: boolean }): Promise<ActionResult>
+  /** Picks a logs export zip and imports it, when the logs are empty; the app restarts into it. */
+  importLogs(): Promise<ActionResult>
+  onProgress(cb: (p: TransferProgress) => void): () => void
+  /** The image or video file on the clipboard as a file; null when there is none. */
+  clipboardFile(): Promise<ClipboardFile | null>
 }
 
 declare global {

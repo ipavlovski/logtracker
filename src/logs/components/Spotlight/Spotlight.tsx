@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { formatJournalDate } from '../../../../shared/logs/dates.ts'
+import { formatJournalDate } from '../../../../shared/dates.ts'
 import { allTagPaths } from '../../../../shared/logs/tags.ts'
 import type { SearchHit } from '../../../../shared/logs/types.ts'
 import { api, unwrap } from '../../api.ts'

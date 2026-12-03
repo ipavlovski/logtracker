@@ -2,25 +2,31 @@
   "name": "logtracker",
   "productName": "Logtracker",
   "private": true,
-  "version": "0.0.0",
-  "description": "An activity tracker that runs in the background: activity, travel, checklists, tasks, calendar, finance, communications and digital activity",
+  "version": "0.3.0",
+  "description": "An activity tracker and journal: logs, activity, travel, checklists, tasks, calendar, finance, communications and digital activity",
   "author": "IP",
   "main": "dist-electron/main.js",
   "type": "module",
+  "packageManager": "pnpm@11.20.0",
   "scripts": {
     "dev": "concurrently -k -n server,web -c blue,green \"tsx watch server/index.ts\" \"vite\"",
     "dev:electron": "tsx scripts/build-electron.ts && tsx scripts/dev-electron.ts",
     "build": "tsc --noEmit && vite build",
     "build:electron": "pnpm build && tsx scripts/build-electron.ts",
     "dist:win": "pnpm build:electron && electron-builder --win --publish never",
+    "build:mcp": "tsx scripts/build-mcp.ts",
     "preview": "tsx scripts/preview.ts",
     "release": "tsx scripts/release.ts",
     "release:dev": "tsx scripts/release.ts --dev",
     "start": "NODE_ENV=production tsx server/index.ts",
-    "db:generate": "drizzle-kit generate",
-    "import:logcadence": "tsx scripts/import-logcadence.ts",
+    "db:generate": "drizzle-kit generate --config drizzle.config.ts && drizzle-kit generate --config drizzle.content.config.ts && drizzle-kit generate --config drizzle.events.config.ts",
+    "seed": "tsx scripts/seed.ts",
+    "export:data": "tsx scripts/export-data.ts",
+    "import:data": "tsx scripts/import-data.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "test:all": "vitest run && pnpm -r --filter \"./apps/*\" test",
+    "typecheck": "tsc --noEmit",
+    "typecheck:all": "tsc --noEmit && pnpm -r --filter \"./apps/*\" typecheck"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.1",
@@ -30,11 +36,13 @@
     "hono": "^4.13.8"
   },
   "devDependencies": {
+    "@anthropic-ai/mcpb": "^2.1.2",
     "@deck.gl/core": "^9.4.0",
     "@deck.gl/layers": "^9.4.0",
     "@deck.gl/mapbox": "^9.4.0",
     "@fontsource-variable/newsreader": "^5.3.0",
     "@fontsource/dm-mono": "^5.3.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.2",
     "@types/react": "^19.3.0",
@@ -51,6 +59,7 @@
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.3.0",
-    "vitest": "^5.0.1"
+    "vitest": "^5.0.1",
+    "zod": "^4.6.7"
   }
 }

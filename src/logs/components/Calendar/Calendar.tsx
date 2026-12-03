@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { formatJournalDate, shiftDate, today, toIsoDate } from '../../../../shared/logs/dates.ts'
+import { formatJournalDate, shiftDate, today, toIsoDate } from '../../../../shared/dates.ts'
 import { api, unwrap } from '../../api.ts'
 import { useFetch } from '../../hooks/useFetch.ts'
 import { openDate } from '../../state/panes.ts'

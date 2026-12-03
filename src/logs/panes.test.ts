@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { today } from '../../shared/logs/dates.ts'
+import { today } from '../../shared/dates.ts'
 import {
   activateTab,
   activeJournalDate,

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type MouseEvent } from 'react'
-import { formatJournalDate } from '../../../../shared/logs/dates.ts'
+import { formatJournalDate } from '../../../../shared/dates.ts'
 import { ancestors, tagName } from '../../../../shared/logs/tags.ts'
 import type { EntryDTO } from '../../../../shared/logs/types.ts'
 import { thumbOf } from '../../entryView.ts'

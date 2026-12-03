@@ -4,7 +4,6 @@
   "version": "0.1.0",
   "description": "A catalog of YouTube videos imported from playlists, with notes, kept comments and tags",
   "type": "module",
-  "packageManager": "pnpm@11.20.0",
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",

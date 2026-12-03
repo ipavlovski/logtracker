@@ -15,5 +15,5 @@
     "noEmit": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["electron", "src", "server", "scripts", "shared", "vite.config.ts", "drizzle.config.ts"]
+  "include": ["electron", "mcp", "src", "server", "scripts", "shared", "vite.config.ts", "drizzle.config.ts", "drizzle.content.config.ts", "drizzle.events.config.ts"]
 }

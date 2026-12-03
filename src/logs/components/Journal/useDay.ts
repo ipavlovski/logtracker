@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { between, newId } from '../../../../shared/logs/id.ts'
+import { between, newId } from '../../../../shared/id.ts'
 import { withoutCategory } from '../../../../shared/logs/tags.ts'
 import type { EntryDTO, NodeDTO, UpdateEntryBody, UpdateNodeBody } from '../../../../shared/logs/types.ts'
 import { api, unwrap } from '../../api.ts'

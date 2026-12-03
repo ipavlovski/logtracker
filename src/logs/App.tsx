@@ -1,5 +1,5 @@
 import { Fragment, useEffect } from 'react'
-import { versionLabel } from '../../shared/logs/versions.ts'
+import { versionLabel } from '../../shared/versions.ts'
 import { Modal } from './components/Modal/Modal.tsx'
 import { NewEntryDialog } from './components/NewEntryDialog/NewEntryDialog.tsx'
 import { Pane } from './components/Pane/Pane.tsx'

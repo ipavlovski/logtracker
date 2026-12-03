@@ -1,5 +1,5 @@
 import { Fragment, memo, type ReactNode } from 'react'
-import { isIsoDate } from '../../../../shared/logs/dates.ts'
+import { isIsoDate } from '../../../../shared/dates.ts'
 import { parseBlocks, parseInline, type Inline } from '../../markdown.ts'
 import { openDate, openTag } from '../../state/panes.ts'
 import { TagChip } from '../TagChip/TagChip.tsx'

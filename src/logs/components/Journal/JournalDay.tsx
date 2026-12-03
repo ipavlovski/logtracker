@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { formatJournalDate, today, weekday } from '../../../../shared/logs/dates.ts'
+import { formatJournalDate, today, weekday } from '../../../../shared/dates.ts'
 import type { EntryDTO } from '../../../../shared/logs/types.ts'
 import { createEntry, pasteAsEntry } from '../../actions.ts'
 import { pasteMedia } from '../../media.ts'

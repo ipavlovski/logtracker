@@ -1,6 +1,6 @@
 import { and, desc, eq, gte, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
-import { isIsoDate } from '../../../shared/logs/dates.ts'
+import { isIsoDate } from '../../../shared/dates.ts'
 import type { DayCount } from '../../../shared/logs/types.ts'
 import { db } from '../../db/logs/client.ts'
 import { entries } from '../../db/logs/content-schema.ts'

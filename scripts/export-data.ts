@@ -3,7 +3,7 @@
 // Safe while the server runs: the databases are read in one snapshot.
 
 import { createWriteStream } from 'node:fs'
-import { today } from '../shared/logs/dates.ts'
+import { today } from '../shared/dates.ts'
 import { DATA_DIR, db, eventsDb } from '../server/db/logs/client.ts'
 import { exportTo } from '../server/logs/lib/transfer/export.ts'
 

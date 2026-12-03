@@ -1,5 +1,5 @@
 import { HTTPException } from 'hono/http-exception'
-import { isIsoDate } from '../../../shared/logs/dates.ts'
+import { isIsoDate } from '../../../shared/dates.ts'
 
 export function bad(message: string): never {
   throw new HTTPException(400, { message })

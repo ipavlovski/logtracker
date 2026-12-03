@@ -1,4 +1,4 @@
-import type { AppInfo, UpdateStatus } from '../../../shared/logs/desktop.ts'
+import type { AppInfo, UpdateStatus } from '../../../shared/desktop.ts'
 import { createStore } from './store.ts'
 
 // Desktop app updates: the updater's status (electron/updater.ts) and whether the Updates window is open.

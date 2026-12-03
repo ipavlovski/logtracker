@@ -4,7 +4,6 @@
   "version": "0.1.0",
   "description": "A library of every chat with the four AIs: Claude, Claude Code, Gemini and Antigravity",
   "type": "module",
-  "packageManager": "pnpm@11.20.0",
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",

@@ -1,4 +1,4 @@
-import { isIsoDate, shiftDate, today } from '../../../shared/logs/dates.ts'
+import { isIsoDate, shiftDate, today } from '../../../shared/dates.ts'
 import { isEmptyQuery, normalizeQuery, parseQuery, queryToString, type Query } from '../../../shared/logs/query.ts'
 import { isUnder, normalizeTag } from '../../../shared/logs/tags.ts'
 import { persistedStore } from './store.ts'
