@@ -315,6 +315,15 @@ function Message({ m, date, turn, flash }: { m: ChatMessage; date: string; turn?
             {stamp(m.ts, date)}
           </time>
         )}
+        {m.images && m.images.length > 0 && (
+          <div className={styles.images}>
+            {m.images.map((name) => (
+              <a key={name} href={`/api/images/${name}`} target="_blank" rel="noreferrer" title="Open full size">
+                <img src={`/api/images/${name}`} alt="Pasted image" loading="lazy" />
+              </a>
+            ))}
+          </div>
+        )}
         {m.text && <ChatMarkdown source={m.text} />}
         {m.attachments?.map((a, i) => <Attachment key={i} a={a} />)}
       </div>

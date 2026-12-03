@@ -63,6 +63,7 @@ export function promptRange(chat: ChatDTO, from: number, count: number) {
       text: m.text,
       ts: m.ts,
       ...(m.attachments?.length && { attachments: m.attachments.map((a) => ({ name: a.name, ...(a.meta && { meta: a.meta }) })) }),
+      ...(m.images?.length && { images: m.images.length }),
       ...(m.tools?.length && { tools: m.tools.map((t) => `${t.name}${t.summary ? `: ${t.summary}` : ''}`) }),
     })
   }

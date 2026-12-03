@@ -21,10 +21,10 @@ export interface ParsedChat {
 export class Transcript {
   readonly messages: ChatMessage[] = []
 
-  user(text: string, ts: number | null, attachments: ChatAttachment[] = []) {
+  user(text: string, ts: number | null, attachments: ChatAttachment[] = [], images: string[] = []) {
     const t = text.trim()
-    if (attachments.length) this.messages.push({ role: 'user', text: t, ts, attachments })
-    else if (t) this.messages.push({ role: 'user', text: t, ts })
+    if (!t && !attachments.length && !images.length) return
+    this.messages.push({ role: 'user', text: t, ts, ...(attachments.length && { attachments }), ...(images.length && { images }) })
   }
 
   text(text: string, ts: number | null) {

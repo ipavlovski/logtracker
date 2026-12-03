@@ -247,6 +247,23 @@ describe('chat import', () => {
     expect(prompts(chat)).toEqual(['Fix the flaky test', 'Now add a regression test'])
   })
 
+  it('keeps images pasted into a prompt and serves them', async () => {
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
+    const image = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: png.toString('base64') } }
+    appendFileSync(ccFile, jsonl(ccUser('', 20, { message: { role: 'user', content: [image, { type: 'text', text: 'Why is this red?' }] } }), ccUser('', 21, { message: { role: 'user', content: [image] } })))
+    expect((await scan())['claude-code']).toMatchObject({ updated: 1 })
+    const chat = await req<ChatDTO>('GET', '/api/chats/claude-code:sess-1')
+    const [withText, alone] = chat.messages.filter((m) => m.images)
+    expect(withText).toMatchObject({ text: 'Why is this red?', images: [expect.stringMatching(/^[0-9a-f]{32}\.png$/)] })
+    expect(alone).toMatchObject({ text: '', images: withText!.images })
+    expect(chat.turns).toBe(4)
+
+    const res = await app.request(`/api/images/${withText!.images![0]}`)
+    expect(res.headers.get('content-type')).toBe('image/png')
+    expect(Buffer.from(await res.arrayBuffer())).toEqual(png)
+    expect((await app.request('/api/images/..%2Fapp.db')).status).toBe(404)
+  })
+
   it('imports an uploaded Gemini Takeout, grouping prompts into chats by time', async () => {
     const act = (prompt: string, min: number, html: string) => ({
       header: 'Gemini Apps',

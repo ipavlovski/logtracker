@@ -1,13 +1,17 @@
 import { createReadStream, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
+import { saveImage } from '../images.ts'
 import { ms, toolCall, Transcript, type ParsedChat } from './chat.ts'
 
 // Claude Code keeps one JSONL transcript per session under ~/.claude/projects/<cwd-slug>/.
 // The desktop app's Code tab writes the same files (under the Windows home) plus a metadata
 // file per session holding the title shown in the app.
 
-type Block = { type: string; text?: string; name?: string; input?: unknown }
+type Block = { type: string; text?: string; name?: string; input?: unknown; source?: { type?: string; media_type?: string; data?: string } }
+
+/** Bumped when parsing changes, so the next scan parses every transcript again (it is part of the source stamp). */
+export const CLAUDE_CODE_PARSE_VERSION = 2
 type Rec = {
   type?: string
   isSidechain?: boolean
@@ -31,15 +35,20 @@ const clean = (s: string) => s.replace(INJECTED, '').replace(PASTED, '')
 // Whole records that are harness chatter rather than prompts.
 const NOISE = /^\s*(<task-notification>|<local-command-|<command-name>|<command-message>|<bash-(input|stdout|stderr)>|\[Request interrupted)/
 
-function promptText(content: string | Block[] | undefined): string {
-  if (typeof content === 'string') return NOISE.test(content) ? '' : clean(content)
-  if (!Array.isArray(content) || content.some((b) => b.type === 'tool_result')) return ''
+/** What the user typed, and the images they pasted (stored, by file name). */
+function prompt(content: string | Block[] | undefined): { text: string; images: string[] } {
+  if (typeof content === 'string') return { text: NOISE.test(content) ? '' : clean(content), images: [] }
+  if (!Array.isArray(content) || content.some((b) => b.type === 'tool_result')) return { text: '', images: [] }
   const parts: string[] = []
+  const images: string[] = []
   for (const b of content) {
     if (b.type === 'text' && b.text && !NOISE.test(b.text)) parts.push(clean(b.text))
-    else if (b.type === 'image') parts.push('[image]')
+    else if (b.type === 'image' && b.source?.type === 'base64' && b.source.data) {
+      const name = saveImage(b.source.data, b.source.media_type ?? '')
+      if (name) images.push(name)
+    }
   }
-  return parts.join('\n\n')
+  return { text: parts.join('\n\n'), images }
 }
 
 /** Titles from the desktop app's session metadata files, keyed by CLI session id. */
@@ -87,7 +96,8 @@ export async function parseClaudeCode(file: string, titles: Map<string, string> 
 
     if (r.type === 'user') {
       if (r.isMeta || r.isCompactSummary || r.origin?.kind === 'system') continue
-      tr.user(promptText(r.message.content), ts)
+      const { text, images } = prompt(r.message.content)
+      tr.user(text, ts, [], images)
       continue
     }
     // Harness-made replies (API errors, usage limits, "No response requested.").

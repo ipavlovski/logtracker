@@ -10,7 +10,7 @@ import { listAntigravity, parseAntigravity } from './antigravity.ts'
 import { oneLine, type ParsedChat } from './chat.ts'
 import { CLAUDE_RENDER_VERSION, isClaudeExport, parseClaudeConversation, parseClaudeExport } from './claudeConversation.ts'
 import { fetchConversation, listConversations, NotSignedInError } from './claudeWeb.ts'
-import { desktopTitles, parseClaudeCode } from './claudeCode.ts'
+import { CLAUDE_CODE_PARSE_VERSION, desktopTitles, parseClaudeCode } from './claudeCode.ts'
 import { isGeminiActivity, parseGeminiActivity } from './geminiTakeout.ts'
 import { antigravityRoots, claudeCodeFiles, claudeDesktopSessionFiles, exportFiles } from './sources.ts'
 import { isZip, withZip, type ZipMember } from '../zip.ts'
@@ -20,7 +20,7 @@ import { isZip, withZip, type ZipMember } from '../zip.ts'
 
 const promptCount = (messages: ChatMessage[]) => messages.filter((m) => m.role === 'user').length
 
-const titleOf = (p: ParsedChat) => oneLine(p.title || p.messages.find((m) => m.role === 'user')!.text, 120)
+const titleOf = (p: ParsedChat) => oneLine(p.title || p.messages.find((m) => m.role === 'user' && m.text)?.text || 'Image', 120)
 
 type Outcome = 'created' | 'updated' | 'unchanged' | 'skipped'
 
@@ -167,7 +167,7 @@ async function doScan(): Promise<ImportReport> {
   const known = storedStamps(files.map((f) => `claude-code:${f.sessionId}`))
   for (const f of files) {
     try {
-      const stamp = stampOf(f.file)
+      const stamp = `v${CLAUDE_CODE_PARSE_VERSION}:${stampOf(f.file)}`
       if (known.get(`claude-code:${f.sessionId}`) === stamp) {
         tally(report, 'claude-code', 'unchanged')
         continue

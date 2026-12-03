@@ -28,6 +28,8 @@ export interface ChatMessage {
   tools?: ChatTool[]
   /** Files sent with a prompt. */
   attachments?: ChatAttachment[]
+  /** Images pasted into a prompt: file names served at /api/images/<name>. */
+  images?: string[]
 }
 
 export interface ChatAttachment {

@@ -10,6 +10,7 @@ import { startAutoScan } from './lib/ai/autoScan.ts'
 import { claudeWebConnected } from './lib/ai/claudeWeb.ts'
 import { deleteChat, getChat, importUpload, listChats, promptDays, scanLocal, sourceCounts } from './lib/ai/importer.ts'
 import { describeSources } from './lib/ai/sources.ts'
+import { readImage } from './lib/images.ts'
 import { publicSettings, saveSettings } from './lib/settings.ts'
 import { bad, defined, notFound, obj, optBool } from './lib/validate.ts'
 
@@ -33,6 +34,11 @@ const api = new Hono()
     return c.json({ days: promptDays(from) })
   })
   .get('/chats/:id', (c) => c.json(getChat(c.req.param('id')) ?? notFound('chat')))
+  // An image pasted into a prompt. Named by a hash of its bytes, so it never changes.
+  .get('/images/:name', (c) => {
+    const img = readImage(c.req.param('name')) ?? notFound('image')
+    return c.body(new Uint8Array(img.bytes), 200, { 'Content-Type': img.type, 'Cache-Control': 'private, max-age=31536000, immutable' })
+  })
   .delete('/chats/:id', (c) => (deleteChat(c.req.param('id')) ? c.json({ ok: true }) : notFound('chat')))
   // Imports every chat found on this machine (Claude Code, Antigravity, claude.ai, exports in Downloads).
   .post('/scan', async (c) => c.json({ report: await scanLocal() }))
