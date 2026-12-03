@@ -13,7 +13,8 @@ The repo is one pnpm workspace:
   by the desktop app's Digital › AI and ai-lib
 
 Logcadence split into logtracker, ai-lib and youtube-lib in October and November 2026 and was merged back on
-2026-12-03, with the history of all four. Stack: TypeScript, React + CSS modules (Vite), Hono, SQLite via drizzle
+2026-12-03, with the history of all four, and released as 0.4.0. The old logtracker repo is archived on GitHub as
+`ipavlovski/logtracker-split`; this repo was `ipavlovski/logcadence`. Stack: TypeScript, React + CSS modules (Vite), Hono, SQLite via drizzle
 (better-sqlite3), Electron; the web apps are Astro. See [PROJECT.md](PROJECT.md) for the product spec.
 
 ## Run
@@ -142,8 +143,9 @@ with an `x-logcadence-capture` header (the protocol's name, which SEO Dashboard 
 to a request to another origin.
 
 **MCP server** (`mcp/`): Claude Desktop can list the logs' tags and categories and rename tags (`list_tags`,
-`list_categories`, `move_tag`) through the running app. `pnpm build:mcp` packs it as `release/logtracker-logs.mcpb`;
-its port setting is 3012 (Logtracker) or 3013 (LogtrackerDev).
+`list_categories`, `move_tag`) through the running app. `pnpm build:mcp` packs it as `release/logtracker-logs.mcpb`,
+installed in Claude Desktop (Settings → Extensions) as **Logtracker logs**; its port setting is 3012 (Logtracker) or
+3013 (LogtrackerDev). After a change to `mcp/`, build it again and reinstall it there.
 
 ## Desktop app
 
@@ -153,9 +155,10 @@ The desktop app (Windows) is Electron around the same code: the main process run
 - **Tray**: closing the window hides it; the app keeps running in the tray, recording and importing. The tray menu opens
   the window, pauses activity recording, turns **Start with Windows** on or off (it then starts hidden) and quits. A
   second launch brings the window back.
-- **Data folder**: `Documents\Logtracker` (Settings shows it). The merged app's first start copied Logtracker's
-  data (`%APPDATA%\Logtracker\data`) and the Logcadence library (`Documents\Logcadence`, or wherever it was) into it,
-  leaving both as they were (`electron/firstRun.ts`, `electron/mergeData.ts`).
+- **Data folder**: `Documents\Logtracker` (Settings shows it; `%APPDATA%\Logtracker\config.json` records it). On a
+  first start the app creates it, and if it finds the split apps' data (`%APPDATA%\Logtracker\data`, a Logcadence
+  library) it copies that in once, leaving the originals as they were (`electron/firstRun.ts`,
+  `electron/mergeData.ts`). On this machine that ran on 2026-12-03, and the old folders have since been deleted.
 - **ai-lib**: claude.ai answers only browsers, so while signed in to claude.ai (Digital → AI) the app fetches claude.ai
   for [ai-lib](apps/ai-lib)'s live sync: it long-polls ai-lib (`127.0.0.1:4430/api/claude-relay/next`) for requests,
   fetches each through its session (GETs of claude.ai's `/api/` paths only) and posts the answers back
@@ -181,9 +184,42 @@ install: `~/apps/logtracker`, a worktree on the local `deploy` branch (`main` st
 | ai-lib | http://ai.localhost | 4430 | `pnpm -C apps/ai-lib dev` (5190) |
 | youtube-lib | http://yt.localhost | 4440 | `pnpm -C apps/youtube-lib dev` (5200) |
 
-`pnpm release:web` (on `dev`, committed) runs both apps' tests, fast-forwards `deploy` to `dev` in the install, installs
-and builds, backs up both databases and restarts both services. Each app's data (`apps/<app>/data/`) stays in the
-install and is never committed. Each has an MCP server for Claude Desktop; see its README.
+`pnpm release:web [ai-lib|youtube-lib]` (on `dev`, committed) runs the apps' tests, fast-forwards `deploy` to `dev` in
+the install, installs and builds, backs up the databases (`data/backups/`, the last 10) and restarts the services.
+Each app's data (`~/apps/logtracker/apps/<app>/data/`) stays in the install and is never committed. The services and
+Caddy sites come from each app's `ops/`; `pnpm setup:web` (`ops/setup-web.sh`) sets the whole install up on a new
+machine. Useful: `systemctl --user status ai-lib youtube-lib`, `journalctl --user -u ai-lib -f`.
+
+Each app has an MCP server for Claude Desktop, entered by hand in `mcpServers` of its config (this machine's Microsoft
+Store build: `%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc\claude_desktop_config.json`). They run from the install
+through `wsl.exe`:
+
+```json
+"ai-lib": {
+  "command": "wsl.exe",
+  "args": ["-d", "Arch", "--", "/home/ip/apps/logtracker/apps/ai-lib/node_modules/.bin/tsx", "/home/ip/apps/logtracker/apps/ai-lib/mcp/server.ts"],
+  "env": { "AILIB_WEB_URL": "http://ai.localhost" }
+},
+"youtube-lib": {
+  "command": "wsl.exe",
+  "args": ["-d", "Arch", "--", "/home/ip/apps/logtracker/apps/youtube-lib/node_modules/.bin/tsx", "/home/ip/apps/logtracker/apps/youtube-lib/mcp/server.ts"],
+  "env": { "YTLIB_WEB_URL": "http://yt.localhost" }
+}
+```
+
+Their tools are listed in each app's README. Claude Desktop picks up a change after it is quit from the tray and
+reopened.
+
+## On this machine
+
+| What | Where |
+| --- | --- |
+| Logtracker (release, auto-updates) | `%LOCALAPPDATA%\Programs\Logtracker`, port 3012, data `Documents\Logtracker` |
+| LogtrackerDev (`pnpm preview`) | `%LOCALAPPDATA%\Programs\LogtrackerDev`, port 3013, data `Documents\LogtrackerDev` |
+| Capture extension | Chrome, loaded unpacked from `%LOCALAPPDATA%\LogtrackerChromeExtension` |
+| Web apps | `~/apps/logtracker` (branch `deploy`): http://ai.localhost (4430), http://yt.localhost (4440) |
+| Claude Desktop MCP | the **Logtracker logs** extension; `ai-lib` and `youtube-lib` in its config |
+| This checkout | `~/projects/logtracker`, branch `dev`; GitHub `ipavlovski/logtracker` |
 
 ## Layout
 
