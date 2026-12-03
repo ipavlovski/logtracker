@@ -1,5 +1,5 @@
 import { api, unwrap } from '../api.ts'
-import { createStore, useStore } from './store.ts'
+import { createStore, useStore } from '../../state/store.ts'
 
 // Content-change notifications. Every successful mutation bumps the revision; views refetch
 // when it changes. A view that applies its own mutations optimistically passes its origin

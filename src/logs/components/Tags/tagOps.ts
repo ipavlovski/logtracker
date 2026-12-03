@@ -1,4 +1,4 @@
-import { createStore } from '../../state/store.ts'
+import { createStore } from '../../../state/store.ts'
 
 // Pending tag operation; the dialog for it is rendered once at the app root.
 

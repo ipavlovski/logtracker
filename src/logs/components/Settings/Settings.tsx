@@ -1,15 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { versionLabel } from '../../../../shared/versions.ts'
 import { HANDLERS } from '../../../../shared/logs/handlers.ts'
 import { formatCombo, paneBindings } from '../../shortcuts.ts'
 import { panesStore, setPaneOpen, type PaneId } from '../../state/panes.ts'
-import { useStore } from '../../state/store.ts'
+import { useStore } from '../../../state/store.ts'
 import { openSettings, prefsStore, setPref, toggleHelp, uiStore, type SettingsSection } from '../../state/ui.ts'
-import { openUpdates, updatesStore } from '../../state/updates.ts'
 import { Modal } from '../Modal/Modal.tsx'
 import styles from './Settings.module.css'
 
-// The Settings window: a section list on the left (General and one per pane), the section's settings on the right.
+// The Logs tab's settings: a section list on the left (General and one per pane), the section's settings on the right.
+// (The app's own settings, theme included, are in src/components/Settings.)
 
 const SECTIONS: { id: SettingsSection; label: string }[] = [
   { id: 'general', label: 'General' },
@@ -26,9 +25,9 @@ export function Settings() {
 function SettingsWindow({ section }: { section: SettingsSection }) {
   const close = () => openSettings(null)
   return (
-    <Modal large className={styles.window} title="Settings" onClose={close}>
+    <Modal large className={styles.window} title="Logs settings" onClose={close}>
       <header className={styles.header}>
-        <h2>Settings</h2>
+        <h2>Logs settings</h2>
         <button onClick={close} title="Close (Esc)" aria-label="Close">
           ✕
         </button>
@@ -51,32 +50,19 @@ function SettingsWindow({ section }: { section: SettingsSection }) {
 }
 
 function General() {
-  const theme = useStore(prefsStore, (s) => s.theme)
   const openHidden = useStore(prefsStore, (s) => s.openHiddenPane)
   return (
     <>
-      {window.desktop && <UpdatesGroup />}
-      <Group title="Appearance">
-        <Row label="Theme">
-          <div className={styles.segmented} role="radiogroup" aria-label="Theme">
-            {(['dark', 'light'] as const).map((t) => (
-              <button key={t} role="radio" aria-checked={theme === t} className={theme === t ? styles.on : ''} onClick={() => setPref('theme', t)}>
-                {t === 'dark' ? '☾ Dark' : '☀ Light'}
-              </button>
-            ))}
-          </div>
-        </Row>
-      </Group>
       <Group title="Panes">
         <Check
           checked={openHidden}
           onChange={(v) => setPref('openHiddenPane', v)}
           label="Open a hidden pane with its focus shortcut"
-          hint={`${formatCombo('mod+2')} restores the tags pane when it is minimized. Off, it leaves the minimized pane alone.`}
+          hint={`${formatCombo('alt+2')} restores the tags pane when it is minimized. Off, it leaves the minimized pane alone.`}
         />
       </Group>
       <Group title="Keyboard">
-        <Row label="Keyboard shortcuts" hint={formatCombo('mod+/')}>
+        <Row label="The Logs tab's keyboard shortcuts" hint={formatCombo('shift+?')}>
           <button
             onClick={() => {
               openSettings(null)
@@ -87,38 +73,23 @@ function General() {
           </button>
         </Row>
       </Group>
-      {window.desktop && <LibraryGroup />}
       <Group title="Data">
-        <Row label="Export the library" hint="Entries, bookmarks, media. An export can be imported into an empty library, e.g. the desktop app.">
+        <Row label="Export the logs" hint="Entries, bookmarks, media. An export can be imported while the logs are empty, e.g. on another computer.">
           <DataExport />
         </Row>
+        {window.desktop && (
+          <Row label="Import an export" hint="Only while the logs are empty. The app restarts into it.">
+            <button onClick={() => void window.desktop!.importLogs()}>Import…</button>
+          </Row>
+        )}
       </Group>
     </>
   )
 }
 
-/** Desktop app only: the open library, and switching to another one (the app restarts into it). */
-function LibraryGroup() {
-  const desktop = window.desktop!
-  const library = useStore(updatesStore, (s) => s.app?.library)
-  return (
-    <Group title="Library">
-      <Row label="Library folder" hint={library}>
-        <button onClick={() => void desktop.showLibraryFolder()}>Show folder</button>
-      </Row>
-      <Row label="Switch library" hint="Opens an existing library, or makes a new one in an empty folder. The app restarts into it.">
-        <button onClick={() => void desktop.openLibrary()}>Open or create…</button>
-      </Row>
-      <Row label="Import an export" hint="Into a new library in an empty folder. The app restarts into it.">
-        <button onClick={() => void desktop.importLibrary()}>Import…</button>
-      </Row>
-    </Group>
-  )
-}
-
 const PHASES = { tables: 'Exporting entries', assets: 'Exporting media' }
 
-/** Browser: plain downloads. Desktop app: a save dialog, with progress (a full library is many GB). */
+/** Browser: plain downloads. Desktop app: a save dialog, with progress (the logs with their media are many GB). */
 function DataExport() {
   const desktop = window.desktop
   const [status, setStatus] = useState('')
@@ -147,27 +118,6 @@ function DataExport() {
       <button onClick={() => run({ assets: false })}>Without media…</button>
       {status && <span className={styles.hint}>{status}</span>}
     </div>
-  )
-}
-
-/** Desktop app only: the installed version and the Updates window; the dot means an update is downloading or ready. */
-function UpdatesGroup() {
-  const { app, status } = useStore(updatesStore, (s) => s)
-  const pending = status?.state === 'available' || status?.state === 'downloading' || status?.state === 'ready'
-  return (
-    <Group title="Updates">
-      <Row label={app ? `Installed ${versionLabel(app.version)}${app.channel === 'dev' ? ' · LogcadenceDev' : ''}` : 'Installed version'} hint={pending ? 'An update is downloading or ready.' : undefined}>
-        <button
-          onClick={() => {
-            openSettings(null)
-            openUpdates(true)
-          }}
-        >
-          {pending && <i className={styles.dot} />}
-          Updates and releases
-        </button>
-      </Row>
-    </Group>
   )
 }
 

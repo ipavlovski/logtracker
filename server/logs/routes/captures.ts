@@ -38,11 +38,11 @@ function parseCapture(v: unknown): CaptureRequest {
 }
 
 export const captureRoutes = new Hono()
-  .get('/capture/ping', (c) => c.json({ app: 'logcadence' }))
+  .get('/capture/ping', (c) => c.json({ app: 'logtracker' }))
   .post(
     '/capture',
     async (c, next) => {
-      if (!c.req.header(CAPTURE_HEADER)) bad(`captures come from the Logcadence extension (missing ${CAPTURE_HEADER})`)
+      if (!c.req.header(CAPTURE_HEADER)) bad(`captures come from the Logtracker capture extension (missing ${CAPTURE_HEADER})`)
       await next()
     },
     validator('json', parseCapture),

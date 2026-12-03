@@ -2,7 +2,7 @@ import { useEffect, type CSSProperties } from 'react'
 import type { CategoryInfo } from '../../../shared/logs/types.ts'
 import { api, unwrap } from '../api.ts'
 import { useRevision } from './bus.ts'
-import { createStore, useStore } from './store.ts'
+import { createStore, useStore } from '../../state/store.ts'
 
 // One shared copy of the categories (in display order, with counts), refetched once per content revision.
 

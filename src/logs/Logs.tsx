@@ -1,5 +1,4 @@
 import { Fragment, useEffect } from 'react'
-import { versionLabel } from '../../shared/versions.ts'
 import { Modal } from './components/Modal/Modal.tsx'
 import { NewEntryDialog } from './components/NewEntryDialog/NewEntryDialog.tsx'
 import { Pane } from './components/Pane/Pane.tsx'
@@ -8,38 +7,38 @@ import { AppShortcuts } from './components/Shortcuts/Shortcuts.tsx'
 import { Splitter } from './components/Splitter/Splitter.tsx'
 import { Spotlight } from './components/Spotlight/Spotlight.tsx'
 import { TagOpDialog } from './components/Tags/TagOpDialog.tsx'
-import { Updates } from './components/Updates/Updates.tsx'
 import { BINDINGS, EDITOR_KEYS, formatCombo, handleGlobalKey } from './shortcuts.ts'
 import { panesStore, PANES } from './state/panes.ts'
-import { useStore } from './state/store.ts'
+import { useStore } from '../state/store.ts'
+import { watchServerChanges } from './state/bus.ts'
 import { openSettings, openSpotlight, prefsStore, toggleHelp, toggleImageMode, uiStore } from './state/ui.ts'
-import { updatesStore } from './state/updates.ts'
-import styles from './App.module.css'
+import styles from './Logs.module.css'
 
-export function App() {
+// The Logs tab (logcadence, merged in): the canvas and tags panes, with search, image mode and the Logs settings in a
+// bar above them. The app shows one tab at a time, so the logs' keyboard shortcuts and their live updates from the
+// server run only while this tab is open.
+
+// Changes made elsewhere (the MCP server, the capture extension) reach the open panes; started once, on first open.
+let watching = false
+
+export function Logs() {
   const open = useStore(panesStore, (s) => s.open)
   const weights = useStore(panesStore, (s) => s.weights)
-  const theme = useStore(prefsStore, (s) => s.theme)
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    // The desktop app's window buttons sit on the top bar, so they take its colors.
-    const css = getComputedStyle(document.documentElement)
-    void window.desktop?.setTitleBarColors({ color: css.getPropertyValue('--bg-2').trim(), symbolColor: css.getPropertyValue('--text-muted').trim() })
-  }, [theme])
-
-  useEffect(() => {
+    if (!watching) watchServerChanges()
+    watching = true
     window.addEventListener('keydown', handleGlobalKey)
     return () => window.removeEventListener('keydown', handleGlobalKey)
   }, [])
 
   return (
-    <div className={styles.app}>
-      {/* In the desktop app this is also the window's title bar: drag it to move the window, double-click to maximize. */}
-      <header className={styles.topBar}>
+    <div className={styles.logs}>
+      <header className={styles.toolbar}>
         <SearchBox />
         <div className={styles.actions}>
           <ImageModeButton />
+          <HelpButton />
           <SettingsButton />
         </div>
       </header>
@@ -61,8 +60,6 @@ export function App() {
       <Toast />
       <Settings />
       <AppShortcuts />
-      <Updates />
-      <UpdatePrompt />
     </div>
   )
 }
@@ -131,36 +128,29 @@ function Help() {
           </div>
         ))}
       </section>
-      <p className={styles.helpNote}>Browsers reserve Ctrl+W / Ctrl+N / Ctrl+T / Ctrl+Tab / Ctrl+1…; use the Alt variants on the web where there are some. The desktop app gets the Ctrl ones.</p>
+      <p className={styles.helpNote}>These work while the Logs tab is open. Ctrl+1…9 switch the app's tabs, Ctrl+, opens its Settings and Ctrl+/ lists its shortcuts. Browsers reserve Ctrl+W / Ctrl+N / Ctrl+T / Ctrl+Tab; use the Alt variants on the web where there are some.</p>
     </Modal>
   )
 }
 
-/** Opens Settings (theme, shortcuts, updates…); the dot means an update is downloading or ready. */
-function SettingsButton() {
-  const state = useStore(updatesStore, (s) => s.status?.state)
-  const pending = state === 'available' || state === 'downloading' || state === 'ready'
+/** The logs' shortcuts (shift+?). */
+function HelpButton() {
   return (
-    <button className={styles.iconButton} onClick={() => openSettings('general')} title={pending ? 'Settings (Ctrl+,): an update is downloading or ready' : 'Settings (Ctrl+,)'} aria-label="Settings">
-      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <circle cx="12" cy="12" r="3" />
-        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-      </svg>
-      {pending && <i className={styles.badge} />}
+    <button className={styles.iconButton} onClick={() => toggleHelp()} title={`The Logs tab's keyboard shortcuts (${formatCombo('shift+?')})`} aria-label="Logs keyboard shortcuts">
+      ?
     </button>
   )
 }
 
-/** Desktop app only: offers a restart once an update has downloaded (it also installs on quit). */
-
-function UpdatePrompt() {
-  const status = useStore(updatesStore, (s) => s.status)
-  if (status?.state !== 'ready') return null
+/** Opens the Logs settings (panes, shortcuts, export and import); the app's own are in its top bar. */
+function SettingsButton() {
   return (
-    <div className={styles.update} role="status">
-      Version {versionLabel(status.version)} is ready.
-      <button onClick={() => window.desktop!.installUpdate()}>Restart to update</button>
-    </div>
+    <button className={styles.iconButton} onClick={() => openSettings('general')} title="Logs settings" aria-label="Logs settings">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <circle cx="12" cy="12" r="3" />
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+      </svg>
+    </button>
   )
 }
 

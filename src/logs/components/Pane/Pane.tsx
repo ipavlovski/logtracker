@@ -19,7 +19,7 @@ import {
   tabQuery,
   type PaneId,
 } from '../../state/panes.ts'
-import { useStore } from '../../state/store.ts'
+import { useStore } from '../../../state/store.ts'
 import { setFind, uiStore } from '../../state/ui.ts'
 import { Calendar } from '../Calendar/Calendar.tsx'
 import { JournalDay } from '../Journal/JournalDay.tsx'

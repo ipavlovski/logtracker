@@ -5,7 +5,7 @@ import { ytWatches } from '../../db/schema.ts'
 import { isZip, withZip } from '../zip.ts'
 import type { ChromeVisit } from './chrome.ts'
 
-// YouTube history, kept apart from logcadence's YouTube tab (videos saved to playlists and annotated): what was
+// YouTube history, kept apart from youtube-lib (apps/youtube-lib: videos saved to playlists and annotated): what was
 // watched. It comes from Chrome visits to watch pages (no channel: filled in from YouTube's oEmbed, which needs no API
 // key) and from Google Takeout's watch history (YouTube and YouTube Music → history, JSON), which has channels.
 

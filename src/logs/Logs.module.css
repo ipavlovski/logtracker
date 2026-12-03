@@ -1,34 +1,26 @@
-.app {
+.logs {
   display: flex;
   flex-direction: column;
   height: 100%;
 }
 
-.topBar {
+/* Under the app's top bar: search, image mode, help and the Logs settings. */
+.toolbar {
   position: relative;
   display: flex;
   align-items: center;
   gap: 16px;
-  height: var(--topbar-h);
+  height: 38px;
   flex: none;
-  /* The desktop app draws its window buttons over the bar's right end (titlebar-area-* covers the rest); the web
-     app has no such area, so the fallbacks leave the plain 12px. */
-  padding: 0 calc(12px + 100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)) 0 12px;
+  padding: 0 12px;
   /* No line under it: the bar and the panes' tab bars read as one band. */
   background: var(--bg-2);
   font-size: 12px;
-  -webkit-app-region: drag;
   user-select: none;
 }
 
-/* Clicks reach the bar's controls instead of moving the window. */
-.topBar button,
-.topBar input {
-  -webkit-app-region: no-drag;
-}
-
-/* Centered on the window (not on the bar's padded inside), narrowing to leave room for both ends. */
-.topBar .search {
+/* Centered on the window, narrowing to leave room for the buttons. */
+.toolbar .search {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
@@ -63,7 +55,7 @@
   margin-left: auto;
 }
 
-.topBar button {
+.toolbar button {
   border: 1px solid var(--border);
   background: none;
   color: var(--text-muted);
@@ -72,7 +64,7 @@
   height: 26px;
 }
 
-.topBar .iconButton {
+.toolbar .iconButton {
   position: relative;
   display: grid;
   place-items: center;
@@ -83,25 +75,14 @@
   padding: 0;
 }
 
-.topBar .toggleOn {
+.toolbar .toggleOn {
   /* After .iconButton: on, the image button takes the accent. */
   border-color: var(--accent);
   background: var(--selection);
   color: var(--text);
 }
 
-
-.badge {
-  position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-.topBar button:hover {
+.toolbar button:hover {
   color: var(--text);
   border-color: var(--accent);
 }
@@ -169,27 +150,3 @@
   font-size: 12.5px;
 }
 
-.update {
-  position: fixed;
-  bottom: 16px;
-  right: 16px;
-  z-index: 300;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  background: var(--surface);
-  border: 1px solid var(--accent);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 8px 8px 8px 14px;
-  box-shadow: var(--shadow);
-  font-size: 12.5px;
-}
-
-.update button {
-  border: 1px solid var(--accent);
-  background: none;
-  border-radius: var(--radius);
-  padding: 3px 10px;
-  color: var(--accent);
-}

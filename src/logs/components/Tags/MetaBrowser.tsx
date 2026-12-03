@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { ancestors, buildTagTree, type TagTreeNode } from '../../../../shared/logs/tags.ts'
 import { openTag } from '../../state/panes.ts'
-import { useStore } from '../../state/store.ts'
+import { useStore } from '../../../state/store.ts'
 import { useAllTags } from '../../state/tags.ts'
 import { prefsStore, setPref } from '../../state/ui.ts'
 import { mark } from '../Markdown/Markdown.tsx'

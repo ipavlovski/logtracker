@@ -16,8 +16,8 @@ import { isGeminiActivity, parseGeminiActivity } from './geminiTakeout.ts'
 import { antigravityRoots, claudeCodeFiles, claudeDesktopSessionFiles, exportFiles } from './sources.ts'
 
 // The AI history: every chat found on this machine (Claude Code, Antigravity, claude.ai, Gemini Takeout), kept as what
-// it was (source, model, title, when each prompt was sent) rather than its transcript, which logcadence's AI tab keeps.
-// The sources and parsers are the same as logcadence's (copied, not shared: the two apps are separate projects).
+// it was (source, model, title, when each prompt was sent) rather than its transcript, which ai-lib (apps/ai-lib,
+// ai.localhost) keeps. The sources and parsers are the same as ai-lib's.
 
 type Outcome = 'created' | 'updated' | 'unchanged' | 'skipped'
 
@@ -49,8 +49,16 @@ const PROMPT_CHARS = 1000
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
-/** The chat in logcadence's AI tab. */
-export const logcadenceUrl = (id: string) => `logcadence://ai/${encodeURIComponent(id)}`
+// ai-lib names the sources by app (claude-chat, gemini-code…); its chat ids are `source:externalId` as here.
+const AI_LIB_SOURCE: Record<ChatSource, string> = { claude: 'claude-chat', 'claude-code': 'claude-code', gemini: 'gemini-chat', antigravity: 'gemini-code' }
+const AI_LIB_URL = process.env.AI_LIB_WEB_URL ?? 'http://ai.localhost'
+
+/** The chat in ai-lib, with its transcript. */
+export function aiLibUrl(id: string) {
+  const i = id.indexOf(':')
+  const source = AI_LIB_SOURCE[id.slice(0, i) as ChatSource] ?? id.slice(0, i)
+  return `${AI_LIB_URL}/?chat=${encodeURIComponent(`${source}:${id.slice(i + 1)}`)}`
+}
 
 export function upsertChat(p: ParsedChat, stamp: string | null = null): Outcome {
   const prompts = p.messages.filter((m) => m.role === 'user')
@@ -278,7 +286,7 @@ const toDTO = (r: typeof aiChats.$inferSelect): AiChatDTO => ({
   url: sourceUrl(r.source, r.externalId),
   appUrl: r.appUrl,
   prompts: r.prompts ?? [],
-  logcadenceUrl: logcadenceUrl(r.id),
+  aiLibUrl: aiLibUrl(r.id),
   projectId: r.projectId,
 })
 

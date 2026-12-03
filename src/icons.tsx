@@ -18,6 +18,12 @@ export const TAB_ICONS: Record<TabId, ReactNode> = {
       <rect x="3.5" y="15.5" width="7" height="5" rx="1.5" />
     </Icon>
   ),
+  logs: (
+    <Icon>
+      <path d="M6 3.5h11.5a1.5 1.5 0 0 1 1.5 1.5v14a1.5 1.5 0 0 1-1.5 1.5H6z" />
+      <path d="M6 3.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2M9.5 8.5h6M9.5 12h6M9.5 15.5h3.5" />
+    </Icon>
+  ),
   checklists: (
     <Icon>
       <path d="m4 7 2 2 4-4M4 16l2 2 4-4M13 7.5h7M13 16.5h7" />

@@ -60,7 +60,7 @@ const running = () => out('tasklist.exe', ['/FI', `IMAGENAME eq ${EXE}`, '/NH'],
 const wasRunning = running()
 if (wasRunning) {
   // Without /F, taskkill asks the app to close (it lives in the tray, so it quits rather than hides): the activity
-  // recorder is flushed and the database closed.
+  // recorder and the journal mirror are flushed and the databases closed.
   step('closing the running LogtrackerDev')
   out('taskkill.exe', ['/IM', EXE], { ...winOpts, ok: true })
   const deadline = Date.now() + 20_000
@@ -81,6 +81,16 @@ if (WSL) {
   run('rsync', [`${built}/${EXE}`, `${target}/${EXE}`])
 } else {
   const r = out('robocopy', [built, target, '/MIR', '/NFL', '/NDL', '/NJH', '/NJS', '/NP'], { ok: true })
+  if (r.includes('ERROR')) throw new Error(r)
+}
+
+// The capture extension (extension/), where Chrome on Windows can load it unpacked (a WSL path doesn't load
+// reliably). After a change, its reload button on chrome://extensions picks it up.
+const extension = path.join(localAppData, 'LogtrackerChromeExtension')
+step(`copying the Chrome extension to ${WSL ? `${out('wslpath', ['-w', localAppData])}\\LogtrackerChromeExtension` : extension}`)
+if (WSL) run('rsync', ['-r', '--delete', 'extension/', `${extension}/`])
+else {
+  const r = out('robocopy', ['extension', extension, '/MIR', '/NFL', '/NDL', '/NJH', '/NJS', '/NP'], { ok: true })
   if (r.includes('ERROR')) throw new Error(r)
 }
 

@@ -15,7 +15,7 @@ import styles from './Digital.module.css'
 // The Digital activity tab: what happened on screen, by day. Chrome history (timestamp, title, url) read from Chrome's
 // own History files; YouTube videos watched (timestamp, channel, title, url), from those visits and Takeout's watch
 // history; AI chats (timestamp, AI/model, title and every prompt; the title and each prompt open the chat in its app,
-// Claude Desktop or Antigravity, and a logcadence:// link opens it in logcadence's AI tab). Chrome and AI scan in the
+// Claude Desktop or Antigravity, and a transcript link opens it in ai-lib, at ai.localhost). Chrome and AI scan in the
 // background every 15 minutes; Scan does it now. Each row can be tagged with a project.
 
 type View = 'chrome' | 'youtube' | 'ai'
@@ -280,8 +280,8 @@ function AiTable({ range, bump, prompts }: { range: Range; bump: number; prompts
                 </OpenInApp>
               </td>
               <td className={styles.url}>
-                <a className={tab.link} href={c.logcadenceUrl} title="Open in logcadence">
-                  logcadence
+                <a className={tab.link} href={c.aiLibUrl} title="Open the transcript in ai-lib (ai.localhost)">
+                  transcript
                 </a>
                 {c.url && (
                   <>

@@ -1,11 +1,11 @@
-import { createStore, persistedStore } from './store.ts'
+import { createStore, persistedStore } from '../../state/store.ts'
 
 // Folded journal entries (only their title and tags show), by entry id. Kept per browser, like the other view
 // preferences; the oldest folds are dropped past MAX so the list can't grow without bound.
 
 const MAX = 5000
 
-export const foldStore = persistedStore<{ folded: string[] }>('fold.v1', { folded: [] }, (s) => {
+export const foldStore = persistedStore<{ folded: string[] }>('logs.fold.v1', { folded: [] }, (s) => {
   const folded = (s as { folded?: unknown })?.folded
   return { folded: Array.isArray(folded) ? folded.filter((x): x is string => typeof x === 'string') : [] }
 })

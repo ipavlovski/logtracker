@@ -149,7 +149,7 @@ function guardNavigation(wc: WebContents) {
 }
 
 /** No menu bar (the page's top bar is the title bar): the view shortcuts are handled here instead. Ctrl+0 is the
- *  page's (the Map tab), so resetting the zoom is Ctrl+Shift+0. The page's Ctrl+/ list shows these too. */
+ *  page's (its tenth tab), so resetting the zoom is Ctrl+Shift+0. The page's Ctrl+/ list shows these too. */
 function viewShortcuts(wc: WebContents) {
   wc.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown' || input.alt || input.meta) return

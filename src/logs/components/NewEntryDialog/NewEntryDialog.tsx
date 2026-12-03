@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { isIsoDate } from '../../../../shared/dates.ts'
 import { createEntry } from '../../actions.ts'
-import { useStore } from '../../state/store.ts'
+import { useStore } from '../../../state/store.ts'
 import { openNewEntry, uiStore, type NewEntryDefaults } from '../../state/ui.ts'
 import { AutoTextarea } from '../AutoTextarea/AutoTextarea.tsx'
 import { CategoryPicker } from '../CategoryPicker/CategoryPicker.tsx'

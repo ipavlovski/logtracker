@@ -1,5 +1,5 @@
 import { MODS, type Mod } from '../shortcutKeys.ts'
-import { persistedStore } from './store.ts'
+import { persistedStore } from '../../state/store.ts'
 
 // Shortcuts canvas tab: the app shown and the modifier layer toggled on (held keys override it).
 
@@ -8,7 +8,7 @@ interface ShortcutsState {
   mods: Mod[]
 }
 
-export const shortcutsStore = persistedStore<ShortcutsState>('shortcuts.v1', { app: null, mods: [] }, (s) => {
+export const shortcutsStore = persistedStore<ShortcutsState>('logs.shortcuts.v1', { app: null, mods: [] }, (s) => {
   const o = (s ?? {}) as Partial<ShortcutsState>
   return {
     app: typeof o.app === 'string' ? o.app : null,

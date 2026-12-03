@@ -150,7 +150,7 @@ export interface AiPrompt {
   text: string
 }
 
-/** One chat in the AI history: what it was and its prompts, not its transcript (that stays in logcadence). */
+/** One chat in the AI history: what it was and its prompts, not its transcript (that is in ai-lib). */
 export interface AiChatDTO {
   id: string
   source: ChatSource
@@ -166,8 +166,8 @@ export interface AiChatDTO {
   appUrl: string | null
   /** The prompts, in order; empty until a chat imported before prompts were kept is scanned again. */
   prompts: AiPrompt[]
-  /** The same chat in logcadence's AI tab (both apps key chats as `source:externalId`). */
-  logcadenceUrl: string
+  /** The same chat in ai-lib (ai.localhost), with its transcript. */
+  aiLibUrl: string
   /** The project it is tagged with (Projects), if any. */
   projectId: string | null
 }

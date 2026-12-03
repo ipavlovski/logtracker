@@ -1,13 +1,13 @@
 // Shared by the background worker and the popup.
 
 /**
- * Where captures go. Logcadence listens on 3002, LogcadenceDev (pnpm preview) on 3003; videos (YouTube, TikTok,
- * Instagram) go to SEO Dashboard (../seo-dashboard) instead: 3010, or 3011 for SeoDashboardDev. `id` is what the
- * app's /api/capture/ping answers.
+ * Where captures go: Logtracker's Logs tab, on 3012, or 3013 for LogtrackerDev (pnpm preview); videos (YouTube,
+ * TikTok, Instagram) go to SEO Dashboard (../seo-dashboard) instead: 3010, or 3011 for SeoDashboardDev. `api` is
+ * where the app takes captures (POST <api>/capture), and `id` is what its <api>/capture/ping answers.
  */
 export const APPS = {
-  logcadence: { id: 'logcadence', name: 'Logcadence', key: 'port', ports: { 3002: 'Logcadence', 3003: 'LogcadenceDev' }, defaultPort: 3002 },
-  seo: { id: 'seo-dashboard', name: 'SEO Dashboard', key: 'seoPort', ports: { 3010: 'SEO Dashboard', 3011: 'SeoDashboardDev' }, defaultPort: 3010 },
+  logs: { id: 'logtracker', name: 'Logtracker', api: '/api/logs', key: 'port', ports: { 3012: 'Logtracker', 3013: 'LogtrackerDev' }, defaultPort: 3012 },
+  seo: { id: 'seo-dashboard', name: 'SEO Dashboard', api: '/api', key: 'seoPort', ports: { 3010: 'SEO Dashboard', 3011: 'SeoDashboardDev' }, defaultPort: 3010 },
 }
 
 const VIDEO_HOST = /(^|\.)(youtube\.com|youtu\.be|tiktok\.com|instagram\.com)$/i
@@ -23,7 +23,7 @@ export function isVideoSite(url) {
 }
 
 /** The app a page's captures go to. */
-export const appFor = (url) => (isVideoSite(url) ? APPS.seo : APPS.logcadence)
+export const appFor = (url) => (isVideoSite(url) ? APPS.seo : APPS.logs)
 
 export async function getPort(app) {
   const { [app.key]: port } = await chrome.storage.local.get(app.key)
@@ -33,7 +33,7 @@ export async function getPort(app) {
 export const setPort = (app, port) => chrome.storage.local.set({ [app.key]: port })
 
 /**
- * Sites with a handler in Logcadence (shared/handlers.ts there decides what a capture is; this list is how the
+ * Sites with a handler in the Logs tab (shared/logs/handlers.ts there decides what a capture is; this list is how the
  * extension captures and reads each, in background.js). A page none of them match is captured as what's on screen.
  */
 export const HANDLERS = [

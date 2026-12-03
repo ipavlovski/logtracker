@@ -7,6 +7,7 @@ import { Comms } from './components/Comms/Comms.tsx'
 import { Dashboard } from './components/Dashboard/Dashboard.tsx'
 import { Digital } from './components/Digital/Digital.tsx'
 import { Finance } from './components/Finance/Finance.tsx'
+import { Logs } from './logs/Logs.tsx'
 import { Settings } from './components/Settings/Settings.tsx'
 import { Shortcuts } from './components/Shortcuts/Shortcuts.tsx'
 import { Tasks } from './components/Tasks/Tasks.tsx'
@@ -29,6 +30,7 @@ const MapTab = lazy(() => import('./components/Map/MapTab.tsx').then((m) => ({ d
 
 const VIEWS: Record<TabId, ComponentType> = {
   dashboard: Dashboard,
+  logs: Logs,
   checklists: Checklists,
   tasks: Tasks,
   calendar: Calendar,

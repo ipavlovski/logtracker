@@ -1,7 +1,7 @@
 import { appFor, getPort, handlerOf, isVideoSite, setPort } from './common.js'
 
 // The toolbar popup: what the page is, where it can go, and which app (port) captures are sent to: SEO Dashboard for
-// YouTube, TikTok and Instagram pages, Logcadence for the rest. The capture itself runs in the background worker, so
+// YouTube, TikTok and Instagram pages, Logtracker for the rest. The capture itself runs in the background worker, so
 // it finishes even if the popup closes.
 
 const $ = (id) => document.getElementById(id)

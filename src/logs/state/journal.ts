@@ -1,4 +1,4 @@
-import { createStore } from './store.ts'
+import { createStore } from '../../state/store.ts'
 
 // Where the journal "cursor" is (last focused entry), used to inherit the category and tags for new entries,
 // and pending requests to reveal an entry/node once its day has loaded.

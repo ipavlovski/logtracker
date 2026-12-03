@@ -1,4 +1,4 @@
-// Logcadence capture: screenshots the page and POSTs it, with its url, title and icon, to the Logcadence app's API
+// Logtracker capture: screenshots the page and POSTs it, with its url, title and icon, to the Logtracker app's Logs API
 // on 127.0.0.1 (server/routes/captures.ts), which makes it an entry of today's journal. Pages of a site with a handler (common.js) get
 // more: a Reddit post is one screenshot of the whole post (scrolled through and stitched) with its subreddit, score
 // and so on; a Marketplace listing comes with its price, condition, location and seller. Any other page is what is
@@ -8,6 +8,7 @@
 import { appFor, getPort, handlerOf, isVideoSite } from './common.js'
 
 // The server refuses captures without it (a web page can't send it).
+// The capture protocol's header, which SEO Dashboard checks too: kept from when the Logs tab was Logcadence.
 const HEADER = 'x-logcadence-capture'
 
 // Chrome allows two captureVisibleTab calls a second.
@@ -17,7 +18,7 @@ const MAX_HEIGHT = 30000
 const THUMB_WIDTH = 640
 const QUALITY = 0.9
 
-// ── talking to Logcadence ──────────────────────────────────────────────────
+// ── talking to Logtracker ──────────────────────────────────────────────────
 
 /** Whether the app that `url`'s captures go to is running. */
 async function ping(url) {
@@ -25,7 +26,7 @@ async function ping(url) {
   const port = await getPort(app)
   const out = { port, name: app.ports[port], ok: false }
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/api/capture/ping`)
+    const res = await fetch(`http://127.0.0.1:${port}${app.api}/capture/ping`)
     return { ...out, ok: res.ok && (await res.json()).app === app.id }
   } catch {
     return out
@@ -37,7 +38,7 @@ async function send(body) {
   const port = await getPort(app)
   let res
   try {
-    res = await fetch(`http://127.0.0.1:${port}/api/capture`, { method: 'POST', headers: { 'content-type': 'application/json', [HEADER]: '1' }, body: JSON.stringify(body) })
+    res = await fetch(`http://127.0.0.1:${port}${app.api}/capture`, { method: 'POST', headers: { 'content-type': 'application/json', [HEADER]: '1' }, body: JSON.stringify(body) })
   } catch {
     throw new Error(`${app.ports[port]} isn't running (nothing on port ${port})`)
   }
@@ -221,7 +222,7 @@ function preparePost() {
     if (el.contains(node) || node.contains(el)) continue
     const pos = getComputedStyle(node).position
     if (pos !== 'fixed' && pos !== 'sticky') continue
-    node.dataset.logcadenceHidden = node.style.visibility
+    node.dataset.captureHidden = node.style.visibility
     node.style.setProperty('visibility', 'hidden', 'important')
   }
   const r = el.getBoundingClientRect()
@@ -276,9 +277,9 @@ function scrollToY(y) {
 }
 
 function restorePage(y) {
-  for (const node of document.querySelectorAll('[data-logcadence-hidden]')) {
-    node.style.visibility = node.dataset.logcadenceHidden
-    delete node.dataset.logcadenceHidden
+  for (const node of document.querySelectorAll('[data-capture-hidden]')) {
+    node.style.visibility = node.dataset.captureHidden
+    delete node.dataset.captureHidden
   }
   window.scrollTo(scrollX, y)
   document.documentElement.style.removeProperty('scroll-behavior')
@@ -286,7 +287,7 @@ function restorePage(y) {
 
 // ── wiring ─────────────────────────────────────────────────────────────────
 
-// SEO Dashboard answers with kind 'video'; Logcadence with the capture's handler.
+// SEO Dashboard answers with kind 'video'; Logtracker with the capture's handler.
 const describe = (r) =>
   r.kind === 'video'
     ? `${r.created ? 'Saved to' : 'Updated in'} SEO Dashboard`

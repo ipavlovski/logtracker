@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import type { TagInfo } from '../../../shared/logs/types.ts'
 import { api, unwrap } from '../api.ts'
 import { useRevision } from './bus.ts'
-import { createStore, useStore } from './store.ts'
+import { createStore, useStore } from '../../state/store.ts'
 
 // One shared copy of the tag list (for autocomplete, the tree and the spotlight),
 // refetched once per content revision no matter how many components use it.

@@ -1,7 +1,7 @@
 import { isIsoDate, shiftDate, today } from '../../../shared/dates.ts'
 import { isEmptyQuery, normalizeQuery, parseQuery, queryToString, type Query } from '../../../shared/logs/query.ts'
 import { isUnder, normalizeTag } from '../../../shared/logs/tags.ts'
-import { persistedStore } from './store.ts'
+import { persistedStore } from '../../state/store.ts'
 
 // Two panes (canvas | tags), each with tabs. A tab is identified by its location key; the first tab of each pane
 // is its primary tab, which always exists and cannot be closed.
@@ -176,7 +176,7 @@ export function revivePanes(stored: unknown): PanesState {
   return next
 }
 
-export const panesStore = persistedStore<PanesState>('panes.v1', initial, revivePanes)
+export const panesStore = persistedStore<PanesState>('logs.panes.v1', initial, revivePanes)
 
 /** Changes a pane's state; the canvas also remembers the day tab it last showed. */
 function update(pane: PaneId, fn: (p: PaneState, s: PanesState) => PaneState) {

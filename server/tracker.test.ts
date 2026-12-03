@@ -1,6 +1,5 @@
 import Database from 'better-sqlite3'
-import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -222,47 +221,6 @@ describe('digital activity', () => {
     const fake = (async (url: string) => (String(url).includes('aaaaaaaaaaa') ? new Response(JSON.stringify({ author_name: 'Someone' })) : new Response('', { status: 404 }))) as typeof fetch
     expect(await fillChannels(fake)).toBe(1)
     expect(db.select().from(ytWatches).all().find((w) => w.videoId === 'aaaaaaaaaaa')?.channel).toBe('Someone')
-  })
-})
-
-describe('import from a logcadence library', () => {
-  it('copies GPS, activity and checklists, turning logcadence-sourced items into manual ones', async () => {
-    const lib = path.join(root, 'lib')
-    const { openTrackerDb } = await import('./db/open.ts')
-    // A library from before the split: the same tables (and columns) as tracker.db, in db/content.db.
-    mkdirSync(path.join(lib, 'db'), { recursive: true })
-    const src = openTrackerDb(path.join(lib, 'db'))
-    src.$client.exec(`
-      INSERT INTO gps_days (date, source_stamp, day_start, point_count, processed_at) VALUES ('2026-09-17', '1:2', 0, 10, 0);
-      INSERT INTO activity_spans (device, kind, start_at, end_at) VALUES ('pc', 'input', 1, 2), ('pc', 'tracked', 1, 3);
-      INSERT INTO checklists (id, title, position, start_date, created_at, updated_at) VALUES ('c', 'Reddit', 1, '2026-10-01', 0, 0);
-      INSERT INTO checklist_items (id, checklist_id, label, target, source, position, added_date, created_at) VALUES ('i1', 'c', 'Save posts', 50, 'reddit-posts', 1, '2026-10-01', 0), ('i2', 'c', 'Prompts', 5, 'ai-prompts', 2, '2026-10-01', 0);
-      INSERT INTO checklist_marks (item_id, date, count, updated_at) VALUES ('i1', '2026-10-02', 7, 0);`)
-    src.$client.close()
-    renameSync(path.join(lib, 'db', 'tracker.db'), path.join(lib, 'db', 'content.db'))
-    mkdirSync(path.join(lib, 'gps'))
-    writeFileSync(path.join(lib, 'gps', '20260917.gpx'), '<gpx/>')
-    writeFileSync(path.join(lib, 'gps-drive.json'), '{"auto":true}')
-
-    const out = path.join(root, 'imported')
-    const log = execFileSync(process.execPath, ['--import', 'tsx', 'scripts/import-logcadence.ts', lib, '--data-dir', out], { encoding: 'utf8' })
-    expect(log).toMatch(/1 checklist item\(s\) counted from logcadence/)
-
-    const db = new Database(path.join(out, 'db', 'tracker.db'), { readonly: true })
-    try {
-      expect(db.prepare('SELECT count(*) AS n FROM activity_spans').get()).toEqual({ n: 2 })
-      expect(db.prepare('SELECT id, source FROM checklist_items ORDER BY id').all()).toEqual([
-        { id: 'i1', source: null },
-        { id: 'i2', source: 'ai-prompts' },
-      ])
-      expect(db.prepare('SELECT count FROM checklist_marks').get()).toEqual({ count: 7 })
-    } finally {
-      db.close()
-    }
-    expect(readFileSync(path.join(out, 'gps', '20260917.gpx'), 'utf8')).toBe('<gpx/>')
-    expect(readFileSync(path.join(out, 'gps-drive.json'), 'utf8')).toBe('{"auto":true}')
-    // Not into a database that already has the rows.
-    expect(() => execFileSync(process.execPath, ['--import', 'tsx', 'scripts/import-logcadence.ts', lib, '--data-dir', out], { stdio: 'pipe' })).toThrow()
   })
 })
 

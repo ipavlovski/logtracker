@@ -1,5 +1,5 @@
 import type { PaneId } from './panes.ts'
-import { createStore, persistedStore } from './store.ts'
+import { createStore, persistedStore } from '../../state/store.ts'
 
 export type SpotlightMode = 'tags' | 'search'
 export type SettingsSection = 'general' | 'journal' | PaneId
@@ -64,23 +64,23 @@ export function notify(message: string) {
 }
 
 // Viewer preferences that survive reloads.
+// (The theme is the app's: src/state/ui.ts.)
 interface Prefs {
-  theme: 'dark' | 'light'
   /** Tags pane: list archived entries/nodes (greyed out). */
   showArchived: boolean
   /** Tags pane: a tag view includes entries of its sub-tags. */
   includeSubtags: boolean
   /** Expanded paths in the tag tree. */
   expanded: string[]
-  /** The tags pane's focus shortcut (ctrl+2) restores it when minimized; off, the shortcut skips it while minimized. */
+  /** The tags pane's focus shortcut (alt+2) restores it when minimized; off, the shortcut skips it while minimized. */
   openHiddenPane: boolean
   /** Image mode (ctrl+i): the panes show only the entries' images, under their categories (journal) and days (tags). */
   imageMode: boolean
 }
 
-const DEFAULT_PREFS: Prefs = { theme: 'dark', showArchived: false, includeSubtags: true, expanded: [], openHiddenPane: true, imageMode: false }
+const DEFAULT_PREFS: Prefs = { showArchived: false, includeSubtags: true, expanded: [], openHiddenPane: true, imageMode: false }
 
-export const prefsStore = persistedStore<Prefs>('prefs.v1', DEFAULT_PREFS, (s) => ({ ...DEFAULT_PREFS, ...(s as Partial<Prefs>) }))
+export const prefsStore = persistedStore<Prefs>('logs.prefs.v1', DEFAULT_PREFS, (s) => ({ ...DEFAULT_PREFS, ...(s as Partial<Prefs>) }))
 
 export function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]) {
   prefsStore.set((s) => ({ ...s, [key]: value }))
