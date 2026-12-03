@@ -1,5 +1,5 @@
 import { memo, useRef, useState, type MouseEvent } from 'react'
-import { isVideo, type EntryDTO, type ImageDTO } from '../../../shared/types.ts'
+import { isVideo, type EntryDTO, type ImageDTO } from '../../../../shared/logs/types.ts'
 import { requestReveal } from '../../state/journal.ts'
 import { openDate } from '../../state/panes.ts'
 import { toggleImageMode } from '../../state/ui.ts'

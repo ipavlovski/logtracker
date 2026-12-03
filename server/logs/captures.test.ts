@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import type { CaptureRequest, CaptureResult, EntryDTO } from '../shared/types.ts'
+import type { CaptureRequest, CaptureResult, EntryDTO } from '../../shared/logs/types.ts'
 
 const dataDir = mkdtempSync(path.join(os.tmpdir(), 'logcadence-captures-'))
 process.env.LOGCADENCE_DATA_DIR = dataDir
@@ -12,13 +12,13 @@ beforeAll(async () => {
   app = (await import('./app.ts')).app
 })
 beforeEach(async () => {
-  const { db } = await import('./db/client.ts')
-  const { entries, tags } = await import('./db/content-schema.ts')
+  const { db } = await import('../db/logs/client.ts')
+  const { entries, tags } = await import('../db/logs/content-schema.ts')
   db.delete(entries).run()
   db.delete(tags).run()
 })
 afterAll(async () => {
-  const { closeDbs } = await import('./db/client.ts')
+  const { closeDbs } = await import('../db/logs/client.ts')
   closeDbs()
   rmSync(dataDir, { recursive: true, force: true })
 })

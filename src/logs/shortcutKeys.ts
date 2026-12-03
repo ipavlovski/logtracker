@@ -1,5 +1,5 @@
-import { TAG_SEP } from '../shared/tags.ts'
-import type { EntryDTO } from '../shared/types.ts'
+import { TAG_SEP } from '../../shared/logs/tags.ts'
+import type { EntryDTO } from '../../shared/logs/types.ts'
 
 // Shortcuts window. An entry tagged "shortcuts/<app>" lists that app's hotkeys,
 // one per line, in any of its nodes:

@@ -1,9 +1,9 @@
 import { and, desc, eq, gte, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
-import { isIsoDate } from '../../shared/dates.ts'
-import type { DayCount } from '../../shared/types.ts'
-import { db } from '../db/client.ts'
-import { entries } from '../db/content-schema.ts'
+import { isIsoDate } from '../../../shared/logs/dates.ts'
+import type { DayCount } from '../../../shared/logs/types.ts'
+import { db } from '../../db/logs/client.ts'
+import { entries } from '../../db/logs/content-schema.ts'
 import { entriesForDate } from '../lib/content.ts'
 import { bad } from '../lib/validate.ts'
 

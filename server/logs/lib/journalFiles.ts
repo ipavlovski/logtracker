@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { formatJournalDate } from '../../shared/dates.ts'
-import { isVideo, type EntryDTO } from '../../shared/types.ts'
-import { JOURNALS_DIR } from '../db/client.ts'
+import { formatJournalDate } from '../../../shared/logs/dates.ts'
+import { isVideo, type EntryDTO } from '../../../shared/logs/types.ts'
+import { JOURNALS_DIR } from '../../db/logs/client.ts'
 import { entriesForDate } from './content.ts'
 
 // Mirrors each journal day to journals/YYYY_MM_DD.md. The database is the source of truth;

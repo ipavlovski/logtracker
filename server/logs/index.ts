@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { ROOT } from './db/client.ts'
+import { ROOT } from '../db/logs/client.ts'
 import { startServer } from './start.ts'
 
 const running = await startServer({

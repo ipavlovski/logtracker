@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { NodeDTO } from '../../../shared/types.ts'
+import type { NodeDTO } from '../../../../shared/logs/types.ts'
 import type { DayActions } from './useDay.ts'
 
 export type FocusRequest = { kind: 'title'; entryId: string; caret: 'start' | 'end' } | { kind: 'node'; nodeId: string; caret: 'start' | 'end' | number }

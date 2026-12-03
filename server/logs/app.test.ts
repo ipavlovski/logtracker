@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { EntryDTO, NodeDTO, TagInfo } from '../shared/types.ts'
+import type { EntryDTO, NodeDTO, TagInfo } from '../../shared/logs/types.ts'
 
 // The db client reads LOGCADENCE_DATA_DIR at import time, so the app is imported after setting it.
 const dataDir = mkdtempSync(path.join(os.tmpdir(), 'logcadence-'))
@@ -16,7 +16,7 @@ beforeAll(async () => {
 })
 // Databases closed first: Windows can't delete open database files.
 afterAll(async () => {
-  const { closeDbs } = await import('./db/client.ts')
+  const { closeDbs } = await import('../db/logs/client.ts')
   closeDbs()
   rmSync(dataDir, { recursive: true, force: true })
 })

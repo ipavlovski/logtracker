@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import type { EntryDTO } from '../../../shared/types.ts'
+import type { EntryDTO } from '../../../../shared/logs/types.ts'
 import { AutoTextarea } from '../AutoTextarea/AutoTextarea.tsx'
 import { CategoryPicker } from '../CategoryPicker/CategoryPicker.tsx'
 import { mark } from '../Markdown/Markdown.tsx'

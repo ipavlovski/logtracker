@@ -5,7 +5,7 @@ import path from 'node:path'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { afterAll, describe, expect, it } from 'vitest'
-import { ROOT } from './db/open.ts'
+import { ROOT } from '../db/logs/open.ts'
 
 // 0014_capture_handlers on a library from before it: Reddit posts and bookmarks with tags, images and overlapping tag paths.
 

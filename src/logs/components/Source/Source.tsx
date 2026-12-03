@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import { handlerById } from '../../../shared/handlers.ts'
-import type { EntrySource } from '../../../shared/types.ts'
+import { handlerById } from '../../../../shared/logs/handlers.ts'
+import type { EntrySource } from '../../../../shared/logs/types.ts'
 import styles from './Source.module.css'
 
 // A captured entry's page (shared/handlers.ts): its title, as a link to the page, and a line of where it's from.

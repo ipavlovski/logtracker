@@ -5,7 +5,7 @@ import path from 'node:path'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { afterAll, describe, expect, it } from 'vitest'
-import { ROOT } from './db/open.ts'
+import { ROOT } from '../db/logs/open.ts'
 
 // 0016_unified_entries on a library from before it: journal entries, an AI chat, a video, a capture and board
 // items, each with the tags of their own set. Then 0017_split_ai_youtube, which takes the videos and AI chats out.

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { allTagPaths, normalizeTag, TAG_SEP } from '../../../shared/tags.ts'
+import { allTagPaths, normalizeTag, TAG_SEP } from '../../../../shared/logs/tags.ts'
 import { openTag } from '../../state/panes.ts'
 import { useAllTags } from '../../state/tags.ts'
 import { suggestTags, tagQuery, type TagSuggestion } from '../../tagSearch.ts'

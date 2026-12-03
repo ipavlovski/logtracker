@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { renameSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { ASSETS_DIR } from '../db/client.ts'
+import { ASSETS_DIR } from '../../db/logs/client.ts'
 import { extension } from './content.ts'
 
 const run = promisify(execFile)

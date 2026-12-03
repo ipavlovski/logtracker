@@ -1,4 +1,4 @@
-import { TAG_SEP } from '../shared/tags.ts'
+import { TAG_SEP } from '../../shared/logs/tags.ts'
 
 /** Ranks tag paths for a query: exact, path prefix, segment prefix, then substring. */
 export function rankTags(paths: string[], query: string, limit = 50): string[] {

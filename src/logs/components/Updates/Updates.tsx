@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { GITHUB_OWNER, GITHUB_REPO, parseReleases, type Release } from '../../../shared/releases.ts'
-import { compareVersions, versionLabel } from '../../../shared/versions.ts'
+import { GITHUB_OWNER, GITHUB_REPO, parseReleases, type Release } from '../../../../shared/logs/releases.ts'
+import { compareVersions, versionLabel } from '../../../../shared/logs/versions.ts'
 import { useFetch } from '../../hooks/useFetch.ts'
 import { openUpdates, updatesStore } from '../../state/updates.ts'
 import { useStore } from '../../state/store.ts'

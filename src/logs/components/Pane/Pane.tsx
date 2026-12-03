@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
-import { formatJournalDate, formatTabDate, today } from '../../../shared/dates.ts'
-import { parseQuery, queryLabel } from '../../../shared/query.ts'
+import { formatJournalDate, formatTabDate, today } from '../../../../shared/logs/dates.ts'
+import { parseQuery, queryLabel } from '../../../../shared/logs/query.ts'
 import {
   activateTab,
   closeTab,

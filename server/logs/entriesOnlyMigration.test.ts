@@ -5,7 +5,7 @@ import path from 'node:path'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { afterAll, describe, expect, it } from 'vitest'
-import { ROOT } from './db/open.ts'
+import { ROOT } from '../db/logs/open.ts'
 
 // 0018_entries_only on a library from before it: a journal entry, a Reddit post and a Marketplace listing captured
 // (with notes, comments and their images), and two rows of the image board on a day.

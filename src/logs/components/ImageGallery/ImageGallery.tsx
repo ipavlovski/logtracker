@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { isVideo, type ImageDTO } from '../../../shared/types.ts'
+import { isVideo, type ImageDTO } from '../../../../shared/logs/types.ts'
 import styles from './ImageGallery.module.css'
 
 /** A small still of a gallery item: the image (its thumbnail, if it has one), or a video's poster or first frame. */

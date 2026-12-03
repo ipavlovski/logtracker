@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { EntryDTO } from '../shared/types.ts'
+import type { EntryDTO } from '../../shared/logs/types.ts'
 import { clashes, comboId, formatCombo, parseCombo, parseShortcuts, shortcutApps } from './shortcutKeys.ts'
 
 const entry = (id: string, tags: string[], nodes: string[]): EntryDTO => ({

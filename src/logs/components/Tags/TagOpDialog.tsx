@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { isUnder, normalizeTag, TAG_SEP } from '../../../shared/tags.ts'
+import { isUnder, normalizeTag, TAG_SEP } from '../../../../shared/logs/tags.ts'
 import { api, unwrap } from '../../api.ts'
 import { emitChange } from '../../state/bus.ts'
 import { closeTagTabs, renameTagTabs } from '../../state/panes.ts'

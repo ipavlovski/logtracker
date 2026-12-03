@@ -1,11 +1,11 @@
 // Fills an empty database with a few sample days so the UI has something to show.
 // Usage: pnpm seed   (no-op when entries already exist)
 
-import { shiftDate, today } from '../shared/dates.ts'
-import { app } from '../server/app.ts'
-import { db } from '../server/db/client.ts'
-import { entries } from '../server/db/content-schema.ts'
-import { flushJournalFiles } from '../server/lib/journalFiles.ts'
+import { shiftDate, today } from '../shared/logs/dates.ts'
+import { app } from '../server/logs/app.ts'
+import { db } from '../server/db/logs/client.ts'
+import { entries } from '../server/db/logs/content-schema.ts'
+import { flushJournalFiles } from '../server/logs/lib/journalFiles.ts'
 
 if (db.select().from(entries).limit(1).all().length) {
   console.log('Database already has entries; not seeding.')

@@ -1,5 +1,5 @@
 import { useEffect, type CSSProperties } from 'react'
-import type { CategoryInfo } from '../../shared/types.ts'
+import type { CategoryInfo } from '../../../shared/logs/types.ts'
 import { api, unwrap } from '../api.ts'
 import { useRevision } from './bus.ts'
 import { createStore, useStore } from './store.ts'

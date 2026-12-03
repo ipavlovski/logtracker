@@ -1,4 +1,4 @@
-import type { EntryDTO, ImageDTO } from '../shared/types.ts'
+import type { EntryDTO, ImageDTO } from '../../shared/logs/types.ts'
 
 // How an entry shows in a listing (a day, a tag view).
 

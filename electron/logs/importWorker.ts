@@ -1,4 +1,4 @@
-import { importFrom } from '../server/lib/transfer/import.ts'
+import { importFrom } from '../../server/logs/lib/transfer/import.ts'
 
 // Runs a data import in an Electron utility process: importFrom is synchronous and a full library is many GB,
 // so it stays off the main process (which keeps the window responsive and reports progress).

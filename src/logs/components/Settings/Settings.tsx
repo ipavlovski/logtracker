@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { versionLabel } from '../../../shared/versions.ts'
-import { HANDLERS } from '../../../shared/handlers.ts'
+import { versionLabel } from '../../../../shared/logs/versions.ts'
+import { HANDLERS } from '../../../../shared/logs/handlers.ts'
 import { formatCombo, paneBindings } from '../../shortcuts.ts'
 import { panesStore, setPaneOpen, type PaneId } from '../../state/panes.ts'
 import { useStore } from '../../state/store.ts'

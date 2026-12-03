@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { ancestors, buildTagTree, type TagTreeNode } from '../../../shared/tags.ts'
+import { ancestors, buildTagTree, type TagTreeNode } from '../../../../shared/logs/tags.ts'
 import { openTag } from '../../state/panes.ts'
 import { useStore } from '../../state/store.ts'
 import { useAllTags } from '../../state/tags.ts'

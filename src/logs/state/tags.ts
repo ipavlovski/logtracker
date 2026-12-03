@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import type { TagInfo } from '../../shared/types.ts'
+import type { TagInfo } from '../../../shared/logs/types.ts'
 import { api, unwrap } from '../api.ts'
 import { useRevision } from './bus.ts'
 import { createStore, useStore } from './store.ts'

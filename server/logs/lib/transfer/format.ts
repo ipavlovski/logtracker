@@ -1,6 +1,6 @@
-import * as content from '../../db/content-schema.ts'
-import * as events from '../../db/events-schema.ts'
-import type { ContentDb, EventsDb } from '../../db/open.ts'
+import * as content from '../../../db/logs/content-schema.ts'
+import * as events from '../../../db/logs/events-schema.ts'
+import type { ContentDb, EventsDb } from '../../../db/logs/open.ts'
 
 // The data export: a zip that any build (desktop, web, later mobile) can import into an empty library.
 //

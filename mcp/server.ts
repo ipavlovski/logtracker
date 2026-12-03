@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { normalizeTag } from '../shared/tags.ts'
-import type { CategoryInfo, TagInfo } from '../shared/types.ts'
+import { normalizeTag } from '../shared/logs/tags.ts'
+import type { CategoryInfo, TagInfo } from '../shared/logs/types.ts'
 import type { LogcadenceApi } from './api.ts'
 
 // The Logcadence MCP server: tools for Claude Desktop (or any MCP client) to read and sort the tag set and the

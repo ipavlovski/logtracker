@@ -3,8 +3,8 @@
 // Deliberately doesn't open the library's databases itself: the import replaces them.
 
 import path from 'node:path'
-import { ROOT } from '../server/db/open.ts'
-import { importFrom } from '../server/lib/transfer/import.ts'
+import { ROOT } from '../server/db/logs/open.ts'
+import { importFrom } from '../server/logs/lib/transfer/import.ts'
 
 const args = process.argv.slice(2)
 const flag = args.indexOf('--data-dir')

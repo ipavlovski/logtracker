@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { validator } from 'hono/validator'
-import type { CaptureFields, CaptureRequest } from '../../shared/types.ts'
+import type { CaptureFields, CaptureRequest } from '../../../shared/logs/types.ts'
 import { capture, captureRevision } from '../lib/captures.ts'
 import { bad, defined, obj, optNum, optStr, str, type Obj } from '../lib/validate.ts'
 

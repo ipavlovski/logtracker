@@ -1,7 +1,7 @@
 import { api, unwrap } from './api.ts'
 import { emitChange } from './state/bus.ts'
 import { journalStore, requestReveal } from './state/journal.ts'
-import { parseQuery } from '../shared/query.ts'
+import { parseQuery } from '../../shared/logs/query.ts'
 import { activeJournalDate, openDate, panesStore, tabQuery } from './state/panes.ts'
 import { notify, openNewEntry, type NewEntryDefaults } from './state/ui.ts'
 import { uploadForm } from './thumbs.ts'

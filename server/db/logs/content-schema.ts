@@ -1,5 +1,5 @@
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
-import type { CaptureFields } from '../../shared/types.ts'
+import type { CaptureFields } from '../../../shared/logs/types.ts'
 
 // content.db: the notes. Every item is an entry, on a day, with one category, any number of tags and its child
 // nodes, which hold its content (text, images, gifs and videos). An entry captured from a page with the Chrome

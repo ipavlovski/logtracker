@@ -12,10 +12,10 @@ import { createServer } from './server.ts'
 const dataDir = mkdtempSync(path.join(os.tmpdir(), 'logcadence-mcp-'))
 process.env.LOGCADENCE_DATA_DIR = dataDir
 let client: Client
-let app: typeof import('../server/app.ts').app
+let app: typeof import('../server/logs/app.ts').app
 
 beforeAll(async () => {
-  app = (await import('../server/app.ts')).app
+  app = (await import('../server/logs/app.ts')).app
   const post = (body: object) => app.request('/api/entries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   await post({ date: '2026-10-01', title: 'Drilling', tags: ['build/well/drilling'], category: 'dev' })
   await post({ date: '2026-10-02', title: 'Casing', tags: ['build/well/casing', 'build/well/drilling'] })
@@ -28,7 +28,7 @@ beforeAll(async () => {
 })
 afterAll(async () => {
   await client.close()
-  const { closeDbs } = await import('../server/db/client.ts')
+  const { closeDbs } = await import('../server/db/logs/client.ts')
   closeDbs()
   rmSync(dataDir, { recursive: true, force: true })
 })

@@ -1,6 +1,6 @@
-import { isIsoDate, shiftDate, today } from '../../shared/dates.ts'
-import { isEmptyQuery, normalizeQuery, parseQuery, queryToString, type Query } from '../../shared/query.ts'
-import { isUnder, normalizeTag } from '../../shared/tags.ts'
+import { isIsoDate, shiftDate, today } from '../../../shared/logs/dates.ts'
+import { isEmptyQuery, normalizeQuery, parseQuery, queryToString, type Query } from '../../../shared/logs/query.ts'
+import { isUnder, normalizeTag } from '../../../shared/logs/tags.ts'
 import { persistedStore } from './store.ts'
 
 // Two panes (canvas | tags), each with tabs. A tab is identified by its location key; the first tab of each pane

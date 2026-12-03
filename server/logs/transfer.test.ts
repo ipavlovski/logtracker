@@ -3,7 +3,7 @@ import { createWriteStream, mkdtempSync, readdirSync, readFileSync, rmSync } fro
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { EntryDTO } from '../shared/types.ts'
+import type { EntryDTO } from '../../shared/logs/types.ts'
 import type { Manifest } from './lib/transfer/format.ts'
 
 // The db client reads LOGCADENCE_DATA_DIR at import time, so the app is imported after setting it.
@@ -12,7 +12,7 @@ const dataDir = path.join(tmp, 'source')
 process.env.LOGCADENCE_DATA_DIR = dataDir
 const zipFile = path.join(tmp, 'export.zip')
 
-type Client = typeof import('./db/client.ts')
+type Client = typeof import('../db/logs/client.ts')
 type Transfer = typeof import('./lib/transfer/export.ts') & typeof import('./lib/transfer/import.ts')
 let app: typeof import('./app.ts').app
 let client: Client
@@ -21,13 +21,13 @@ let tables: typeof import('./lib/transfer/format.ts')
 
 beforeAll(async () => {
   app = (await import('./app.ts')).app
-  client = await import('./db/client.ts')
+  client = await import('../db/logs/client.ts')
   tables = await import('./lib/transfer/format.ts')
   transfer = { ...(await import('./lib/transfer/export.ts')), ...(await import('./lib/transfer/import.ts')) }
 })
 // Databases closed first: Windows can't delete open database files.
 afterAll(async () => {
-  const { closeDbs } = await import('./db/client.ts')
+  const { closeDbs } = await import('../db/logs/client.ts')
   closeDbs()
   rmSync(tmp, { recursive: true, force: true })
 })
@@ -63,7 +63,7 @@ describe('data export / import', () => {
     const { warnings } = transfer.importFrom(zipFile, { dataDir: target })
     expect(warnings).toEqual([])
 
-    const { openContentDb, openEventsDb } = await import('./db/open.ts')
+    const { openContentDb, openEventsDb } = await import('../db/logs/open.ts')
     const content = openContentDb(path.join(target, 'db'))
     const events = openEventsDb(path.join(target, 'db'))
     try {

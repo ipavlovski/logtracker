@@ -5,7 +5,7 @@ import path from 'node:path'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { afterAll, describe, expect, it } from 'vitest'
-import { ROOT } from './db/open.ts'
+import { ROOT } from '../db/logs/open.ts'
 
 // 0020_category_tags on a library from before it: entries that kept their category's tag (0016_unified_entries),
 // a fab entry with the old fabrication tag (0019_fab_category), a tag under the category, and one left alone.

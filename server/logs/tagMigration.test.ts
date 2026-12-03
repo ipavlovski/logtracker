@@ -5,7 +5,7 @@ import path from 'node:path'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { afterAll, describe, expect, it } from 'vitest'
-import { ROOT } from './db/open.ts'
+import { ROOT } from '../db/logs/open.ts'
 
 // 0015_tag_slash on a library from before it: ':' paths in the three tag sets, one whose '/' form exists too.
 
