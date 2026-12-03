@@ -11,9 +11,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
-    "mcp": "tsx mcp/server.ts",
-    "release": "tsx scripts/release.ts",
-    "setup:local": "bash ops/setup-local.sh"
+    "mcp": "tsx mcp/server.ts"
   },
   "dependencies": {
     "@astrojs/node": "^11.1.9",

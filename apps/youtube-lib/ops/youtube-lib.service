@@ -1,10 +1,10 @@
-# The local install (main, ~/apps/youtube-lib): the production build on 127.0.0.1:4440, which Caddy serves as
-# http://yt.localhost. Installed by ops/setup-local.sh; rebuilt and restarted by `pnpm release`.
+# The local install (the deploy branch, ~/apps/logtracker): youtube-lib's production build. Installed by ops/setup-web.sh;
+# rebuilt and restarted by `pnpm release:web` (scripts/release-web.ts), both at the repo root.
 [Unit]
 Description=youtube-lib, local install (http://yt.localhost)
 
 [Service]
-WorkingDirectory=%h/apps/youtube-lib
+WorkingDirectory=%h/apps/logtracker/apps/youtube-lib
 Environment=HOST=127.0.0.1 PORT=4440
 ExecStart=/usr/bin/pnpm start
 Restart=on-failure

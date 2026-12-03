@@ -20,7 +20,7 @@ drop an export onto the page.
 
 claude.ai keeps nothing on disk, so the chats come from claude.ai's internal API, the way its own page gets them.
 claude.ai sits behind Cloudflare, which answers only browsers: this server's own requests get a browser check,
-whatever session key they carry. So [Logtracker](../logtracker), a desktop app that is signed in to claude.ai in its
+whatever session key they carry. So [Logtracker](../..), a desktop app that is signed in to claude.ai in its
 own browser session (Digital → AI → **Connect claude.ai**), fetches for ai-lib:
 
 - Logtracker can reach ai-lib (WSL forwards Windows' localhost), but ai-lib can't reach Logtracker. So Logtracker
@@ -47,38 +47,37 @@ It's laid out like `../jerb-applicator`:
 ## Running
 
 ```sh
-pnpm install
-pnpm import:logcadence   # once: copy the chats out of Logcadence (C:\Users\<you>\Documents\Logcadence)
-pnpm dev                 # http://localhost:5190
+pnpm install             # at the repo root: one pnpm workspace
+pnpm dev                 # here, in apps/ai-lib: http://localhost:5190
 ```
 
 `pnpm build && pnpm start` runs the built app on :5190. `pnpm test` and `pnpm typecheck` check the code.
-`AILIB_HOMES` (path-delimited) replaces the list of home directories that are scanned.
+`AILIB_HOMES` (or `AI_HOMES`; path-delimited) replaces the list of home directories that are scanned. The parsers are
+`packages/ai-sources`, shared with the desktop app's Digital tab.
 
-## Branches and releases
+## Install and releases
 
-| Branch | Where it runs | |
+| Where | Branch | |
 | --- | --- | --- |
-| `main` | `~/apps/ai-lib`, served at http://ai.localhost | The local install, the one you use. The `ai-lib` systemd user service runs the production build (`pnpm start`) on 127.0.0.1:4430 behind Caddy, and it starts with Windows. Its `data/` holds the real library, and Claude Desktop's MCP server reads it. |
-| `dev` | this checkout, `pnpm dev` on :5190 | Development. Its `data/` is its own. |
+| `~/apps/logtracker/apps/ai-lib`, served at http://ai.localhost | `deploy` | The local install, the one you use. It's a worktree of this repo on the local `deploy` branch, shared with the other web app. The `ai-lib` systemd user service runs the production build (`pnpm start`) on 127.0.0.1:4430 behind Caddy, and it starts with Windows. Its `data/` holds the real library, and Claude Desktop's MCP server uses it. |
+| this checkout | `dev` | Development, `pnpm dev` on :5190. Its `data/` is its own. |
 
-**`pnpm release`**, run from `dev`:
+**`pnpm release:web`**, run at the repo root on `dev` (`scripts/release-web.ts`; `pnpm release:web ai-lib` releases
+only this app):
 
-1. Runs the tests and the typecheck.
-2. Merges `dev` into `main` in the install, then installs and builds there.
-3. Backs up the install's database to `data/backups/app-<date>-<time>-<sha>.db`, keeping the last 10.
-4. Restarts the service and waits until it answers.
+1. Runs the web apps' and `packages/*`' tests and typechecks.
+2. Fast-forwards `deploy` to `dev` in the install, then installs and builds the apps there.
+3. Backs up each app's database to `data/backups/app-<date>-<time>-<sha>.db`, keeping the last 10.
+4. Restarts the services and waits until they answer.
 
-It fails if the install has local changes, and it aborts a merge that conflicts. In that case, run `git merge main` here,
-resolve the conflicts and release again.
+It fails if the install has local changes, or if `deploy` has commits `dev` lacks.
 
-**One-time setup** on a new machine is `pnpm setup:local` (`ops/setup-local.sh`). Run `pnpm import:logcadence`
-before it, so the install starts with your chats. The script:
+**One-time setup** on a new machine is `pnpm setup:web` at the repo root (`ops/setup-web.sh`). It:
 
-- Creates the worktree and builds it.
-- Copies `data/` into it.
-- Installs `ops/ai-lib.service` and makes sure a Windows startup shortcut keeps WSL running.
-- With sudo: installs `ops/ai-lib.caddy`, enables Caddy and turns on lingering.
+- Creates the `deploy` branch and the worktree, and builds both apps.
+- Copies each app's `data/` from this checkout into it, if the install has none yet.
+- Installs `ops/ai-lib.service` (and the other app's) and makes sure a Windows startup shortcut keeps WSL running.
+- With sudo: installs the Caddy sites, enables Caddy and turns on lingering.
 
 Useful: `systemctl --user status ai-lib`, `journalctl --user -u ai-lib -f`.
 
@@ -91,7 +90,7 @@ fully quit Claude Desktop from the tray icon and reopen it.
 ```json
 "ai-lib": {
   "command": "wsl.exe",
-  "args": ["-d", "Arch", "--", "/home/ip/apps/ai-lib/node_modules/.bin/tsx", "/home/ip/apps/ai-lib/mcp/server.ts"],
+  "args": ["-d", "Arch", "--", "/home/ip/apps/logtracker/apps/ai-lib/node_modules/.bin/tsx", "/home/ip/apps/logtracker/apps/ai-lib/mcp/server.ts"],
   "env": { "AILIB_WEB_URL": "http://ai.localhost" }
 }
 ```

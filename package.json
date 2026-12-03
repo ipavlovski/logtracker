@@ -18,6 +18,8 @@
     "preview": "tsx scripts/preview.ts",
     "release": "tsx scripts/release.ts",
     "release:dev": "tsx scripts/release.ts --dev",
+    "release:web": "tsx scripts/release-web.ts",
+    "setup:web": "bash ops/setup-web.sh",
     "start": "NODE_ENV=production tsx server/index.ts",
     "db:generate": "drizzle-kit generate --config drizzle.config.ts && drizzle-kit generate --config drizzle.content.config.ts && drizzle-kit generate --config drizzle.events.config.ts",
     "seed": "tsx scripts/seed.ts",

@@ -1,10 +1,10 @@
-# The local install (main, ~/apps/ai-lib): the production build on 127.0.0.1:4430, which Caddy serves as
-# http://ai.localhost. Installed by ops/setup-local.sh; rebuilt and restarted by `pnpm release`.
+# The local install (the deploy branch, ~/apps/logtracker): ai-lib's production build. Installed by ops/setup-web.sh;
+# rebuilt and restarted by `pnpm release:web` (scripts/release-web.ts), both at the repo root.
 [Unit]
 Description=ai-lib, local install (http://ai.localhost)
 
 [Service]
-WorkingDirectory=%h/apps/ai-lib
+WorkingDirectory=%h/apps/logtracker/apps/ai-lib
 Environment=HOST=127.0.0.1 PORT=4430
 ExecStart=/usr/bin/pnpm start
 Restart=on-failure

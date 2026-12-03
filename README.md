@@ -1,38 +1,50 @@
 # logtracker
 
-Logtracker is an activity tracker that runs in the background: computer activity, travel, daily checklists, tasks and
-their progress, a calendar, finances, communications and digital activity (Chrome, YouTube, AI chats). It split off from
-[logcadence](../logcadence), which stays the knowledge base; the two are separate projects with no API between them.
+Logtracker is an activity tracker and journal that runs in the background: the **logs** (a journaling knowledge base,
+which used to be logcadence), computer activity, travel, daily checklists, tasks and their progress, a calendar,
+finances, communications and digital activity (Chrome, YouTube, AI chats).
 
-Stack: TypeScript, React + CSS modules (Vite), Hono, SQLite via drizzle (better-sqlite3), Electron.
+The repo is one pnpm workspace:
 
-See [PROJECT.md](PROJECT.md) for the product spec.
+- the root: the desktop app (Electron), with the Logs MCP server (`mcp/`) and the capture extension (`extension/`)
+- [`apps/ai-lib`](apps/ai-lib): every AI chat with its transcript, a web app at http://ai.localhost
+- [`apps/youtube-lib`](apps/youtube-lib): the YouTube catalog, a web app at http://yt.localhost
+- [`packages/ai-sources`](packages/ai-sources): where the AI apps keep their chats and the parsers for them, shared
+  by the desktop app's Digital › AI and ai-lib
 
-## Status
-
-First pass (0.1.0 dev builds). Activity, Map, Progress, the dashboard and checklists came over from logcadence working.
-Finance, Tasks, Communications, Calendar and Digital activity are rough but working end to end: each has its storage,
-routes, importers with tests, and a plain UI. Next steps are listed per tab in PROJECT.md. The GitHub repository
-(`ipavlovski/logtracker`) that releases publish to doesn't exist yet.
+Logcadence split into logtracker, ai-lib and youtube-lib in October and November 2026 and was merged back on
+2026-12-03, with the history of all four. Stack: TypeScript, React + CSS modules (Vite), Hono, SQLite via drizzle
+(better-sqlite3), Electron; the web apps are Astro. See [PROJECT.md](PROJECT.md) for the product spec.
 
 ## Run
 
 ```sh
 pnpm install
 pnpm dev            # API on :3012, web on http://localhost:5175
-pnpm test
-pnpm dev:electron   # desktop app with the renderer from Vite (restart it after electron/ or server changes)
+pnpm test           # the desktop app; pnpm test:all and pnpm typecheck:all take in apps/ and packages/ too
+pnpm dev:electron   # desktop app with the renderer from Vite, on the repo's data/ (restart it after electron/ or server changes)
 pnpm preview        # builds LogtrackerDev and (re)starts it on Windows (see Desktop app)
-pnpm import:logcadence <logcadence library>   # once: GPS, activity and checklists from logcadence (see below)
+pnpm seed           # optional: sample log entries, only into empty logs
 ```
 
-Data lives in one folder (`data/` under `pnpm dev`; `%APPDATA%/Logtracker/data` in the desktop app; `LOGTRACKER_DATA_DIR`
-overrides both): `db/tracker.db`, `gps/` (raw GPS days), `media/tasks/` (pictures and videos attached to tasks) and `google.json` (the Google Drive login). After changing the
-schema (`server/db/schema.ts`): `pnpm db:generate`; migrations run on start.
+Data lives in one folder (`data/` under `pnpm dev`; `Documents\Logtracker` in the desktop app, `Documents\LogtrackerDev`
+for LogtrackerDev; `LOGTRACKER_DATA_DIR` overrides both):
+
+| path | contents |
+| --- | --- |
+| `db/tracker.db` | the tracker's tabs |
+| `db/content.db` | the logs: entries, nodes, tags, images |
+| `db/events.db` | the logs: an append-only record of every change (`{node_id, op, payload}`) |
+| `journals/YYYY_MM_DD.md` | the logs: a markdown mirror of each day (the database is the source of truth) |
+| `assets/` | the logs: pasted images, gifs and videos |
+| `gps/`, `media/tasks/`, `google.json`, `gps-drive.json` | raw GPS days, task attachments, the Google Drive login and GPS folder |
+
+Each database has its schema and migrations (`server/db/schema.ts` and `server/db/logs/{content,events}-schema.ts`;
+`server/db/migrations/{tracker,content,events}`). After changing one: `pnpm db:generate`; migrations run on start.
 
 ## Tabs
 
-`Ctrl+1` … `Ctrl+9` switch between them, in this order (the logo is the Dashboard).
+`Ctrl+1` … `Ctrl+9` and `Ctrl+0` switch between them, in this order (the logo is the Dashboard).
 
 **Projects** are what activities are for, managed in Settings → Projects. Tasks and progress
 notes belong to a project (deleting it deletes them). Checklists, activity (per 5-minute slot), map trips, Chrome visits,
@@ -42,6 +54,7 @@ untags them. Untagged table rows show **+ project** on hover.
 - **Dashboard**: charts. Computer activity and travel for the last 7 days; a year of AI prompts, web pages and YouTube
   videos as heatmaps; four weeks of progress (one row per project, one dot per day with tasks ticked or progress notes
   written); tasks done this week, what's coming up in the calendar and this month's spending.
+- **Logs**: the journal and its tags, below.
 - **Checklists**: the daily checklists (from logcadence's dashboard), grouped by project, with counters that can count
   on their own: AI prompts sent, YouTube videos watched, web pages visited, tasks done.
 - **Tasks**: every task is its own card, tagged with a project (click the tag to move it), under a heading per day it
@@ -62,18 +75,17 @@ untags them. Untagged table rows show **+ project** on hover.
   - **YouTube**: timestamp, channel, title, url: watch pages from the Chrome history (channels looked up through
     YouTube's oEmbed, no API key) and Google Takeout's watch history (drop it on the tab), which has channels and other
     devices. Visits to one video within 30 minutes are one watch.
-  - **AI**: timestamp, AI/model, title, url: the same sources as logcadence's AI tab (Claude Code, Antigravity, claude.ai
-    exports or live sync in the desktop app, Gemini Takeout), with the import logic copied rather than shared. What
-    each chat was and its prompts (up to 1,000 characters each) are kept, not the replies; **prompts** shows them under
-    each chat, and the search matches them too. The title and each prompt open the chat in its desktop app: claude.ai
-    chats with `claude://claude.ai/chat/<id>` (Claude Desktop); Claude Code sessions in Claude Desktop's Code tab, with
+  - **AI**: timestamp, AI/model, title, url: Claude Code, Antigravity, claude.ai exports or live sync in the desktop
+    app, Gemini Takeout, read with ai-lib's parsers (`packages/ai-sources`). What each chat was and its prompts (up to
+    1,000 characters each) are kept, not the replies; **prompts** shows them under each chat, and the search matches
+    them too. The title and each prompt open the chat in its desktop app: claude.ai chats with
+    `claude://claude.ai/chat/<id>` (Claude Desktop); Claude Code sessions in Claude Desktop's Code tab, with
     `claude://code/continue?session=local_…` for one it started and `claude://resume?session=<id>` (which imports
     it on the first open) for one from VS Code or a terminal; Antigravity chats with `antigravity://open`, which only
     brings the app forward (it has no link to one conversation). Gemini web chats have no link: Takeout keeps no
-    conversation id. The url is a `logcadence://ai/<chat id>` link (both apps key chats as `source:externalId`) and,
-    for claude.ai, the chat's address. Logcadence doesn't register that link yet.
+    conversation id. **transcript** opens the chat in ai-lib (both key chats as `source:externalId`).
   Chrome and AI are scanned 10 s after start and every 15 minutes; **Scan** does it now.
-- **Activity**, **Map**: as they were in logcadence, below.
+- **Activity**, **Map**: below.
 - **Calendar**: a month of events (daily, weekly or monthly repeats; a monthly one on the 31st skips shorter months) and
   the picked day's agenda. Double-click a day to add an event. Events are coloured by project, and the month can show
   one project's events only.
@@ -86,6 +98,53 @@ The **Activity** tab shows computer use for a day. While the desktop app runs it
 
 The **Map** tab turns a day of GPS into a timetable of stays and trips (the day is shared with Activity). Drop GPSLogger files (`YYYYMMDD.zip` or `.gpx`) into the data folder's `gps/` (`LOGTRACKER_GPS_DIR` overrides), or connect a Google Drive folder with the ⚙ button: the server classifies new and changed files at startup and on **Scan**. Staying within 120 m for 5+ minutes is a place; the place slept at (around 03:00) is the homebase **A**, others are **B**; trips between them are **A→B**, **B→B**, **B→A**, or **A→A** for a round trip without a stop, and missing data shows as gaps. Rows tile the day, so the durations sum to 24 h. Places are shared across days and can be named by clicking them; a place can be made the day's homebase (a hotel while travelling). Rows can be grouped into trips: click a row, Shift+click another to select the rows between, and press the **+** that appears in the unlabelled first column; the trip shows as a bracket there (overlapping trips merge). Click a bracket to select its trip and **×** to remove it, or pick its project next to the legend (the bracket takes the project's colour; merged trips keep the first one's). Trips are stored as time ranges, so they survive the day being classified again. The map uses free OpenFreeMap tiles with deck.gl layers on MapLibre (kept on 5.x until deck.gl supports MapLibre 6).
 
+## The Logs tab
+
+The logs are a journaling knowledge base with two panes, **canvas | tags** (`src/logs/`, `server/logs/`, the API at
+`/api/logs`). The journal is the canvas's first tab: today, pinned days and a preview day. The tags pane shows entries
+by their metadata. A bar above the panes holds search (`Ctrl+Shift+F`), image mode (`Ctrl+I`), the logs' shortcut list
+(`Shift+?`) and the **Logs settings**.
+
+- **Entry**: belongs to a day, has a title, at most one category and any number of tags. Its content is in child
+  **nodes** (markdown and an image gallery); edits happen in memory and are pushed when editing ends.
+- **Tag**: a `/`-separated path (`system/windows/powertoys`); ancestors are implicit, and tags no entry uses are pruned.
+- **Archive**: entries and nodes can be archived; the tags pane hides them unless “archived” is on.
+- **App shortcuts** (`Ctrl+Shift+?`) draws an app's hotkeys on a keyboard, from entries tagged `shortcuts/<app>`, one
+  per line: `- ctrl+shift+s -> save as`.
+
+**Keyboard**: the logs' shortcuts work while the tab is open; the app's own (`Ctrl+1` … `Ctrl+0`, `Ctrl+,`, `Ctrl+/`)
+win. `Alt+1` / `Alt+2` focus the canvas / tags pane and `Ctrl+T` minimizes or restores the tags pane. On the journal,
+`Ctrl+[` / `Ctrl+]` step the day, `Alt+←` / `Alt+→` go back and forward through the days shown, and `Ctrl+.` folds or
+unfolds the day's entries.
+
+**Export / import**: an export is one zip of the logs: `manifest.json`, one NDJSON file per table under `tables/`, and
+the media under `assets/` (format in `server/logs/lib/transfer/format.ts`; zip64, so many GB are fine; the journal
+mirror is rebuilt on start). Logs settings → Data exports (or `GET /api/logs/export`, `?assets=0` without media;
+`pnpm export:data`). An export imports only into empty logs: Logs settings → Import (built in the data folder's
+`.logs-import`, moved in when the app restarts; logs files it replaces are moved aside into `logs-before-import-…`),
+or `pnpm import:data <export.zip> [--data-dir <dir>]` with the app not running on that folder. Exports made by
+logcadence import as they are.
+
+**Capture extension** (`extension/`, Manifest V3, no build step): sends a screenshot of the page with its url, title
+and favicon to the running app, which makes it an entry of today; capturing a page again adds the new screenshot.
+Sites with a **handler** (`shared/logs/handlers.ts`, and the extension's `common.js` / `background.js`) are captured
+their own way: a Reddit post scrolled and stitched with its subreddit, author and points; a Facebook Marketplace
+listing with its price and seller. YouTube, TikTok and Instagram pages go to SEO Dashboard (`../seo-dashboard`) instead.
+
+1. `pnpm preview` copies `extension/` to `%LOCALAPPDATA%\LogtrackerChromeExtension` (Chrome on Windows doesn't load an
+   unpacked extension reliably from a WSL path).
+2. In Chrome, `chrome://extensions` → **Developer mode** → **Load unpacked**, and pick that folder. After a change,
+   its reload button picks it up.
+3. In the popup, **Send to** picks Logtracker (port 3012) or LogtrackerDev (3013).
+
+`Alt+Shift+S` opens the popup; `Alt+Shift+D` captures right away. It POSTs to `http://127.0.0.1:<port>/api/logs/capture`
+with an `x-logcadence-capture` header (the protocol's name, which SEO Dashboard checks too), which a web page can't add
+to a request to another origin.
+
+**MCP server** (`mcp/`): Claude Desktop can list the logs' tags and categories and rename tags (`list_tags`,
+`list_categories`, `move_tag`) through the running app. `pnpm build:mcp` packs it as `release/logtracker-logs.mcpb`;
+its port setting is 3012 (Logtracker) or 3013 (LogtrackerDev).
+
 ## Desktop app
 
 The desktop app (Windows) is Electron around the same code: the main process runs the API server in-process on
@@ -94,49 +153,63 @@ The desktop app (Windows) is Electron around the same code: the main process run
 - **Tray**: closing the window hides it; the app keeps running in the tray, recording and importing. The tray menu opens
   the window, pauses activity recording, turns **Start with Windows** on or off (it then starts hidden) and quits. A
   second launch brings the window back.
+- **Data folder**: `Documents\Logtracker` (Settings shows it). The merged app's first start copied Logtracker's
+  data (`%APPDATA%\Logtracker\data`) and the Logcadence library (`Documents\Logcadence`, or wherever it was) into it,
+  leaving both as they were (`electron/firstRun.ts`, `electron/mergeData.ts`).
 - **ai-lib**: claude.ai answers only browsers, so while signed in to claude.ai (Digital → AI) the app fetches claude.ai
-  for [ai-lib](../ai-lib)'s live sync: it long-polls ai-lib (`127.0.0.1:4430/api/claude-relay/next`) for requests,
+  for [ai-lib](apps/ai-lib)'s live sync: it long-polls ai-lib (`127.0.0.1:4430/api/claude-relay/next`) for requests,
   fetches each through its session (GETs of claude.ai's `/api/` paths only) and posts the answers back
   (`electron/claudeWeb.ts`). ai-lib not running is looked for again every 30 s.
 - **Dev previews**: `pnpm preview` (from WSL or Windows) builds the working tree as **LogtrackerDev** into
   `%LOCALAPPDATA%\Programs\LogtrackerDev`, closing a running one first (gracefully, so the database is closed), and
-  starts it. It has its own settings and data folder (`%APPDATA%\LogtrackerDev`), port 3013 and no auto-update.
-- **Releases**: the same pipeline as logcadence (`shared/versions.ts`, `scripts/release.ts`, `.github/workflows/release.yml`):
-  `pnpm release:dev` tags dev builds, `pnpm release` tags releases, and a pushed tag builds the installer and publishes
-  it to the GitHub Releases of `ipavlovski/logtracker`, which installed apps update from. That repository has to exist
-  first.
+  starts it, and copies the capture extension (see the Logs tab). It has its own settings (`%APPDATA%\LogtrackerDev`),
+  data folder (`Documents\LogtrackerDev`), port 3013 and no auto-update.
+- **Versions**: releases are `X.Y.Z`; dev builds count towards the next minor (with main at 0.3.0 they are 0.4.0.1,
+  0.4.0.2, …; `shared/versions.ts`). Previews are labelled with the dev build they lead up to (`0.4.0.1-preview`).
+- **Releases**: `pnpm release:dev` tags dev builds (GitHub pre-releases), `pnpm release` tags releases (fast-forwarding
+  `main` to `dev`), and a pushed tag runs `.github/workflows/release.yml`, which builds the installer and publishes it
+  to the GitHub Releases of `ipavlovski/logtracker`. Installed apps update from there (dev builds only from the
+  Updates window). The installer is unsigned, so SmartScreen asks for "More info → Run anyway" on first install.
 
-## Moving data from logcadence
+## The web apps
 
-Logcadence's GPS days, places and trips, activity spans and checklists (with their items and ticks) move here, with the
-raw GPS files, the Google Drive login and the GPS Drive folder settings:
+[ai-lib](apps/ai-lib) and [youtube-lib](apps/youtube-lib) run in WSL as systemd user services behind Caddy, from one
+install: `~/apps/logtracker`, a worktree on the local `deploy` branch (`main` stays the desktop app's release branch).
 
-```sh
-# for example
-pnpm import:logcadence "/mnt/c/Users/IP/Documents/Logcadence" --data-dir "/mnt/c/Users/IP/AppData/Roaming/Logtracker/data"
-```
+| app | url | service port | dev |
+| --- | --- | --- | --- |
+| ai-lib | http://ai.localhost | 4430 | `pnpm -C apps/ai-lib dev` (5190) |
+| youtube-lib | http://yt.localhost | 4440 | `pnpm -C apps/youtube-lib dev` (5200) |
 
-It opens the library's `content.db` read-only and refuses to import into a database that already has those rows. Checklist
-items that counted Reddit posts, bookmarks or YouTube annotations become items ticked by hand (their ticks are kept). Run
-it **before** a logcadence build with migration `0013_drop_tracker_tables` opens the library: that migration drops the
-tables. Compare the row counts it prints with the library first.
+`pnpm release:web` (on `dev`, committed) runs both apps' tests, fast-forwards `deploy` to `dev` in the install, installs
+and builds, backs up both databases and restarts both services. Each app's data (`apps/<app>/data/`) stays in the
+install and is never committed. Each has an MCP server for Claude Desktop; see its README.
 
 ## Layout
 
 ```
-electron/        desktop app: main process (runs the server, records activity), tray, preload bridge, updater, claude.ai sign-in
+electron/        desktop app: main process (runs the server, records activity), tray, preload bridge, updater,
+                 claude.ai sign-in, the first start's data merge; logs/: logs export, import and its worker
 shared/          domain types, dates, ids, activity binning, checklists, desktop bridge types, versions
+  logs/          the logs' types, tag paths, queries, capture handlers
 server/
-  db/            schema + migrations for tracker.db
+  db/            paths.ts (the data folder), the tracker schema, logs/ (the logs' schemas), migrations/ per database
   lib/           activity recorder, projects (and tagging), checklists, tasks, calendar, settings
   lib/gps/       GPS classification and Google Drive import (lib/gdrive/)
   lib/finance/   statements (csv.ts) and the ledger
   lib/comms/     message importers (parsers.ts) and storage
   lib/digital/   Chrome history and YouTube watches
-  lib/ai/        AI chat sources and parsers (copied from logcadence), importer
+  lib/ai/        AI history importer and claude.ai live sync (parsers in packages/ai-sources)
+  logs/          the logs' API (/api/logs) and its lib: queries, tag operations, event log, markdown mirror, transfer
   routes/        Hono routes; `AppType` feeds the typed `hc` client
 src/
   components/    one folder per tab; Tab/ holds the shared tab layout, Projects/ the project pickers
   state/         small stores: open tab and prefs, the day shared by Activity and Map, projects, updates
-scripts/         build, dev, preview, release, import-logcadence
+  logs/          the Logs tab: Logs.tsx, its components, stores and shortcuts
+mcp/             the Logs MCP server
+extension/       the capture extension
+scripts/         build, dev, preview, release (desktop and web), logs data export / import / seed, ffmpeg fetch
+apps/            ai-lib, youtube-lib (web apps)
+packages/        ai-sources (AI chat sources and parsers)
+docs/logs/       logcadence's README from before the merge (its history: the splits, the old library)
 ```

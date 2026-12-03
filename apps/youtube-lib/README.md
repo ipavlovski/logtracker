@@ -19,7 +19,7 @@ The catalog used to be Logcadence's YouTube tab, and the UI is the same:
 
 ## Stack
 
-It's laid out like `../jerb-applicator` and `../ai-lib`:
+It's laid out like `../ai-lib` (and `~/projects/jerb-applicator`):
 
 - **Astro 7** (`output: 'server'`, `@astrojs/node`) serves `web/pages/index.astro`. The page is one React 19 island (`web/components/App.tsx`).
 - **Server**: a Hono app in `web/server/app.ts`. It handles `/api/*` and serves the files under `data/assets` at `/assets/*`, reached through the catch-all `web/pages/[...hono].ts`.
@@ -37,47 +37,35 @@ It's laid out like `../jerb-applicator` and `../ai-lib`:
 ## Running
 
 ```sh
-pnpm install
-pnpm import:logcadence   # once: copy the catalog out of Logcadence (C:\Users\<you>\Documents\Logcadence)
-pnpm dev                 # http://localhost:5200
+pnpm install             # at the repo root: one pnpm workspace
+pnpm dev                 # here, in apps/youtube-lib: http://localhost:5200
 ```
 
 `pnpm build && pnpm start` runs the built app on :5200. `pnpm test` and `pnpm typecheck` check the code.
 
-`pnpm import:logcadence` copies a lot from the Logcadence library:
+## Install and releases
 
-- Playlists, videos, notes, comments and images.
-- Tags, without Logcadence's `youtube/` prefix: the first becomes the video's category, any others its tags.
-- The thumbnail files.
-- The importer's settings (`youtube.json`).
-
-It reads both the older Logcadence layout and the one after its unified-entries migration. Running it again only
-brings over what changed.
-
-## Branches and releases
-
-| Branch | Where it runs | |
+| Where | Branch | |
 | --- | --- | --- |
-| `main` | `~/apps/youtube-lib`, served at http://yt.localhost | The local install, the one you use. The `youtube-lib` systemd user service runs the production build (`pnpm start`) on 127.0.0.1:4440 behind Caddy, and it starts with Windows. Its `data/` holds the real catalog, and Claude Desktop's MCP server writes there. |
-| `dev` | this checkout, `pnpm dev` on :5200 | Development. Its `data/` is its own. |
+| `~/apps/logtracker/apps/youtube-lib`, served at http://yt.localhost | `deploy` | The local install, the one you use. It's a worktree of this repo on the local `deploy` branch, shared with the other web app. The `youtube-lib` systemd user service runs the production build (`pnpm start`) on 127.0.0.1:4440 behind Caddy, and it starts with Windows. Its `data/` holds the real catalog, and Claude Desktop's MCP server uses it. |
+| this checkout | `dev` | Development, `pnpm dev` on :5200. Its `data/` is its own. |
 
-**`pnpm release`**, run from `dev`:
+**`pnpm release:web`**, run at the repo root on `dev` (`scripts/release-web.ts`; `pnpm release:web youtube-lib` releases
+only this app):
 
-1. Runs the tests and the typecheck.
-2. Merges `dev` into `main` in the install, then installs and builds there.
-3. Backs up the install's database to `data/backups/app-<date>-<time>-<sha>.db`, keeping the last 10.
-4. Restarts the service and waits until it answers.
+1. Runs the web apps' and `packages/*`' tests and typechecks.
+2. Fast-forwards `deploy` to `dev` in the install, then installs and builds the apps there.
+3. Backs up each app's database to `data/backups/app-<date>-<time>-<sha>.db`, keeping the last 10.
+4. Restarts the services and waits until they answer.
 
-It fails if the install has local changes, and it aborts a merge that conflicts. In that case, run `git merge main` here,
-resolve the conflicts and release again.
+It fails if the install has local changes, or if `deploy` has commits `dev` lacks.
 
-**One-time setup** on a new machine is `pnpm setup:local` (`ops/setup-local.sh`). Run `pnpm import:logcadence`
-before it, so the install starts with your catalog. The script:
+**One-time setup** on a new machine is `pnpm setup:web` at the repo root (`ops/setup-web.sh`). It:
 
-- Creates the worktree and builds it.
-- Copies `data/` (database, settings, assets) into it.
-- Installs `ops/youtube-lib.service` and makes sure a Windows startup shortcut keeps WSL running.
-- With sudo: installs `ops/youtube-lib.caddy`, enables Caddy and turns on lingering.
+- Creates the `deploy` branch and the worktree, and builds both apps.
+- Copies each app's `data/` from this checkout into it, if the install has none yet.
+- Installs `ops/youtube-lib.service` (and the other app's) and makes sure a Windows startup shortcut keeps WSL running.
+- With sudo: installs the Caddy sites, enables Caddy and turns on lingering.
 
 Useful: `systemctl --user status youtube-lib`, `journalctl --user -u youtube-lib -f`.
 
@@ -90,12 +78,12 @@ fully quit Claude Desktop from the tray icon and reopen it.
 ```json
 "youtube-lib": {
   "command": "wsl.exe",
-  "args": ["-d", "Arch", "--", "/home/ip/apps/youtube-lib/node_modules/.bin/tsx", "/home/ip/apps/youtube-lib/mcp/server.ts"],
+  "args": ["-d", "Arch", "--", "/home/ip/apps/logtracker/apps/youtube-lib/node_modules/.bin/tsx", "/home/ip/apps/logtracker/apps/youtube-lib/mcp/server.ts"],
   "env": { "YTLIB_WEB_URL": "http://yt.localhost" }
 }
 ```
 
-It replaces Logcadence's MCP extension for videos.
+It replaced Logcadence's MCP extension for videos.
 
 | Tool | Use |
 |---|---|
