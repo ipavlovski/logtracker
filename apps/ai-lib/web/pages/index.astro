@@ -1,0 +1,10 @@
+---
+// The library: every chat, newest first, and the transcript of the open one (?chat=<id>). The island fetches
+// from /api; it refetches when the tab regains focus, so chats found by the background scan show up.
+import { App } from '../components/App.tsx'
+import Page from '../layouts/Page.astro'
+---
+
+<Page title="ai-lib">
+  <App client:only="react" />
+</Page>

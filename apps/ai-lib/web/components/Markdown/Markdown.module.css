@@ -1,0 +1,78 @@
+.md {
+  overflow-wrap: anywhere;
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  line-height: 1.5;
+}
+
+.para {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.para + .para,
+.para + .code,
+.code + .para {
+  margin-top: 6px;
+}
+
+.inlineCode {
+  font-family: var(--font-mono);
+  background: var(--code-bg);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 0.82em;
+}
+
+.code {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.code pre {
+  margin: 0;
+  padding: 8px 0;
+  font: inherit;
+  min-width: max-content;
+}
+
+.codeLine {
+  display: flex;
+  gap: 14px;
+  padding-right: 14px;
+  white-space: pre;
+}
+
+.lineNo {
+  width: 3ch;
+  flex: none;
+  text-align: right;
+  color: var(--text-faint);
+  user-select: none;
+}
+
+.ref {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+}
+
+.ref:hover {
+  text-decoration: underline;
+}
+
+.bracket {
+  color: var(--text-faint);
+}
+
+.tag {
+  color: var(--tag);
+}
