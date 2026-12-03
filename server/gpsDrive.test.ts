@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -56,9 +56,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   vi.unstubAllGlobals()
-  const { closeDb } = await import('./db/client.ts')
-  closeDb()
-  rmSync(root, { recursive: true, force: true })
+  await (await import('./db/testing.ts')).removeDataDir(root)
 })
 
 describe('GPS import from Google Drive', () => {

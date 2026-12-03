@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -16,9 +16,7 @@ beforeAll(async () => {
 })
 // The database closed first: Windows can't delete open database files.
 afterAll(async () => {
-  const { closeDb } = await import('./db/client.ts')
-  closeDb()
-  rmSync(root, { recursive: true, force: true })
+  await (await import('./db/testing.ts')).removeDataDir(root)
 })
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {

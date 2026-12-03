@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { createWriteStream, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { createWriteStream, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -27,9 +27,7 @@ beforeAll(async () => {
 })
 // Databases closed first: Windows can't delete open database files.
 afterAll(async () => {
-  const { closeDbs } = await import('../db/logs/client.ts')
-  closeDbs()
-  rmSync(tmp, { recursive: true, force: true })
+  await (await import('../db/testing.ts')).removeDataDir(tmp)
 })
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {

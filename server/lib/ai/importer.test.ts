@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -13,9 +13,7 @@ beforeAll(async () => {
   importer = await import('./importer.ts')
 })
 afterAll(async () => {
-  const { closeDb } = await import('../../db/client.ts')
-  closeDb()
-  rmSync(dataDir, { recursive: true, force: true })
+  await (await import('../../db/testing.ts')).removeDataDir(dataDir)
 })
 
 const T = new Date('2026-12-02T10:00:00').getTime()

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -129,9 +129,7 @@ beforeAll(async () => {
 })
 // Databases closed first: Windows can't delete open database files.
 afterAll(async () => {
-  const { closeDb } = await import('./db/client.ts')
-  closeDb()
-  rmSync(root, { recursive: true, force: true })
+  await (await import('./db/testing.ts')).removeDataDir(root)
 })
 
 describe('GPS files', () => {

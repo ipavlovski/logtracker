@@ -12,6 +12,8 @@ export default defineConfig({
     },
   },
   test: {
+    // Windows CI runs the migration tests slower than 5 s.
+    testTimeout: 30_000,
     include: ['server/**/*.test.ts', 'shared/**/*.test.ts', 'src/**/*.test.ts', 'electron/**/*.test.ts', 'mcp/**/*.test.ts', 'scripts/**/*.test.ts'],
   },
 } as any)

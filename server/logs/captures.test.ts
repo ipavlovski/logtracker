@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
@@ -18,9 +18,7 @@ beforeEach(async () => {
   db.delete(tags).run()
 })
 afterAll(async () => {
-  const { closeDbs } = await import('../db/logs/client.ts')
-  closeDbs()
-  rmSync(dataDir, { recursive: true, force: true })
+  await (await import('../db/testing.ts')).removeDataDir(dataDir)
 })
 
 async function call(method: string, url: string, body?: unknown, headers: Record<string, string> = {}) {

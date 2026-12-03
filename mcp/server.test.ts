@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -28,9 +28,7 @@ beforeAll(async () => {
 })
 afterAll(async () => {
   await client.close()
-  const { closeDbs } = await import('../server/db/logs/client.ts')
-  closeDbs()
-  rmSync(dataDir, { recursive: true, force: true })
+  await (await import('../server/db/testing.ts')).removeDataDir(dataDir)
 })
 
 async function call<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
