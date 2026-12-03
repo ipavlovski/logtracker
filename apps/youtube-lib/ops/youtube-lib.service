@@ -1,0 +1,14 @@
+# The local install (main, ~/apps/youtube-lib): the production build on 127.0.0.1:4440, which Caddy serves as
+# http://yt.localhost. Installed by ops/setup-local.sh; rebuilt and restarted by `pnpm release`.
+[Unit]
+Description=youtube-lib, local install (http://yt.localhost)
+
+[Service]
+WorkingDirectory=%h/apps/youtube-lib
+Environment=HOST=127.0.0.1 PORT=4440
+ExecStart=/usr/bin/pnpm start
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
