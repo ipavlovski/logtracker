@@ -5,7 +5,7 @@ import path from 'node:path'
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core'
 import { openContentDb, openEventsDb } from '../../../db/logs/open.ts'
 import { dropCategoryTagsIn } from '../categoryTags.ts'
-import { withZip, type ZipMember } from '../zip.ts'
+import { withZip, type ZipMember } from '../../../lib/zip.ts'
 import { CONTENT_TABLES, EVENTS_TABLES, FORMAT, FORMAT_VERSION, LEGACY_FORMATS, V3_CONTENT_TABLES, V4_MOVED_TABLES, V5_ITEM_TABLES, type FileSet, type Manifest, type Progress } from './format.ts'
 
 export interface ImportOptions {

@@ -8,7 +8,7 @@ import { formatCombo, paneBindings } from '../../shortcuts.ts'
 import { panesStore, setPaneOpen, type PaneId } from '../../state/panes.ts'
 import { useStore } from '../../../state/store.ts'
 import { openSettings, prefsStore, setPref, toggleHelp, uiStore, type SettingsSection } from '../../state/ui.ts'
-import { Modal } from '../Modal/Modal.tsx'
+import { Modal } from '../../../components/Modal/Modal.tsx'
 import styles from './Settings.module.css'
 
 // The Logs tab's settings: a section list on the left (General and one per pane), the section's settings on the right.

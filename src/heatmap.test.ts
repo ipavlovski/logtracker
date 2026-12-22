@@ -17,3 +17,12 @@ describe('heatmap', () => {
     expect(heatLevel(3, 0)).toBe(0)
   })
 })
+
+describe('heatmapWeeks with weeks starting on Monday', () => {
+  it('puts Monday on top and still ends on the end date', () => {
+    // 2026-12-22 is a Tuesday.
+    const cols = heatmapWeeks('2026-12-22', 2, 1)
+    expect(cols[0]).toEqual(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'])
+    expect(cols[1]).toEqual(['2026-12-21', '2026-12-22'])
+  })
+})

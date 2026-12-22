@@ -11,6 +11,7 @@ import { openTab } from '../../state/ui.ts'
 import { openDigital } from '../Digital/Digital.tsx'
 import { Heatmap } from '../Heatmap/Heatmap.tsx'
 import { duration, km } from '../Map/kinds.ts'
+import { money, useCurrency } from '../../state/locale.ts'
 import styles from './Dashboard.module.css'
 
 // The dashboard: today's report, as charts. Computer activity and travel for today and the 6 days before it; up to a
@@ -161,7 +162,6 @@ function Heatmaps({ end, tick }: { end: string; tick: number }) {
   )
 }
 
-const money = (cents: number) => (cents / 100).toLocaleString(undefined, { style: 'currency', currency: 'CAD' })
 
 function TasksCard({ week, tick }: { week: string[]; tick: number }) {
   const { data, error } = useFetch(`dash-tasks|${week[0]}|${tick}`, (signal) => unwrap(api.progress.$get({ query: { from: week[0]!, to: week.at(-1)! } }, { init: { signal } })))
@@ -269,6 +269,7 @@ function UpcomingCard({ tick }: { tick: number }) {
 }
 
 function SpendingCard({ end, tick }: { end: string; tick: number }) {
+  useCurrency() // amounts redraw when the currency changes
   const month = end.slice(0, 7)
   const { data, error } = useFetch(`dash-spending|${month}|${tick}`, (signal) => unwrap(api.finance.summary.$get({ query: { month } }, { init: { signal } })))
   const top = data?.byCategory.slice(0, 4) ?? []

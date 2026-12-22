@@ -2,8 +2,9 @@ import { and, desc, eq, gte, isNull, like, lt, or } from 'drizzle-orm'
 import type { ScanReport, YtWatchDTO } from '../../../shared/types.ts'
 import { db } from '../../db/client.ts'
 import { ytWatches } from '../../db/schema.ts'
-import { isZip, withZip } from '../zip.ts'
-import type { ChromeVisit } from './chrome.ts'
+import { runJob } from '../jobs/run.ts'
+import type { ChromeVisit } from './chromeHistory.ts'
+import { isWatchHistory, type TakeoutItem } from './takeout.ts'
 
 // YouTube history, kept apart from youtube-lib (apps/youtube-lib: videos saved to playlists and annotated): what was
 // watched. It comes from Chrome visits to watch pages (no channel: filled in from YouTube's oEmbed, which needs no API
@@ -57,16 +58,7 @@ export function addChromeWatches(visits: ChromeVisit[]): number {
   return added
 }
 
-interface TakeoutItem {
-  header?: string
-  title?: string
-  titleUrl?: string
-  subtitles?: { name?: string }[]
-  time?: string
-}
-
-export const isWatchHistory = (data: unknown): data is TakeoutItem[] =>
-  Array.isArray(data) && data.slice(0, 20).some((x) => typeof (x as TakeoutItem)?.titleUrl === 'string' && /^Watched /.test((x as TakeoutItem).title ?? ''))
+export { isWatchHistory }
 
 export function addTakeout(items: TakeoutItem[]): number {
   let added = 0
@@ -82,19 +74,9 @@ export function addTakeout(items: TakeoutItem[]): number {
   return added
 }
 
-/** A Takeout zip, or its watch-history.json. */
-export function importTakeout(name: string, buf: Buffer): ScanReport {
-  const parse = (text: string) => {
-    const data = JSON.parse(text) as unknown
-    if (!isWatchHistory(data)) throw new Error(`${name}: not a YouTube watch history (Takeout → YouTube → history, JSON format)`)
-    return addTakeout(data)
-  }
-  if (!isZip(buf)) return { added: parse(buf.toString('utf8')), errors: [] }
-  return withZip(buf, (members) => {
-    const m = members.find((x) => /watch-history\.json$/i.test(x.name))
-    if (!m) throw new Error(`${name}: no watch-history.json inside (export YouTube history as JSON)`)
-    return { added: parse(m.read().toString('utf8')), errors: [] }
-  })
+/** A Takeout zip, or its watch-history.json: read in the jobs worker, added here. */
+export async function importTakeout(name: string, data: Uint8Array): Promise<ScanReport> {
+  return { added: addTakeout(await runJob('readTakeout', name, data)), errors: [] }
 }
 
 const OEMBED = 'https://www.youtube.com/oembed?format=json&url='

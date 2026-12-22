@@ -4,10 +4,11 @@ import type { AccountDTO, Cadence, CsvPreview, ScheduledPaymentDTO, TransactionD
 import { api, unwrap } from '../../api.ts'
 import { useFetch } from '../../hooks/useFetch.ts'
 import { assignProject, useProjects } from '../../state/projects.ts'
-import { notify } from '../../state/ui.ts'
+import { inform, notify } from '../../state/ui.ts'
 import { ProjectLabel, ProjectSelect, ProjectTag } from '../Projects/ProjectTag.tsx'
 import { Modal, ModalActions } from '../Modal/Modal.tsx'
 import tab from '../Tab/Tab.module.css'
+import { money, useCurrency } from '../../state/locale.ts'
 import styles from './Finance.module.css'
 
 // The Finance tab: a month of transactions with its totals by category, expenses logged by hand, bank statements
@@ -17,7 +18,6 @@ import styles from './Finance.module.css'
 
 const CADENCES: Cadence[] = ['weekly', 'monthly', 'quarterly', 'yearly']
 
-export const money = (cents: number) => (cents / 100).toLocaleString(undefined, { style: 'currency', currency: 'CAD' })
 
 /** "12.50" → 1250 cents; null when it isn't an amount. */
 const toCents = (s: string): number | null => {
@@ -37,6 +37,7 @@ const lastDay = (month: string) => `${month}-${String(new Date(Number(month.slic
 const fail = (err: Error) => notify(err.message)
 
 export function Finance() {
+  useCurrency() // amounts redraw when the currency changes
   const [month, setMonth] = useState(today().slice(0, 7))
   const [bump, setBump] = useState(0)
   const [importing, setImporting] = useState(false)
@@ -379,7 +380,7 @@ function ImportDialog({ accounts, onClose, onImported }: { accounts: AccountDTO[
     setBusy(true)
     try {
       const r = await unwrap(api.finance.import.$post({ form: { file, ...(accountId ? { accountId } : {}), mapping: JSON.stringify(preview.mapping) } }))
-      notify(`Imported ${r.added} transaction(s)${r.duplicates ? `, ${r.duplicates} already there` : ''}${r.skipped ? `, ${r.skipped} line(s) unreadable` : ''}`)
+      inform(`Imported ${r.added} transaction(s)${r.duplicates ? `, ${r.duplicates} already there` : ''}${r.skipped ? `, ${r.skipped} line(s) unreadable` : ''}`)
       onImported()
       onClose()
     } catch (err) {

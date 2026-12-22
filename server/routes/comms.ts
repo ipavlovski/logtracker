@@ -58,7 +58,7 @@ export const commsRoutes = new Hono()
     }),
     async (c) => {
       const { file } = c.req.valid('form')
-      return c.json(importFile(file.name, await file.text()))
+      return c.json(await importFile(file.name, new Uint8Array(await file.arrayBuffer())))
     },
   )
   // Your own WhatsApp names and email addresses, which tell outgoing messages from incoming ones.

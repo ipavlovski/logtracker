@@ -1,5 +1,5 @@
 import { Fragment, useEffect } from 'react'
-import { Modal } from './components/Modal/Modal.tsx'
+import { Modal } from '../components/Modal/Modal.tsx'
 import { NewEntryDialog } from './components/NewEntryDialog/NewEntryDialog.tsx'
 import { Pane } from './components/Pane/Pane.tsx'
 import { Settings } from './components/Settings/Settings.tsx'
@@ -10,13 +10,14 @@ import { TagOpDialog } from './components/Tags/TagOpDialog.tsx'
 import { BINDINGS, EDITOR_KEYS, formatCombo, handleGlobalKey, NOTE_KEYS } from './shortcuts.ts'
 import { panesStore, PANES } from './state/panes.ts'
 import { useStore } from '../state/store.ts'
+import { useTabActive } from '../state/tabActive.ts'
 import { watchServerChanges } from './state/bus.ts'
 import { openSettings, openSpotlight, prefsStore, toggleHelp, toggleImageMode, uiStore } from './state/ui.ts'
 import styles from './Logs.module.css'
 
 // The Logs tab (logcadence, merged in): the canvas and tags panes, their tab bars right under the app's top bar, which
 // holds the logs' search, image mode, shortcut list and settings while this tab is open (LogsTools). The app shows one
-// tab at a time, so the logs' keyboard shortcuts and their live updates from the server run only while this tab is open.
+// tab at a time, and the logs' keyboard shortcuts work only while this tab is the one shown.
 
 // Changes made elsewhere (the MCP server, the capture extension) reach the open panes; started once, on first open.
 let watching = false
@@ -24,13 +25,16 @@ let watching = false
 export function Logs() {
   const open = useStore(panesStore, (s) => s.open)
   const weights = useStore(panesStore, (s) => s.weights)
+  const active = useTabActive()
 
   useEffect(() => {
     if (!watching) watchServerChanges()
     watching = true
+    // The tab stays mounted while another is shown: its shortcuts are off meanwhile.
+    if (!active) return
     window.addEventListener('keydown', handleGlobalKey)
     return () => window.removeEventListener('keydown', handleGlobalKey)
-  }, [])
+  }, [active])
 
   return (
     <div className={styles.logs}>
@@ -49,7 +53,6 @@ export function Logs() {
       <NewEntryDialog />
       <TagOpDialog />
       <Help />
-      <Toast />
       <Settings />
       <AppShortcuts />
     </div>
@@ -168,11 +171,3 @@ function SettingsButton() {
   )
 }
 
-function Toast() {
-  const toast = useStore(uiStore, (s) => s.toast)
-  return toast ? (
-    <div className={styles.toast} role="status">
-      {toast.message}
-    </div>
-  ) : null
-}

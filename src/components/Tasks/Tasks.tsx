@@ -5,7 +5,8 @@ import { api, unwrap } from '../../api.ts'
 import { useFetch } from '../../hooks/useFetch.ts'
 import { emitChange, useRevision } from '../../state/bus.ts'
 import { projectColor, useProjects } from '../../state/projects.ts'
-import { notify } from '../../state/ui.ts'
+import { useTabActive } from '../../state/tabActive.ts'
+import { inform, notify } from '../../state/ui.ts'
 import { ProjectSelect, ProjectTag } from '../Projects/ProjectTag.tsx'
 import tab from '../Tab/Tab.module.css'
 import { NewTask, type Draft } from './NewTask.tsx'
@@ -32,6 +33,7 @@ function dayHeading(day: string): string {
 }
 
 export function Tasks() {
+  const tabActive = useTabActive()
   const rev = useRevision('tasks')
   const [showDone, setShowDone] = useState(true)
   const [showArchived, setShowArchived] = useState(false)
@@ -81,7 +83,7 @@ export function Tasks() {
   const [draft, setDraft] = useState<Draft | null>(null)
   const composing = draft !== null
   useEffect(() => {
-    if (composing) return
+    if (composing || !tabActive) return
     const onPaste = (e: globalThis.ClipboardEvent) => {
       const t = e.target as HTMLElement | null
       // Not while typing, nor under a dialog (Settings, a picture viewer).
@@ -94,7 +96,7 @@ export function Tasks() {
     }
     document.addEventListener('paste', onPaste)
     return () => document.removeEventListener('paste', onPaste)
-  }, [composing])
+  }, [composing, tabActive])
 
   const projects = data?.projects ?? []
   const archived = new Set(projects.filter((p) => p.archived).map((p) => p.id))
@@ -229,7 +231,7 @@ function ProgressNote() {
     if (!text || !project) return
     unwrap(api.progress.notes.$post({ json: { projectId: project.id, date: today(), text } })).then(() => {
       setNote('')
-      notify(`Progress noted on ${project.title}`)
+      inform(`Progress noted on ${project.title}`)
       emitChange('global')
     }, fail)
   }

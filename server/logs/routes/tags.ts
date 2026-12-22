@@ -8,7 +8,7 @@ import { entries, entryTags, tags } from '../../db/logs/content-schema.ts'
 import { branchTag, createCategory, deleteCategory, deleteTag, listCategories, loadEntries, moveTag, orderCategories, renameCategory, tagSubtree } from '../lib/content.ts'
 import { logEvent } from '../lib/events.ts'
 import { touchDates } from '../lib/journalFiles.ts'
-import { bad, obj, optStrArr, str, type Obj } from '../lib/validate.ts'
+import { bad, obj, optStrArr, str, type Obj } from '../../lib/validate.ts'
 
 function tagField(o: Obj, k: string): string {
   const t = normalizeTag(str(o, k))

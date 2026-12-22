@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { and, desc, eq, gte, inArray, like, lt, or } from 'drizzle-orm'
@@ -6,12 +6,12 @@ import { toIsoDate } from '../../../shared/dates.ts'
 import type { AiChatDTO, AiPrompt, ChatSource, DayCount, ImportCounts, ImportReport } from '../../../shared/types.ts'
 import { db } from '../../db/client.ts'
 import { aiChats } from '../../db/schema.ts'
-import { isZip, withZip, type ZipMember } from '../zip.ts'
+import { runJob } from '../jobs/run.ts'
+import { isZip } from '../zip.ts'
 import { listAntigravity, parseAntigravity } from '@logtracker/ai-sources/antigravity.ts'
 import { oneLine, type ParsedChat } from '@logtracker/ai-sources/chat.ts'
 import { CLAUDE_CODE_PARSE_VERSION, desktopSessions, parseClaudeCode } from '@logtracker/ai-sources/claudeCode.ts'
-import { CLAUDE_RENDER_VERSION, isClaudeExport, parseClaudeConversation, parseClaudeExport } from '@logtracker/ai-sources/claudeConversation.ts'
-import { isGeminiActivity, parseGeminiActivity } from '@logtracker/ai-sources/geminiTakeout.ts'
+import { CLAUDE_RENDER_VERSION, parseClaudeConversation } from '@logtracker/ai-sources/claudeConversation.ts'
 import { antigravityRoots, claudeCodeFiles, claudeDesktopSessionFiles, exportFiles } from '@logtracker/ai-sources/sources.ts'
 import { fetchConversation, listConversations, NotSignedInError } from './claudeWeb.ts'
 
@@ -132,54 +132,32 @@ const storedStamps = (ids: string[]) =>
 
 // ── exports (Claude data export, Google Takeout) ───────────────────────────
 
-function importMembers(report: ImportReport, members: ZipMember[], label: string) {
-  let recognized = false
-  for (const m of members) {
-    const base = m.name.split('/').at(-1)!
-    if (base === 'conversations.json' || (/MyActivity\.json$/i.test(m.name) && /gemini/i.test(m.name))) {
-      recognized = true
-      importJson(report, m.read().toString('utf8'))
-    } else if (/MyActivity\.html$/i.test(m.name) && /gemini/i.test(m.name)) {
-      recognized = true
-      counts(report, 'gemini-chat').errors.push(`${label}: Takeout was exported as HTML; export “My Activity” again with format JSON`)
-    }
-  }
-  return recognized
-}
-
-function importJson(report: ImportReport, text: string): boolean {
-  let data: unknown
-  try {
-    data = JSON.parse(text)
-  } catch {
-    return false
-  }
-  if (isClaudeExport(data)) importParsed(report, parseClaudeExport(data))
-  else if (isGeminiActivity(data)) importParsed(report, parseGeminiActivity(data))
-  else return false
-  return true
-}
-
 /** An uploaded file: Claude export (zip / conversations.json), Takeout (zip / MyActivity.json) or a Claude Code .jsonl. */
-export async function importUpload(name: string, buf: Buffer): Promise<ImportReport> {
+export async function importUpload(name: string, data: Uint8Array): Promise<ImportReport> {
   const report: ImportReport = {}
-  if (isZip(buf)) {
-    if (!withZip(buf, (members) => importMembers(report, members, name))) throw new Error(`${name}: no conversations.json or Gemini MyActivity.json inside`)
-  } else if (name.endsWith('.jsonl')) {
+  if (name.endsWith('.jsonl')) {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'cc-'))
     try {
       const file = path.join(dir, path.basename(name))
-      writeFileSync(file, buf)
+      writeFileSync(file, data)
       const p = await parseClaudeCode(file)
       if (p) tally(report, 'claude-code', upsertChat(p))
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
-  } else if (!importJson(report, buf.toString('utf8'))) throw new Error(`${name}: not a Claude export, Gemini Takeout or Claude Code transcript`)
+    return report
+  }
+  const r = await runJob('parseAiUpload', name, data)
+  if (!r.recognized) throw new Error(isZip(Buffer.from(data.buffer, data.byteOffset, 4)) ? `${name}: no conversations.json or Gemini MyActivity.json inside` : `${name}: not a Claude export, Gemini Takeout or Claude Code transcript`)
+  importParsed(report, r.chats)
+  if (r.geminiErrors.length) counts(report, 'gemini-chat').errors.push(...r.geminiErrors)
   return report
 }
 
 // ── scan of local sources ──────────────────────────────────────────────────
+
+/** Export files already read (path → mtime:size), so the scan every 15 minutes doesn't parse them again. */
+const exportsRead = new Map<string, string>()
 
 let running: Promise<ImportReport> | null = null
 
@@ -232,8 +210,13 @@ async function doScan(): Promise<ImportReport> {
 
   for (const file of exportFiles()) {
     try {
-      if (file.endsWith('.json')) importJson(report, readFileSync(file, 'utf8'))
-      else withZip(file, (members) => importMembers(report, members, path.basename(file)))
+      // An export read since the app started and not changed since has nothing new.
+      const stamp = stampOf(file)
+      if (exportsRead.get(file) === stamp) continue
+      const r = await runJob('parseAiUpload', path.basename(file), file)
+      importParsed(report, r.chats)
+      if (r.geminiErrors.length) counts(report, 'gemini-chat').errors.push(...r.geminiErrors)
+      exportsRead.set(file, stamp)
     } catch (err) {
       fail(report, /takeout/i.test(file) ? 'gemini-chat' : 'claude-chat', path.basename(file), err)
     }

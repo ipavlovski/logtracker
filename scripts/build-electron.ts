@@ -1,4 +1,5 @@
-// Bundles the desktop app's main process (with the server), the logs import worker and the preload into dist-electron/.
+// Bundles the desktop app's main process (with the server), the logs import worker, the jobs worker (server/lib/jobs/)
+// and the preload into dist-electron/.
 // Usage: tsx scripts/build-electron.ts [--watch] [--channel dev --label 0.2.0.3]
 //
 // Main and worker are ESM with code splitting, so the server stays in its own chunk that main imports only after it knows the
@@ -21,7 +22,7 @@ const { dependencies } = JSON.parse(readFileSync('package.json', 'utf8')) as { d
 const external = ['electron', ...Object.keys(dependencies).flatMap((d) => [d, `${d}/*`])]
 const common: BuildOptions = { bundle: true, platform: 'node', target: 'node24', external, sourcemap: true, logLevel: 'info', define }
 const builds: BuildOptions[] = [
-  { ...common, entryPoints: { main: 'electron/main.ts', 'import-worker': 'electron/logs/importWorker.ts' }, outdir: OUT, format: 'esm', splitting: true, chunkNames: 'chunks/[name]-[hash]' },
+  { ...common, entryPoints: { main: 'electron/main.ts', 'import-worker': 'electron/logs/importWorker.ts', 'jobs-worker': 'server/lib/jobs/worker.ts' }, outdir: OUT, format: 'esm', splitting: true, chunkNames: 'chunks/[name]-[hash]' },
   { ...common, entryPoints: { preload: 'electron/preload.ts' }, outdir: OUT, format: 'cjs', outExtension: { '.js': '.cjs' } },
 ]
 

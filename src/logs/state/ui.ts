@@ -28,10 +28,9 @@ interface UiState {
   find: Partial<Record<PaneId, string>>
   /** Bumped to re-focus an already open find bar. */
   findFocus: number
-  toast: { id: number; message: string } | null
 }
 
-export const uiStore = createStore<UiState>({ spotlight: null, newEntry: null, help: false, appKeys: false, settings: null, find: {}, findFocus: 0, toast: null })
+export const uiStore = createStore<UiState>({ spotlight: null, newEntry: null, help: false, appKeys: false, settings: null, find: {}, findFocus: 0 })
 
 export function openSpotlight(mode: SpotlightMode | null) {
   uiStore.set((s) => ({ ...s, spotlight: mode }))
@@ -61,12 +60,8 @@ export function setFind(pane: PaneId, query: string | undefined) {
   uiStore.set((s) => ({ ...s, find: { ...s.find, [pane]: query } }))
 }
 
-let toastId = 0
-export function notify(message: string) {
-  const id = ++toastId
-  uiStore.set((s) => ({ ...s, toast: { id, message } }))
-  setTimeout(() => uiStore.set((s) => (s.toast?.id === id ? { ...s, toast: null } : s)), 4000)
-}
+// Toasts are the app's (src/state/ui.ts).
+export { inform, notify } from '../../state/ui.ts'
 
 // Viewer preferences that survive reloads.
 // (The theme is the app's: src/state/ui.ts.)

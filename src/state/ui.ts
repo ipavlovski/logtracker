@@ -22,10 +22,20 @@ interface UiState {
   settings: boolean
   /** The keyboard shortcuts list (Ctrl+/). */
   shortcuts: boolean
-  toast: { id: number; message: string } | null
+  /** Shown bottom centre, oldest first. */
+  toasts: Toast[]
 }
 
-export const uiStore = createStore<UiState>({ settings: false, shortcuts: false, toast: null })
+export interface Toast {
+  id: number
+  message: string
+  /** An error (the default: most toasts report a failed request) or plain news (an import's result). */
+  kind: 'error' | 'info'
+  /** A button on the toast, e.g. Undo; pressing it dismisses the toast. */
+  action?: { label: string; run: () => void }
+}
+
+export const uiStore = createStore<UiState>({ settings: false, shortcuts: false, toasts: [] })
 
 export function openSettings(open: boolean) {
   uiStore.set((s) => ({ ...s, settings: open }))
@@ -35,24 +45,56 @@ export function openShortcuts(open: boolean) {
   uiStore.set((s) => ({ ...s, shortcuts: open }))
 }
 
+const MAX_TOASTS = 3
 let toastId = 0
-export function notify(message: string) {
+
+function toast(t: Omit<Toast, 'id'>) {
   const id = ++toastId
-  uiStore.set((s) => ({ ...s, toast: { id, message } }))
-  setTimeout(() => uiStore.set((s) => (s.toast?.id === id ? { ...s, toast: null } : s)), 4000)
+  uiStore.set((s) => ({ ...s, toasts: [...s.toasts, { ...t, id }].slice(-MAX_TOASTS) }))
+  // One with a button stays longer: there is something to decide.
+  setTimeout(() => dismissToast(id), t.action ? 8000 : 4000)
+}
+
+export function dismissToast(id: number) {
+  uiStore.set((s) => (s.toasts.some((t) => t.id === id) ? { ...s, toasts: s.toasts.filter((t) => t.id !== id) } : s))
+}
+
+/** Reports something that went wrong. */
+export function notify(message: string, action?: Toast['action']) {
+  toast({ message, kind: 'error', action })
+}
+
+/** Reports something that happened (an import's result, a change that can be undone). */
+export function inform(message: string, action?: Toast['action']) {
+  toast({ message, kind: 'info', action })
 }
 
 // Viewer preferences that survive reloads.
 interface Prefs {
   theme: 'dark' | 'light'
   tab: TabId
+  /** The first day of the week in calendars and heatmaps: 0 Sunday, 1 Monday. */
+  weekStart: 0 | 1
+  /** The currency amounts are shown in (an ISO 4217 code). */
+  currency: string
 }
 
-const DEFAULT_PREFS: Prefs = { theme: 'dark', tab: 'dashboard' }
+/** True for a code Intl can format amounts in. */
+export function validCurrency(code: unknown): code is string {
+  if (typeof code !== 'string' || !/^[A-Za-z]{3}$/.test(code)) return false
+  try {
+    new Intl.NumberFormat(undefined, { style: 'currency', currency: code })
+    return true
+  } catch {
+    return false
+  }
+}
+
+const DEFAULT_PREFS: Prefs = { theme: 'dark', tab: 'dashboard', weekStart: 1, currency: 'CAD' }
 
 export const prefsStore = persistedStore<Prefs>('prefs.v1', DEFAULT_PREFS, (s) => {
   const p = { ...DEFAULT_PREFS, ...(s as Partial<Prefs>) }
-  return { ...p, tab: TABS.includes(p.tab) ? p.tab : 'dashboard' }
+  return { ...p, tab: TABS.includes(p.tab) ? p.tab : 'dashboard', weekStart: p.weekStart === 0 ? 0 : 1, currency: validCurrency(p.currency) ? p.currency : DEFAULT_PREFS.currency }
 })
 
 export function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]) {

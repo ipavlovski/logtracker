@@ -8,20 +8,20 @@ import { notify } from '../../state/ui.ts'
 import { ProjectSelect, ProjectTag } from '../Projects/ProjectTag.tsx'
 import { Modal, ModalActions } from '../Modal/Modal.tsx'
 import tab from '../Tab/Tab.module.css'
+import { dayOfWeek, useWeekStart, weekdayNames } from '../../state/locale.ts'
 import styles from './Calendar.module.css'
 
 // The Calendar tab: a month of events (recurring ones expanded by the server), the picked day's agenda next to it,
 // and an editor for adding, changing and deleting events. Double-click a day to add an event on it. Events are filed
 // under projects: coloured by theirs, and the month can show one project's events only.
 
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const midnight = (date: string) => new Date(date + 'T00:00:00').getTime()
 const time = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 
-/** The six weeks shown for a month, Monday first. */
-function monthGrid(month: string): string[] {
+/** The six weeks shown for a month. */
+function monthGrid(month: string, weekStart: 0 | 1): string[] {
   const first = `${month}-01`
-  const offset = (new Date(first + 'T12:00:00').getDay() + 6) % 7
+  const offset = dayOfWeek(new Date(first + 'T12:00:00'), weekStart)
   const start = shiftDate(first, -offset)
   return Array.from({ length: 42 }, (_, i) => shiftDate(start, i))
 }
@@ -48,7 +48,8 @@ export function Calendar() {
   // '' = every project, 'none' = events without one.
   const [only, setOnly] = useState('')
   const projects = useProjects()
-  const days = useMemo(() => monthGrid(month), [month])
+  const weekStart = useWeekStart()
+  const days = useMemo(() => monthGrid(month, weekStart), [month, weekStart])
   const from = midnight(days[0]!)
   const to = midnight(shiftDate(days.at(-1)!, 1))
   const occ = useFetch(`occ|${from}|${bump}`, (signal) => unwrap(api.events.occurrences.$get({ query: { from: String(from), to: String(to) } }, { init: { signal } })))
@@ -108,7 +109,7 @@ export function Calendar() {
         <div>
           {occ.error && <p className={tab.error}>{occ.error.message}</p>}
           <div className={styles.grid}>
-            {WEEKDAYS.map((w) => (
+            {weekdayNames(weekStart, 3).map((w) => (
               <div key={w} className={styles.weekday}>
                 {w}
               </div>

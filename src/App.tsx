@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ComponentType } from 'react'
+import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react'
 import { versionLabel } from '../shared/versions.ts'
 import { Activity } from './components/Activity/Activity.tsx'
 import { Calendar } from './components/Calendar/Calendar.tsx'
@@ -15,11 +15,12 @@ import { Tasks } from './components/Tasks/Tasks.tsx'
 import { Updates } from './components/Updates/Updates.tsx'
 import { SETTINGS_ICON, TAB_ICONS } from './icons.tsx'
 import { useStore } from './state/store.ts'
-import { openSettings, openShortcuts, openTab, prefsStore, TAB_TITLES, TABS, uiStore, type TabId } from './state/ui.ts'
+import { TabActiveContext } from './state/tabActive.ts'
+import { dismissToast, openSettings, openShortcuts, openTab, prefsStore, TAB_TITLES, TABS, uiStore, type TabId } from './state/ui.ts'
 import { updatesStore } from './state/updates.ts'
 import styles from './App.module.css'
 
-// One window, one tab at a time: a top bar (which is also the window's title bar in the desktop app) with the
+// One window, one tab shown at a time: a top bar (which is also the window's title bar in the desktop app) with the
 // logo, which opens the Dashboard, and the other tabs in a row; the open tab fills the rest. The Logs tab adds its
 // search and buttons to the bar.
 
@@ -46,7 +47,9 @@ const VIEWS: Record<TabId, ComponentType> = {
 export function App() {
   const theme = useStore(prefsStore, (s) => s.theme)
   const tab = useStore(prefsStore, (s) => s.tab)
-  const View = VIEWS[tab]
+  // Tabs stay mounted once opened, hidden while another is shown: scroll position and unsaved input survive a switch.
+  const [opened, setOpened] = useState<TabId[]>([tab])
+  if (!opened.includes(tab)) setOpened([...opened, tab])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -97,17 +100,26 @@ export function App() {
         <SettingsButton />
       </header>
       <main className={styles.main}>
-        <ErrorBoundary key={tab} name={TAB_TITLES[tab]}>
-          <Suspense fallback={null}>
-            <View />
-          </Suspense>
-        </ErrorBoundary>
+        {TABS.filter((t) => opened.includes(t)).map((t) => {
+          const View = VIEWS[t]
+          return (
+            <section key={t} className={t === tab ? styles.pane : `${styles.pane} ${styles.hidden}`} aria-hidden={t !== tab} role="tabpanel" aria-label={TAB_TITLES[t]}>
+              <TabActiveContext.Provider value={t === tab}>
+                <ErrorBoundary name={TAB_TITLES[t]}>
+                  <Suspense fallback={null}>
+                    <View />
+                  </Suspense>
+                </ErrorBoundary>
+              </TabActiveContext.Provider>
+            </section>
+          )
+        })}
       </main>
       <Settings />
       <Shortcuts />
       <Updates />
       <UpdatePrompt />
-      <Toast />
+      <Toasts />
     </div>
   )
 }
@@ -136,11 +148,29 @@ function UpdatePrompt() {
   )
 }
 
-function Toast() {
-  const toast = useStore(uiStore, (s) => s.toast)
-  return toast ? (
-    <div className={styles.toast} role="status">
-      {toast.message}
+function Toasts() {
+  const toasts = useStore(uiStore, (s) => s.toasts)
+  if (!toasts.length) return null
+  return (
+    <div className={styles.toasts}>
+      {toasts.map((t) => (
+        <div key={t.id} className={`${styles.toast} ${t.kind === 'error' ? styles.error : ''}`} role={t.kind === 'error' ? 'alert' : 'status'}>
+          <span>{t.message}</span>
+          {t.action && (
+            <button
+              onClick={() => {
+                dismissToast(t.id)
+                t.action!.run()
+              }}
+            >
+              {t.action.label}
+            </button>
+          )}
+          <button className={styles.dismiss} onClick={() => dismissToast(t.id)} aria-label="Dismiss">
+            ✕
+          </button>
+        </div>
+      ))}
     </div>
-  ) : null
+  )
 }

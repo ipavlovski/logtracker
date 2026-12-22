@@ -3,7 +3,7 @@ import { validator } from 'hono/validator'
 import { isIsoDate } from '../../../shared/dates.ts'
 import { appendDayNote, getDayNote, importDayNotes, setDayNote } from '../lib/dayNotes.ts'
 import { bumpRevision } from '../lib/revision.ts'
-import { bad, date, defined, obj, optBool, str } from '../lib/validate.ts'
+import { bad, date, defined, obj, optBool, str } from '../../lib/validate.ts'
 
 const dateOf = (v: string) => (isIsoDate(v) ? v : bad('invalid date'))
 

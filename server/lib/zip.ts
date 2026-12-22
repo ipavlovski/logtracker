@@ -2,8 +2,8 @@ import { closeSync, createReadStream, openSync, readSync, fstatSync, writeSync }
 import type { Writable } from 'node:stream'
 import { crc32, deflateRawSync, inflateRawSync } from 'node:zlib'
 
-// Minimal zip reader for chat exports (Claude data export, Google Takeout) and GPS archives. Reads the central
-// directory and only the members asked for, so multi-GB Takeout archives stay cheap to probe.
+// Minimal zip reader for chat exports (Claude data export, Google Takeout), GPS archives and the logs' own export.
+// Reads the central directory and only the members asked for, so multi-GB Takeout archives stay cheap to probe.
 // ZipWriter (below) streams the data exports, which run to many GB.
 
 export interface ZipMember {
@@ -142,7 +142,11 @@ export class ZipWriter {
   private central: Buffer[] = []
   private count = 0
 
-  constructor(private out: Writable) {}
+  // A plain field, not a parameter property: the jobs worker runs this file as it is (Node strips types only).
+  private out: Writable
+  constructor(out: Writable) {
+    this.out = out
+  }
 
   /** Adds an in-memory member, deflated unless `store` is set. */
   async add(name: string, data: Buffer, { store = false } = {}) {

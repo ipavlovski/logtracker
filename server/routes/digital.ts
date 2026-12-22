@@ -75,7 +75,7 @@ export const digitalRoutes = new Hono()
   .post('/digital/youtube/import', fileForm, async (c) => {
     const { file } = c.req.valid('form')
     try {
-      return c.json(importTakeout(file.name, Buffer.from(await file.arrayBuffer())))
+      return c.json(await importTakeout(file.name, new Uint8Array(await file.arrayBuffer())))
     } catch (err) {
       bad((err as Error).message)
     }
@@ -99,7 +99,7 @@ export const digitalRoutes = new Hono()
   .post('/digital/ai/import', fileForm, async (c) => {
     const { file } = c.req.valid('form')
     try {
-      return c.json({ report: await importUpload(file.name, Buffer.from(await file.arrayBuffer())) })
+      return c.json({ report: await importUpload(file.name, new Uint8Array(await file.arrayBuffer())) })
     } catch (err) {
       bad((err as Error).message)
     }

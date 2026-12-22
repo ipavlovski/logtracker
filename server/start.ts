@@ -15,6 +15,7 @@ import { setSecretBox, type SecretBox } from './lib/gdrive/auth.ts'
 import { fillChannels } from './lib/digital/youtube.ts'
 import { autoReady, importNew } from './lib/gps/drive.ts'
 import { scanGps } from './lib/gps/scan.ts'
+import { stopJobs } from './lib/jobs/run.ts'
 import { allowDevOrigins } from './lib/guard.ts'
 import { openDatabases } from './routes/backups.ts'
 import { adoptPages } from './logs/lib/captures.ts'
@@ -130,6 +131,7 @@ export function startServer({ port, staticDir, idleSeconds, claudeWeb, secrets, 
           (stopped ??= new Promise<void>((done) => {
             for (const t of timers) clearInterval(t)
             stopRecorder()
+            stopJobs()
             flushJournalFiles()
             server.close(() => {
               closeDb()

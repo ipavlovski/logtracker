@@ -1,0 +1,23 @@
+import { parseAiUpload } from '../ai/upload.ts'
+import { parseCommsFile } from '../comms/parsers.ts'
+import { readVisits } from '../digital/chromeHistory.ts'
+import { readTakeout } from '../digital/takeout.ts'
+
+// What runs off the main thread (run.ts): reading and parsing big files. The server shares Electron's main process
+// with the window and the activity recorder, so anything slow here would freeze the window and leave holes in the
+// recording. Jobs take and return plain data (they are copied to and from the worker) and never open the app's
+// databases: what they read is written by the caller, back on the main thread.
+
+export const jobs = {
+  /** An SMS backup, WhatsApp export or mbox → messages. */
+  parseComms: parseCommsFile,
+  /** New visits in a Chrome History file. */
+  readChromeVisits: readVisits,
+  /** A YouTube Takeout → watch history items. */
+  readTakeout,
+  /** A Claude export or Gemini Takeout → chats. */
+  parseAiUpload,
+}
+
+export type Jobs = typeof jobs
+export type JobName = keyof Jobs

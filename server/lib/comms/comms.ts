@@ -6,7 +6,8 @@ import { db } from '../../db/client.ts'
 import { messages } from '../../db/schema.ts'
 import { getIdentity } from '../settings.ts'
 import { bad, notFound } from '../validate.ts'
-import { parseMbox, parseSmsBackup, parseWhatsApp, type ParsedMessage } from './parsers.ts'
+import { runJob } from '../jobs/run.ts'
+import type { ParsedMessage } from './parsers.ts'
 
 // Communications: messages and calls imported from backups and exports, plus ones logged by hand.
 
@@ -33,21 +34,11 @@ export function addMessages(list: ParsedMessage[]): CommsImportResult {
   return { added, duplicates: list.length - added, errors: [] }
 }
 
-/** An uploaded backup or export, told apart by its name and contents. */
-export function importFile(name: string, text: string): CommsImportResult {
-  const me = getIdentity()
-  if (/<smses|<calls|<sms\s|<call\s/.test(text.slice(0, 4000))) return addMessages(parseSmsBackup(text))
-  if (/\.mbox$/i.test(name) || /^From \S+/.test(text)) {
-    if (!me.emails.length) bad('Set your email addresses in Communications → Settings first, so sent mail can be told apart')
-    return addMessages(parseMbox(text, me.emails))
-  }
-  if (/\.txt$/i.test(name)) {
-    if (!me.names.length) bad('Set your WhatsApp name in Communications → Settings first, so your messages can be told apart')
-    const parsed = parseWhatsApp(text, name, me.names)
-    if (!parsed.length) bad(`${name}: no WhatsApp messages found`)
-    return addMessages(parsed)
-  }
-  bad(`${name}: not an SMS Backup & Restore XML, a WhatsApp chat export (.txt) or an mbox file`)
+/** An uploaded backup or export, told apart by its name and contents; read in the jobs worker, added here. */
+export async function importFile(name: string, data: Uint8Array): Promise<CommsImportResult> {
+  const r = await runJob('parseComms', name, data, getIdentity())
+  if ('refused' in r) bad(r.refused)
+  return addMessages(r.messages)
 }
 
 export interface MessageQuery {

@@ -4,7 +4,7 @@ import { CHANNELS, type Channel, type MessageDTO } from '../../../shared/types.t
 import { api, unwrap } from '../../api.ts'
 import { useDebounced, useFetch } from '../../hooks/useFetch.ts'
 import { assignProject } from '../../state/projects.ts'
-import { notify } from '../../state/ui.ts'
+import { inform, notify } from '../../state/ui.ts'
 import { ProjectSelect, ProjectTag } from '../Projects/ProjectTag.tsx'
 import tab from '../Tab/Tab.module.css'
 import { useFileDrop } from '../Tab/useFileDrop.ts'
@@ -45,7 +45,7 @@ export function Comms() {
     for (const file of files)
       try {
         const r = await unwrap(api.comms.import.$post({ form: { file } }))
-        notify(`${file.name}: ${r.added} added${r.duplicates ? `, ${r.duplicates} already there` : ''}`)
+        inform(`${file.name}: ${r.added} added${r.duplicates ? `, ${r.duplicates} already there` : ''}`)
       } catch (err) {
         notify((err as Error).message)
       }

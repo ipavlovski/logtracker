@@ -8,6 +8,25 @@ import type { Channel } from '../../../shared/types.ts'
 //   (iPhone); the chat's other side comes from the file name ("WhatsApp Chat with Sam.txt").
 // - mbox (Gmail Takeout): headers only, plus the start of a plain-text body; sent when From is one of your addresses.
 
+/** A file's messages, or why it can't be imported (said to the user as it is). */
+export type ParsedFile = { messages: ParsedMessage[] } | { refused: string }
+
+/** An uploaded backup or export, told apart by its name and contents. `me` tells sent from received. */
+export function parseCommsFile(name: string, data: Uint8Array, me: { names: string[]; emails: string[] }): ParsedFile {
+  const text = new TextDecoder().decode(data)
+  if (/<smses|<calls|<sms\s|<call\s/.test(text.slice(0, 4000))) return { messages: parseSmsBackup(text) }
+  if (/\.mbox$/i.test(name) || /^From \S+/.test(text)) {
+    if (!me.emails.length) return { refused: 'Set your email addresses in Communications → Settings first, so sent mail can be told apart' }
+    return { messages: parseMbox(text, me.emails) }
+  }
+  if (/\.txt$/i.test(name)) {
+    if (!me.names.length) return { refused: 'Set your WhatsApp name in Communications → Settings first, so your messages can be told apart' }
+    const messages = parseWhatsApp(text, name, me.names)
+    return messages.length ? { messages } : { refused: `${name}: no WhatsApp messages found` }
+  }
+  return { refused: `${name}: not an SMS Backup & Restore XML, a WhatsApp chat export (.txt) or an mbox file` }
+}
+
 export interface ParsedMessage {
   channel: Channel
   direction: 'out' | 'in'

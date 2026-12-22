@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, powerMonitor, safeStorage, session, shell, dialog, type WebContents } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, powerMonitor, safeStorage, screen, session, shell, dialog, type WebContents } from 'electron'
 import path from 'node:path'
 import type { AppInfo, TitleBarColors, TransferProgress, TrayPrefs, UpdateStatus } from '../shared/desktop.ts'
 import type { RunningServer } from '../server/start.ts'
@@ -31,6 +31,8 @@ process.env.LOGTRACKER_MIGRATIONS_DIR = app.isPackaged ? path.join(RESOURCES, 'm
 // The bundled ffmpeg (scripts/fetch-ffmpeg.ts), which turns gifs pasted into the logs into mp4s (server/logs/lib/media.ts);
 // unpackaged, the one on PATH.
 if (app.isPackaged) process.env.LOGTRACKER_FFMPEG = path.join(RESOURCES, 'ffmpeg', 'ffmpeg.exe')
+// The worker thread the server parses big imports on (server/lib/jobs/run.ts), bundled next to this file.
+process.env.LOGTRACKER_JOBS_WORKER = path.join(import.meta.dirname, 'jobs-worker.js')
 // Started with Windows: stay in the tray.
 const START_HIDDEN = process.argv.includes('--hidden')
 // Matches --topbar-h in src/styles/global.css.
@@ -105,9 +107,11 @@ function showWindow() {
     win.focus()
     return
   }
+  const saved = savedBounds()
   win = new BrowserWindow({
-    width: 1280,
-    height: 860,
+    ...(saved ? { x: saved.x, y: saved.y, width: saved.width, height: saved.height } : { width: 1280, height: 860 }),
+    minWidth: 720,
+    minHeight: 480,
     show: false,
     backgroundColor: '#282c34',
     title: APP_NAME,
@@ -121,9 +125,18 @@ function showWindow() {
     win.on('page-title-updated', (e) => e.preventDefault())
     win.setTitle(`${APP_NAME} ${BUILD_LABEL}`)
   }
+  if (saved?.maximized) win.maximize()
   win.once('ready-to-show', () => win?.show())
+  // Where it is and how big, remembered a moment after it stops moving and when it is hidden or closed.
+  let saving: NodeJS.Timeout | undefined
+  const saveSoon = () => {
+    clearTimeout(saving)
+    saving = setTimeout(saveBounds, 500)
+  }
+  for (const ev of ['resize', 'move', 'maximize', 'unmaximize'] as const) win.on(ev as 'resize', saveSoon)
   // Closing hides it to the tray; the app keeps recording.
   win.on('close', (e) => {
+    saveBounds()
     if (quitting) return
     e.preventDefault()
     win?.hide()
@@ -135,6 +148,20 @@ function showWindow() {
   // Vite may still be starting in dev.
   if (DEV_URL) win.webContents.on('did-fail-load', () => setTimeout(() => win?.loadURL(APP_URL), 500))
   void win.loadURL(APP_URL)
+}
+
+/** The window's last place, if it is still on a connected screen (a monitor may have been unplugged since). */
+function savedBounds() {
+  const b = readConfig().window
+  if (!b) return undefined
+  const onScreen = screen.getAllDisplays().some(({ workArea: a }) => b.x < a.x + a.width - 100 && b.x + b.width > a.x + 100 && b.y >= a.y - 10 && b.y < a.y + a.height - 100)
+  return onScreen ? b : undefined
+}
+
+function saveBounds() {
+  if (!win || win.isDestroyed() || win.isMinimized() || win.isFullScreen()) return
+  // Maximized, the size to go back to is the one from before.
+  writeConfig({ window: { ...win.getNormalBounds(), maximized: win.isMaximized() } })
 }
 
 /** The app's own pages only; web links (ai.localhost, yt.localhost too) and links into other apps (Claude Desktop's

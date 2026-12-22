@@ -137,6 +137,25 @@ label.row {
   background: var(--accent);
 }
 
+.code {
+  width: 5em;
+  flex: none;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 12px;
+  text-transform: uppercase;
+  text-align: center;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.code:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
 .note {
   margin: 0;
   font-size: 12.5px;

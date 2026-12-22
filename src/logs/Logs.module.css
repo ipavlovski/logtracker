@@ -112,18 +112,3 @@
   color: var(--text-muted);
 }
 
-.toast {
-  position: fixed;
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 300;
-  background: var(--surface);
-  border: 1px solid var(--danger);
-  color: var(--text);
-  border-radius: var(--radius);
-  padding: 8px 14px;
-  box-shadow: var(--shadow);
-  font-size: 12.5px;
-}
-

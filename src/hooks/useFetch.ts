@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useTabActive } from '../state/tabActive.ts'
 
 interface FetchState<T> {
   data: T | undefined
@@ -34,12 +35,21 @@ export function useDebounced<T>(value: T, ms: number): T {
   return v
 }
 
-/** Re-renders every `ms` while the page is visible. */
+/** Re-renders every `ms` while the page is visible and its tab is the open one, and once when the tab is opened again. */
 export function useTicker(ms: number): number {
   const [n, setN] = useState(0)
+  const active = useTabActive()
+  const wasHidden = useRef(false)
   useEffect(() => {
+    if (!active) {
+      wasHidden.current = true
+      return
+    }
+    // Back in view: whatever changed meanwhile shows right away.
+    if (wasHidden.current) setN((x) => x + 1)
+    wasHidden.current = false
     const t = setInterval(() => document.visibilityState === 'visible' && setN((x) => x + 1), ms)
     return () => clearInterval(t)
-  }, [ms])
+  }, [ms, active])
   return n
 }

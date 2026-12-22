@@ -12,6 +12,8 @@ interface Config {
   dataMerged?: string
   /** Activity recording paused from the tray. */
   recordingPaused?: boolean
+  /** Where the window was, to open it there again (main.ts). */
+  window?: { x: number; y: number; width: number; height: number; maximized: boolean }
   /** The version that last ran, to notice an update (main.ts clears the web cache then). */
   lastVersion?: string
 }

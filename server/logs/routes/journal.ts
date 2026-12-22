@@ -5,7 +5,7 @@ import type { DayCount } from '../../../shared/logs/types.ts'
 import { db } from '../../db/logs/client.ts'
 import { dayNotes, entries } from '../../db/logs/content-schema.ts'
 import { entriesForDate } from '../lib/content.ts'
-import { bad } from '../lib/validate.ts'
+import { bad } from '../../lib/validate.ts'
 
 export const journalRoutes = new Hono()
   .get('/journal/:date', (c) => {

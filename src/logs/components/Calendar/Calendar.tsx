@@ -2,18 +2,18 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { formatJournalDate, shiftDate, today, toIsoDate } from '../../../../shared/dates.ts'
 import { api, unwrap } from '../../api.ts'
-import { useFetch } from '../../hooks/useFetch.ts'
+import { useFetch } from '../../../hooks/useFetch.ts'
 import { openDate } from '../../state/panes.ts'
+import { dayOfWeek, useWeekStart, weekdayNames } from '../../../state/locale.ts'
 import styles from './Calendar.module.css'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
 
-/** The month's grid, Monday first: six weeks of days, the neighbouring months' ones included. */
-function monthGrid(year: number, month: number): string[] {
+/** The month's grid: six weeks of days, the neighbouring months' ones included. */
+function monthGrid(year: number, month: number, weekStart: 0 | 1): string[] {
   const first = new Date(year, month, 1, 12)
   const start = new Date(first)
-  start.setDate(1 - ((first.getDay() + 6) % 7))
+  start.setDate(1 - dayOfWeek(first, weekStart))
   return Array.from({ length: 42 }, (_, i) => {
     const d = new Date(start)
     d.setDate(start.getDate() + i)
@@ -31,7 +31,8 @@ export function Calendar({ date, anchor, onClose }: { date: string; anchor: HTML
   const ref = useRef<HTMLDivElement>(null)
   const dates = useFetch('journal-dates', (signal) => unwrap(api['journal-dates'].$get({}, { init: { signal } })))
   const counts = useMemo(() => new Map((dates.data?.dates ?? []).map((d) => [d.date, d.count])), [dates.data])
-  const days = monthGrid(view.year, view.month)
+  const weekStart = useWeekStart()
+  const days = monthGrid(view.year, view.month, weekStart)
   const now = today()
 
   useLayoutEffect(() => {
@@ -83,7 +84,7 @@ export function Calendar({ date, anchor, onClose }: { date: string; anchor: HTML
         </button>
       </header>
       <div className={styles.grid} role="grid">
-        {WEEKDAYS.map((w) => (
+        {weekdayNames(weekStart, 2).map((w) => (
           <span key={w} className={styles.weekday}>
             {w}
           </span>

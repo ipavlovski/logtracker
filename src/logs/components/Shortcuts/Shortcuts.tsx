@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties, type MouseEvent } from 'react'
 import type { EntryDTO } from '../../../../shared/logs/types.ts'
 import { api, unwrap } from '../../api.ts'
-import { useFetch } from '../../hooks/useFetch.ts'
+import { useFetch } from '../../../hooks/useFetch.ts'
 import { matches } from '../../markdown.ts'
 import {
   clashes,
@@ -25,7 +25,7 @@ import { openDate } from '../../state/panes.ts'
 import { setShortcutApp, setShortcutMods, shortcutsStore, toggleShortcutMod } from '../../state/shortcuts.ts'
 import { useStore } from '../../../state/store.ts'
 import { toggleAppKeys, uiStore } from '../../state/ui.ts'
-import { Modal } from '../Modal/Modal.tsx'
+import { Modal } from '../../../components/Modal/Modal.tsx'
 import styles from './Shortcuts.module.css'
 
 const PALETTE = ['#6d9df0', '#5fb878', '#d9a25f', '#a48be0', '#e08a74', '#7fb4ad', '#d77fb0', '#e0c36b']

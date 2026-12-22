@@ -83,7 +83,7 @@ describe('data export / import', () => {
   })
 
   it('refuses exports from a newer format and corrupt tables', async () => {
-    const { ZipWriter, withZip } = await import('./lib/zip.ts')
+    const { ZipWriter, withZip } = await import('../lib/zip.ts')
     const rewrite = async (file: string, edit: (name: string, data: Buffer) => Buffer) => {
       const members = withZip(zipFile, (ms) => ms.map((m) => [m.name, m.read()] as const))
       const zip = new ZipWriter(createWriteStream(file))
@@ -104,7 +104,7 @@ describe('data export / import', () => {
   })
 
   it('imports an export made before GPS, activity and checklists moved to logtracker, skipping them', async () => {
-    const { ZipWriter, withZip } = await import('./lib/zip.ts')
+    const { ZipWriter, withZip } = await import('../lib/zip.ts')
     const members = withZip(zipFile, (ms) => ms.map((m) => [m.name, m.read()] as const))
     const old = path.join(tmp, 'old.zip')
     const zip = new ZipWriter(createWriteStream(old))
@@ -131,7 +131,7 @@ describe('data export / import', () => {
   })
 
   it('imports Reddit and Bookmarks captures from a format 1 export as entries with their pages, their tags of / paths under bookmark/', async () => {
-    const { ZipWriter, withZip } = await import('./lib/zip.ts')
+    const { ZipWriter, withZip } = await import('../lib/zip.ts')
     const ndjson = (rows: object[]) => Buffer.from(rows.map((r) => JSON.stringify(r) + '\n').join(''))
     const row = { url: '', title: 'T', site: '', icon: null, screenshot: 's.jpg', screenshotWidth: null, screenshotHeight: null, thumb: null, capturedAt: 1, capturedDate: '2026-09-20', notes: '', activeImageId: null, comments: '', commentsActiveImageId: null, updatedAt: 1 }
     const v1 = {

@@ -34,6 +34,13 @@ export function optId(o: Obj, k: string): string | null | undefined {
   return v
 }
 
+/** A string, null, or absent: for fields that can be cleared (a category). */
+export function optStrOrNull(o: Obj, k: string): string | null | undefined {
+  const v = o[k]
+  if (v !== undefined && v !== null && typeof v !== 'string') bad(`${k} must be a string or null`)
+  return v as string | null | undefined
+}
+
 export function optBool(o: Obj, k: string): boolean | undefined {
   const v = o[k]
   if (v === undefined) return undefined

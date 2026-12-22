@@ -4,7 +4,7 @@ import path from 'node:path'
 import type { Writable } from 'node:stream'
 import pkg from '../../../../package.json' with { type: 'json' }
 import { schemaTag } from '../../../db/logs/open.ts'
-import { ZipWriter } from '../zip.ts'
+import { ZipWriter } from '../../../lib/zip.ts'
 import { CONTENT_TABLES, EVENTS_TABLES, FORMAT, FORMAT_VERSION, type FileSet, type Library, type Manifest, type Progress } from './format.ts'
 
 export interface ExportOptions {

@@ -11,7 +11,7 @@ import { extension, loadNode, toImage } from '../lib/content.ts'
 import { logEvent } from '../lib/events.ts'
 import { saveUpload } from '../lib/media.ts'
 import { touchDates } from '../lib/journalFiles.ts'
-import { bad, defined, notFound, num, obj, optBool, optNum, optStr, optStrArr, str } from '../lib/validate.ts'
+import { bad, defined, notFound, num, obj, optBool, optNum, optStr, optStrArr, str } from '../../lib/validate.ts'
 
 // Screen recordings are the big ones.
 const MAX_UPLOAD = 500 * 1024 * 1024

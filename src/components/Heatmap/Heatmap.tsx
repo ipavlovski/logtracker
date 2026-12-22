@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { formatJournalDate } from '../../../shared/dates.ts'
 import { heatLevel, heatmapWeeks } from '../../heatmap.ts'
+import { useWeekStart } from '../../state/locale.ts'
 import styles from './Heatmap.module.css'
 
 const CELL = 11
@@ -40,7 +41,8 @@ export function Heatmap({ title, counts, end, describe, tone, selected, onSelect
     return () => ro.disconnect()
   }, [])
 
-  const cols = useMemo(() => heatmapWeeks(end, weeks), [end, weeks])
+  const weekStart = useWeekStart()
+  const cols = useMemo(() => heatmapWeeks(end, weeks, weekStart), [end, weeks, weekStart])
   const shown = cols.flat()
   const max = Math.max(0, ...shown.map((d) => counts.get(d) ?? 0))
   const total = shown.reduce((n, d) => n + (counts.get(d) ?? 0), 0)
@@ -72,7 +74,7 @@ export function Heatmap({ title, counts, end, describe, tone, selected, onSelect
             </text>
           ))}
           {['Mon', 'Wed', 'Fri'].map((d, i) => (
-            <text key={d} x={0} y={TOP + (1 + 2 * i) * STEP + CELL - 2} className={styles.axis}>
+            <text key={d} x={0} y={TOP + (1 - weekStart + 2 * i) * STEP + CELL - 2} className={styles.axis}>
               {d}
             </text>
           ))}

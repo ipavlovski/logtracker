@@ -7,7 +7,7 @@ import { db } from '../../db/logs/client.ts'
 import { categories, entries, entryTags, images, nodes, tags } from '../../db/logs/content-schema.ts'
 import { dropCategoryTagsIn } from './categoryTags.ts'
 import { logEvent } from './events.ts'
-import { bad, notFound } from './validate.ts'
+import { bad, notFound } from '../../lib/validate.ts'
 
 type EntryRow = typeof entries.$inferSelect
 type NodeRow = typeof nodes.$inferSelect

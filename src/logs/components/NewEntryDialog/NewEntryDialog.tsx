@@ -5,7 +5,7 @@ import { useStore } from '../../../state/store.ts'
 import { openNewEntry, uiStore, type NewEntryDefaults } from '../../state/ui.ts'
 import { AutoTextarea } from '../AutoTextarea/AutoTextarea.tsx'
 import { CategoryPicker } from '../CategoryPicker/CategoryPicker.tsx'
-import { Modal, ModalActions } from '../Modal/Modal.tsx'
+import { Modal, ModalActions } from '../../../components/Modal/Modal.tsx'
 import { TagInput } from '../TagInput/TagInput.tsx'
 import styles from './NewEntryDialog.module.css'
 

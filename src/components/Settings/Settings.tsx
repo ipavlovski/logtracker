@@ -7,7 +7,7 @@ import { useFetch } from '../../hooks/useFetch.ts'
 import { emitChange } from '../../state/bus.ts'
 import { PALETTE, projectColor, useProjects } from '../../state/projects.ts'
 import { useStore } from '../../state/store.ts'
-import { notify, openSettings, prefsStore, setPref, uiStore } from '../../state/ui.ts'
+import { notify, openSettings, prefsStore, setPref, uiStore, validCurrency } from '../../state/ui.ts'
 import { openUpdates, updatesStore } from '../../state/updates.ts'
 import { Modal } from '../Modal/Modal.tsx'
 import styles from './Settings.module.css'
@@ -23,6 +23,8 @@ export function Settings() {
 function SettingsWindow() {
   const close = () => openSettings(false)
   const theme = useStore(prefsStore, (s) => s.theme)
+  const weekStart = useStore(prefsStore, (s) => s.weekStart)
+  const currency = useStore(prefsStore, (s) => s.currency)
   return (
     <Modal large className={styles.window} title="Settings" onClose={close}>
       <header className={styles.header}>
@@ -45,6 +47,36 @@ function SettingsWindow() {
                   </button>
                 ))}
               </div>
+            </Row>
+          </Group>
+          <Group title="Region">
+            <Row label="Week starts on" hint="In the calendars and the Dashboard's heatmaps.">
+              <div className={styles.segmented} role="radiogroup" aria-label="Week starts on">
+                {([1, 0] as const).map((d) => (
+                  <button key={d} role="radio" aria-checked={weekStart === d} className={weekStart === d ? styles.on : ''} onClick={() => setPref('weekStart', d)}>
+                    {d ? 'Monday' : 'Sunday'}
+                  </button>
+                ))}
+              </div>
+            </Row>
+            <Row label="Currency" hint="A three-letter code (CAD, USD, EUR…): how amounts are shown in Finance and on the Dashboard.">
+              <input
+                className={styles.code}
+                defaultValue={currency}
+                key={currency}
+                maxLength={3}
+                aria-label="Currency code"
+                onBlur={(e) => {
+                  const code = e.target.value.trim().toUpperCase()
+                  if (code === currency) return
+                  if (validCurrency(code)) setPref('currency', code)
+                  else {
+                    notify(`${code || 'That'} isn’t a currency code`)
+                    e.target.value = currency
+                  }
+                }}
+                onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+              />
             </Row>
           </Group>
           <Group title="Keyboard">

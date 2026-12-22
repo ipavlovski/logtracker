@@ -3,7 +3,7 @@ import { validator } from 'hono/validator'
 import type { CaptureFields, CaptureRequest } from '../../../shared/logs/types.ts'
 import { capture } from '../lib/captures.ts'
 import { revision } from '../lib/revision.ts'
-import { bad, defined, obj, optNum, optStr, str, type Obj } from '../lib/validate.ts'
+import { bad, defined, obj, optNum, optStr, str, type Obj } from '../../lib/validate.ts'
 
 // POST /capture, where the Chrome extension (extension/) sends a page: it becomes an entry (server/lib/captures.ts).
 

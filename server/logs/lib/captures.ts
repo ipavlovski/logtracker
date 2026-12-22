@@ -12,7 +12,7 @@ import { entryPositionAfter, setEntryTags, tagsFor } from './content.ts'
 import { logEvent } from './events.ts'
 import { touchDates } from './journalFiles.ts'
 import { bumpRevision } from './revision.ts'
-import { bad } from './validate.ts'
+import { bad } from '../../lib/validate.ts'
 
 // Pages captured by the Chrome extension (extension/). A page becomes an entry of today's journal: its title links
 // to the page, and its first node holds the screenshot. The page's handler (shared/handlers.ts) decides what makes

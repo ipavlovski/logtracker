@@ -7,7 +7,7 @@ import { useRevision } from '../../state/bus.ts'
 import { openDay, useDay } from '../../state/day.ts'
 import { assignProject } from '../../state/projects.ts'
 import { persistedStore, useStore } from '../../state/store.ts'
-import { notify } from '../../state/ui.ts'
+import { inform, notify } from '../../state/ui.ts'
 import { ProjectTag } from '../Projects/ProjectTag.tsx'
 import tab from '../Tab/Tab.module.css'
 import { useFileDrop } from '../Tab/useFileDrop.ts'
@@ -55,10 +55,10 @@ export function Digital() {
   const scan = async () => {
     setScanning(true)
     try {
-      if (view === 'ai') notify(reportText(await unwrap(api.digital.ai.scan.$post()).then((r) => r.report)))
+      if (view === 'ai') inform(reportText(await unwrap(api.digital.ai.scan.$post()).then((r) => r.report)))
       else {
         const r = await unwrap(api.digital.scan.$post())
-        notify(`${r.chrome.added} new visit(s)${r.channels ? `, ${r.channels} channel(s) looked up` : ''}${r.chrome.errors.length ? ` · ${r.chrome.errors[0]}` : ''}`)
+        inform(`${r.chrome.added} new visit(s)${r.channels ? `, ${r.channels} channel(s) looked up` : ''}${r.chrome.errors.length ? ` · ${r.chrome.errors[0]}` : ''}`)
       }
       reload()
     } catch (err) {
@@ -70,8 +70,8 @@ export function Digital() {
   const upload = async (files: File[]) => {
     for (const file of files)
       try {
-        if (view === 'ai') notify(reportText((await unwrap(api.digital.ai.import.$post({ form: { file } }))).report))
-        else notify(`${file.name}: ${(await unwrap(api.digital.youtube.import.$post({ form: { file } }))).added} watch(es) added`)
+        if (view === 'ai') inform(reportText((await unwrap(api.digital.ai.import.$post({ form: { file } }))).report))
+        else inform(`${file.name}: ${(await unwrap(api.digital.youtube.import.$post({ form: { file } }))).added} watch(es) added`)
       } catch (err) {
         notify((err as Error).message)
       }

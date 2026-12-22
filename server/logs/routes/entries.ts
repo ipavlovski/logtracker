@@ -10,7 +10,7 @@ import { entries, entryTags, nodes, tags } from '../../db/logs/content-schema.ts
 import { datesOf, entryPositionAfter, loadEntries, pruneTags, setEntryCategory, setEntryTags } from '../lib/content.ts'
 import { logEvent } from '../lib/events.ts'
 import { touchDates } from '../lib/journalFiles.ts'
-import { bad, date, defined, notFound, obj, optBool, optDate, optNum, optStr, optStrArr, optStrOrNull, str } from '../lib/validate.ts'
+import { bad, date, defined, notFound, obj, optBool, optDate, optNum, optStr, optStrArr, optStrOrNull, str } from '../../lib/validate.ts'
 
 function parseCreate(v: unknown): CreateEntryBody {
   const o = obj(v)

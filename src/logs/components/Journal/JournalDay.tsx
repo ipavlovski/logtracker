@@ -10,6 +10,7 @@ import { dayFoldStore, foldStore, setFolded } from '../../state/fold.ts'
 import { categoryOrder, categoryStyle, useCategories } from '../../state/categories.ts'
 import { journalStore, requestReveal, setCursor } from '../../state/journal.ts'
 import { useStore } from '../../../state/store.ts'
+import { useTabActive } from '../../../state/tabActive.ts'
 import { prefsStore } from '../../state/ui.ts'
 import { DayNote } from '../DayNote/DayNote.tsx'
 import { gridItems, ImageGrid } from '../ImageGrid/ImageGrid.tsx'
@@ -28,6 +29,7 @@ interface Props {
  * (in the categories' order, uncategorized last), each with its child nodes. The entries scroll; the rest stays put.
  */
 export function JournalDay({ date, find }: Props) {
+  const tabActive = useTabActive()
   const { entries, error, actions } = useDay(date)
   const [focus, setFocus] = useState<FocusTarget | null>(null)
   const [flashId, setFlashId] = useState<string | null>(null)
@@ -131,6 +133,7 @@ export function JournalDay({ date, find }: Props) {
 
   // Images pasted while nothing is being edited (the canvas focused on this day): a new entry, at the cursor.
   useEffect(() => {
+    if (!tabActive) return
     const onPaste = (e: ClipboardEvent) => {
       const el = document.activeElement as HTMLElement | null
       if (el?.closest('input, textarea, [contenteditable]') || prefsStore.get().imageMode || panesStore.get().focus !== 'canvas' || activeJournalDate() !== date) return
@@ -138,7 +141,7 @@ export function JournalDay({ date, find }: Props) {
     }
     document.addEventListener('paste', onPaste)
     return () => document.removeEventListener('paste', onPaste)
-  }, [date])
+  }, [date, tabActive])
 
   useEffect(() => {
     if (!flashId) return
