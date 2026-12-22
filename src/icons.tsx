@@ -24,9 +24,11 @@ export const TAB_ICONS: Record<TabId, ReactNode> = {
       <path d="M6 3.5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2M9.5 8.5h6M9.5 12h6M9.5 15.5h3.5" />
     </Icon>
   ),
-  checklists: (
+  images: (
     <Icon>
-      <path d="m4 7 2 2 4-4M4 16l2 2 4-4M13 7.5h7M13 16.5h7" />
+      <rect x="3.5" y="4.5" width="10" height="8" rx="1.2" />
+      <rect x="10.5" y="11.5" width="10" height="8" rx="1.2" />
+      <path d="m5.5 11 2.5-2.8 2 2" />
     </Icon>
   ),
   tasks: (

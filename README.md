@@ -59,9 +59,16 @@ a tag carries to everything that carried it. Projects (before 0.5) became tags `
 - **Dashboard**: charts. Computer activity and travel for the last 7 days; a year of AI prompts, web pages and YouTube
   videos as heatmaps; four weeks of progress (one row per tag, one dot per day with tasks ticked or progress notes
   written); tasks done this week, what's coming up in the calendar and this month's spending.
+  Above them, the day's **checklists**, grouped by their first tag, with counters that can count on their own (AI
+  prompts sent, YouTube videos watched, web pages visited, tasks done), each with its run of days and its share of
+  the last 30. Changing a counter's target starts a new count from today: past days keep the target they had, and
+  an archived list stays on the days before it was archived.
 - **Logs**: the journal and its tags, below.
-- **Checklists**: the daily checklists (from logcadence's dashboard), grouped by their first tag, with counters that can count
-  on their own: AI prompts sent, YouTube videos watched, web pages visited, tasks done.
+- **Images**: reference boards, in the manner of PureRef. Paste (`Ctrl+V`) or drop images, gifs and videos anywhere
+  on a board, or pull in images that entries already hold (**From Logs…**: the same file, not a copy). The wheel
+  zooms at the pointer, the middle button or Space pans; drag to move, the corner handle to size, a drag on empty
+  board to select several. The bar packs, aligns and evens out a selection, rotates, flips, brings to the front,
+  locks and greys it. Several boards, as tabs above. Everything is undone with `Ctrl+Z`.
 - **Tasks**: every task is its own card with its tags (click them to change them), under a heading per day it
   was added: newest day first, each day's tasks in the order they were added. Enter adds another task in the same
   project, Backspace on an empty task deletes it, a click on the bullet ticks it. The "progress today" line at the

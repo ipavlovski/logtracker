@@ -1,0 +1,257 @@
+/* The Images tab: board tabs, a toolbar, and the canvas, which fills the rest. */
+
+.frame {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font-size: 13px;
+}
+
+.boards,
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.tools {
+  gap: 6px;
+  min-height: 38px;
+}
+
+.tools button,
+.tool,
+.boards button {
+  flex: none;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tools button:hover:not(:disabled),
+.tool:hover,
+.boards button:hover {
+  border-color: var(--accent);
+}
+
+.tools button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tools .on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.board {
+  display: inline-flex;
+  flex: none;
+}
+
+.board button {
+  border-color: transparent;
+  background: none;
+  color: var(--text-dim);
+}
+
+.board.current button {
+  border-color: var(--border);
+  background: var(--bg-2);
+  color: var(--text);
+}
+
+.board.current button:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.board .boardClose {
+  padding: 3px 6px;
+  border-left: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  color: var(--text-faint);
+}
+
+.boardName {
+  width: 12em;
+  padding: 3px 8px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.boardAdd {
+  color: var(--text-dim);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.muted {
+  flex: none;
+  color: var(--text-faint);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.note {
+  max-width: 46em;
+  margin: 48px auto;
+  padding: 0 24px;
+  color: var(--text-dim);
+  line-height: 1.5;
+  text-align: center;
+}
+
+.stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-2);
+  cursor: default;
+  touch-action: none;
+  user-select: none;
+}
+
+.stage.panning {
+  cursor: grabbing;
+}
+
+.stage.grey .layer {
+  filter: grayscale(1);
+}
+
+.layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.item {
+  position: absolute;
+  outline: var(--o) solid transparent;
+}
+
+.item img,
+.item video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.item.selected {
+  outline-color: var(--accent);
+}
+
+.item.locked.selected {
+  outline-style: dashed;
+}
+
+/* The selection's box, with the corner that sizes it. */
+.selBox {
+  position: absolute;
+  border: var(--o) dashed color-mix(in srgb, var(--accent) 70%, transparent);
+  pointer-events: none;
+}
+
+.selBox span {
+  position: absolute;
+  right: calc(var(--h) / -2);
+  bottom: calc(var(--h) / -2);
+  width: var(--h);
+  height: var(--h);
+  border: var(--o) solid var(--bg);
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: nwse-resize;
+  pointer-events: auto;
+}
+
+.marquee {
+  position: absolute;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  pointer-events: none;
+}
+
+.hint {
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  width: min(34em, 80%);
+  margin: 0;
+  transform: translate(-50%, -50%);
+  color: var(--text-faint);
+  line-height: 1.5;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* Add from Logs. */
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 12px 16px;
+}
+
+.picker input {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.pickerGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 6px;
+  max-height: 56vh;
+  overflow-y: auto;
+}
+
+.pickerGrid button {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: var(--bg-2);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.pickerGrid button.picked {
+  border-color: var(--accent);
+}
+
+.pickerGrid img,
+.pickerGrid video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}

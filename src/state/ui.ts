@@ -2,13 +2,13 @@ import { createStore, persistedStore } from './store.ts'
 
 // Which tab is open, the Settings window, toasts and viewer preferences.
 
-export const TABS = ['dashboard', 'logs', 'checklists', 'tasks', 'comms', 'digital', 'activity', 'map', 'calendar', 'finance'] as const
+export const TABS = ['dashboard', 'logs', 'images', 'tasks', 'comms', 'digital', 'activity', 'map', 'calendar', 'finance'] as const
 export type TabId = (typeof TABS)[number]
 
 export const TAB_TITLES: Record<TabId, string> = {
   dashboard: 'Dashboard',
   logs: 'Logs',
-  checklists: 'Checklists',
+  images: 'Images',
   tasks: 'Tasks',
   calendar: 'Calendar',
   finance: 'Finance',

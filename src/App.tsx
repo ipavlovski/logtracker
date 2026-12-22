@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react'
 import { versionLabel } from '../shared/versions.ts'
 import { Activity } from './components/Activity/Activity.tsx'
 import { Calendar } from './components/Calendar/Calendar.tsx'
-import { Checklists } from './components/Checklists/Checklists.tsx'
+import { Images } from './components/Images/Images.tsx'
 import { Comms } from './components/Comms/Comms.tsx'
 import { Dashboard } from './components/Dashboard/Dashboard.tsx'
 import { Digital } from './components/Digital/Digital.tsx'
@@ -37,7 +37,7 @@ const MapTab = lazy(() => import('./components/Map/MapTab.tsx').then((m) => ({ d
 const VIEWS: Record<TabId, ComponentType> = {
   dashboard: Dashboard,
   logs: Logs,
-  checklists: Checklists,
+  images: Images,
   tasks: Tasks,
   calendar: Calendar,
   finance: Finance,

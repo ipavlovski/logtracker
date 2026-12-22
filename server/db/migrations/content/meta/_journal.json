@@ -162,6 +162,13 @@
       "when": 1797956761551,
       "tag": "0022_shared_tags",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1797957840088,
+      "tag": "0023_boards",
+      "breakpoints": true
     }
   ]
 }

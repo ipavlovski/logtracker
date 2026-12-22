@@ -224,3 +224,37 @@ export interface CaptureResult {
   /** The image went to the page's entry as a comment. */
   comment: boolean
 }
+
+// ── Images tab (boards) ─────────────────────────────────────────────────────
+
+export interface BoardDTO {
+  id: string
+  title: string
+  position: number
+  /** How many images are on it. */
+  count: number
+}
+
+/** An image on a board: the media, and where it sits (board units; y grows downwards). */
+export interface BoardItemDTO extends ImageDTO {
+  /** Top-left corner, and the width it is drawn at; its height follows the image's shape. */
+  x: number
+  y: number
+  w: number
+  /** Degrees, about its centre. */
+  rotation: number
+  /** Stacking: higher is in front. */
+  z: number
+  flipX: boolean
+  flipY: boolean
+  /** Can't be moved or selected by dragging until unlocked. */
+  locked: boolean
+}
+
+export type BoardItemPatch = { id: string } & Partial<Pick<BoardItemDTO, 'x' | 'y' | 'w' | 'rotation' | 'z' | 'flipX' | 'flipY' | 'locked'>>
+
+/** An image of an entry, as the "Add from Logs" picker lists it. */
+export interface LogImageDTO extends ImageDTO {
+  date: string
+  entryTitle: string
+}

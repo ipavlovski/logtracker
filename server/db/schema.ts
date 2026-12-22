@@ -92,6 +92,7 @@ export const checklists = sqliteTable('checklists', {
   endDate: text('end_date'), // last day it is due; null runs on
   weekdays: integer('weekdays').notNull().default(127), // bit i = weekday i, Sunday first
   archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
+  archivedAt: integer('archived_at'), // epoch ms it was archived: the days before it keep showing it
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
 })

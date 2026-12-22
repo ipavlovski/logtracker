@@ -1,5 +1,5 @@
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm'
-import { isDue, type ChecklistBody, type ChecklistDayDTO, type ChecklistDTO, type ChecklistItemBody, type ChecklistSource } from '../../shared/checklists.ts'
+import { isDue, listProgress, type ChecklistBody, type ChecklistDayDTO, type ChecklistDTO, type ChecklistItemBody, type ChecklistSource, type ChecklistStats } from '../../shared/checklists.ts'
 import { shiftDate, toIsoDate, today } from '../../shared/dates.ts'
 import { newId } from '../../shared/id.ts'
 import { db } from '../db/client.ts'
@@ -60,10 +60,25 @@ function saveItems(listId: string, items: ChecklistItemBody[], addedDate: string
     if (ticked) db.update(checklistItems).set({ removedDate: t }).where(eq(checklistItems.id, id)).run()
     else db.delete(checklistItems).where(eq(checklistItems.id, id)).run()
   }
+  const before = new Map(currentItems(listId).map((i) => [i.id, i]))
   items.forEach((i, idx) => {
     const cols = { label: i.label, target: i.target, source: i.source, position: idx + 1 }
-    if (i.id && keep.has(i.id)) db.update(checklistItems).set(cols).where(eq(checklistItems.id, i.id)).run()
-    else db.insert(checklistItems).values({ id: newId(), checklistId: listId, ...cols, addedDate, createdAt: Date.now() }).run()
+    const was = i.id && keep.has(i.id) ? before.get(i.id) : undefined
+    if (!was) {
+      db.insert(checklistItems).values({ id: newId(), checklistId: listId, ...cols, addedDate, createdAt: Date.now() }).run()
+      return
+    }
+    // A new target or source counts from today: the days already ticked keep the item as it was then. The old item
+    // ends today and a new one takes its place, with today's ticks.
+    const past = (was.target !== i.target || was.source !== i.source) && db.select({ d: checklistMarks.date }).from(checklistMarks).where(and(eq(checklistMarks.itemId, was.id), lt(checklistMarks.date, t))).get()
+    if (!past) {
+      db.update(checklistItems).set(cols).where(eq(checklistItems.id, was.id)).run()
+      return
+    }
+    const id = newId()
+    db.insert(checklistItems).values({ id, checklistId: listId, ...cols, addedDate: t, createdAt: Date.now() }).run()
+    db.update(checklistMarks).set({ itemId: id }).where(and(eq(checklistMarks.itemId, was.id), gte(checklistMarks.date, t))).run()
+    db.update(checklistItems).set({ removedDate: t }).where(eq(checklistItems.id, was.id)).run()
   })
 }
 
@@ -89,7 +104,7 @@ export function updateChecklist(id: string, b: Partial<ChecklistBody> & { archiv
     const [{ items, ...cols }, tags] = untagged(b)
     retag('checklist', id, tags)
     db.update(checklists)
-      .set({ ...cols, updatedAt: Date.now() })
+      .set({ ...cols, ...(cols.archived !== undefined && cols.archived !== before.archived && { archivedAt: cols.archived ? Date.now() : null }), updatedAt: Date.now() })
       .where(eq(checklists.id, id))
       .run()
     const start = cols.startDate ?? before.startDate
@@ -166,9 +181,15 @@ function autoCounts(sources: Set<string>, from: string, to: string): Map<string,
   return out
 }
 
-/** Each day in [from, to], with the active checklists due that day and the items they had. */
+/** Each day in [from, to], with the checklists due that day (an archived one on the days before it was archived) and the items they had. */
 export function checklistDays(from: string, to: string): ChecklistDayDTO[] {
-  const lists = db.select().from(checklists).where(eq(checklists.archived, false)).orderBy(asc(checklists.position)).all()
+  const lists = db
+    .select()
+    .from(checklists)
+    .orderBy(asc(checklists.position))
+    .all()
+    .map((c) => ({ ...c, shownBefore: !c.archived ? null : c.archivedAt ? toIsoDate(new Date(c.archivedAt)) : '' }))
+    .filter((c) => c.shownBefore === null || c.shownBefore > from)
   const items = lists.length
     ? db
         .select()
@@ -205,7 +226,7 @@ export function checklistDays(from: string, to: string): ChecklistDayDTO[] {
   const days: ChecklistDayDTO[] = []
   for (let date = from; date <= to; date = shiftDate(date, 1)) {
     const dayLists = lists
-      .filter((c) => isDue(c, date))
+      .filter((c) => isDue(c, date) && (c.shownBefore === null || date < c.shownBefore))
       .map((c) => ({
         id: c.id,
         title: c.title,
@@ -225,4 +246,32 @@ export function checklistDays(from: string, to: string): ChecklistDayDTO[] {
     days.push({ date, lists: dayLists })
   }
   return days
+}
+
+const STREAK_DAYS = 120
+const RATE_DAYS = 30
+
+/**
+ * How each checklist has been going up to `to`: the days in a row it was done whenever it was due (a day still in
+ * progress does not break the run), and the share of its due days in the last 30 that were done.
+ */
+export function checklistStats(to: string): ChecklistStats[] {
+  const days = checklistDays(shiftDate(to, -(STREAK_DAYS - 1)), to).reverse() // newest first
+  const out = new Map<string, ChecklistStats & { open: boolean }>()
+  days.forEach((d, back) => {
+    for (const l of d.lists) {
+      const s = out.get(l.id) ?? { id: l.id, streak: 0, due: 0, done: 0, open: true }
+      out.set(l.id, s)
+      const done = listProgress(l.items) >= 1
+      if (back < RATE_DAYS) {
+        s.due++
+        if (done) s.done++
+      }
+      if (s.open) {
+        if (done) s.streak++
+        else if (back > 0) s.open = false
+      }
+    }
+  })
+  return [...out.values()].map(({ open: _o, ...s }) => s)
 }

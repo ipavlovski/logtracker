@@ -1,43 +1,26 @@
 import { useCallback, useMemo, useRef, useState, type CSSProperties, type MouseEvent, useEffect } from 'react'
-import { itemDone, itemTotal, listProgress, SOURCE_LABELS, type ChecklistDayDTO, type ChecklistDayItem } from '../../../shared/checklists.ts'
+import { itemDone, itemTotal, listProgress, SOURCE_LABELS, type ChecklistDayDTO, type ChecklistDayItem, type ChecklistStats } from '../../../shared/checklists.ts'
 import { formatJournalDate, shiftDate, today, weekday } from '../../../shared/dates.ts'
 import { api, unwrap } from '../../api.ts'
-import { useFetch, useTicker } from '../../hooks/useFetch.ts'
+import { useFetch } from '../../hooks/useFetch.ts'
 import { useHistoryTick } from '../../state/history.ts'
 import { bumpChecklists, checklistsVersion, writeMark } from '../../state/checklists.ts'
 import { useStore } from '../../state/store.ts'
 import { TagLabel } from '../Taxonomy/Taxonomy.tsx'
 import { ChecklistManager } from './ChecklistManager.tsx'
 import { starterBody, STARTERS } from './starters.ts'
-import tab from '../Tab/Tab.module.css'
 import styles from './Checklists.module.css'
 
-// The Checklists tab: the checklists due on a day (today unless stepped back), one card each, with the last 7 days of
-// each as dots, grouped by project (in the Tasks tab's order, ones without a project last). Ticks are applied at once and
-// saved in the background.
+// The Dashboard's checklists: those due on a day (today unless stepped back), one card each, with the last 7 days of
+// each as dots, its run of days done and how often it was done lately, grouped by their first tag (untagged ones
+// last). Ticks are applied at once and saved in the background.
 
 const WEEK = 7
 // Sourced items count from data that keeps coming in (Chrome visits, AI prompts…).
-const REFRESH_MS = 60_000
 
 type Lists = ChecklistDayDTO['lists']
 
-export function Checklists() {
-  const tick = useTicker(REFRESH_MS)
-  return (
-    <div className={tab.frame}>
-      <header className={tab.header}>
-        <h2>Checklists</h2>
-        <span className={tab.muted}>{weekday(today())}, {formatJournalDate(today())}</span>
-      </header>
-      <div className={styles.page}>
-        <ChecklistsSection tick={tick} />
-      </div>
-    </div>
-  )
-}
-
-function ChecklistsSection({ tick }: { tick: number }) {
+export function ChecklistsSection({ tick }: { tick: number }) {
   const version = useStore(checklistsVersion, (v) => v)
   const t = today()
   const [picked, setPicked] = useState<string | null>(null)
@@ -162,7 +145,7 @@ function ChecklistsSection({ tick }: { tick: number }) {
             )}
             <div className={styles.cards}>
               {group.map((l) => (
-                <ListCard key={l.id} list={l} date={date} week={week} byDate={byDate} onPick={(d) => setPicked(d === t ? null : d)} onSet={set} />
+                <ListCard key={l.id} list={l} stats={date === t ? days.data?.stats.find((x) => x.id === l.id) : undefined} date={date} week={week} byDate={byDate} onPick={(d) => setPicked(d === t ? null : d)} onSet={set} />
               ))}
             </div>
           </div>
@@ -175,11 +158,13 @@ function ChecklistsSection({ tick }: { tick: number }) {
 
 const pct = (p: number) => `${Math.round(p * 100)}%`
 
-function ListCard(props: { list: Lists[number]; date: string; week: string[]; byDate: Map<string, Lists>; onPick: (date: string) => void; onSet: (itemId: string, date: string, count: number) => void }) {
+function ListCard(props: { list: Lists[number]; stats?: ChecklistStats; date: string; week: string[]; byDate: Map<string, Lists>; onPick: (date: string) => void; onSet: (itemId: string, date: string, count: number) => void }) {
   const { list, date } = props
   const progress = listProgress(list.items)
   const done = progress >= 1
   const left = list.items.filter((i) => !itemDone(i)).length
+  const { stats } = props
+  const going = stats && [stats.streak > 1 && `${stats.streak} days in a row`, stats.due > 3 && `${Math.round((stats.done / stats.due) * 100)}% of the last ${stats.due}`].filter(Boolean).join(' · ')
 
   return (
     <article className={`${styles.card} ${done ? styles.cardDone : ''}`}>
@@ -195,6 +180,11 @@ function ListCard(props: { list: Lists[number]; date: string; week: string[]; by
           <ItemRow key={i.id} item={i} onSet={(n) => props.onSet(i.id, date, n)} />
         ))}
       </ul>
+      {going && (
+        <p className={styles.going} title="Days in a row it was done whenever it was due, and how many of its due days in the last 30 were done">
+          {going}
+        </p>
+      )}
       <div className={styles.dots} aria-label="Last 7 days">
         {props.week.map((d) => {
           const l = props.byDate.get(d)?.find((x) => x.id === list.id)

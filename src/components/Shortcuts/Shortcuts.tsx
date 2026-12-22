@@ -35,6 +35,22 @@ const GROUPS: Group[] = [
     ],
   },
   {
+    title: 'Images',
+    keys: [
+      ['Wheel', 'Zoom at the pointer'],
+      ['Middle drag  Space+drag', 'Pan'],
+      ['Ctrl+V', 'Paste images, gifs and videos onto the board'],
+      ['Click  Shift+click', 'Select, add to the selection'],
+      ['Ctrl+A', 'Select everything'],
+      ['Arrows  Shift+Arrows', 'Nudge the selection'],
+      ['F', 'Fit the board, or the selection, in view'],
+      ['P', 'Pack the selection'],
+      ['G', 'Greyscale'],
+      ['Double-click', 'Zoom to an image'],
+      ['Del', 'Take the selection off the board'],
+    ],
+  },
+  {
     title: 'Tasks',
     keys: [
       ['Enter', 'Save, and add a task below'],

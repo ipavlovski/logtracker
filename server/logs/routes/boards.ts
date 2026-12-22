@@ -1,0 +1,209 @@
+import { randomUUID } from 'node:crypto'
+import { writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { and, asc, desc, eq, inArray, like, or, sql } from 'drizzle-orm'
+import { Hono } from 'hono'
+import { validator } from 'hono/validator'
+import { normalizeTag } from '../../../shared/logs/tags.ts'
+import type { BoardDTO, BoardItemDTO, BoardItemPatch, LogImageDTO } from '../../../shared/logs/types.ts'
+import { ASSETS_DIR, db } from '../../db/logs/client.ts'
+import { boardItems, boards, entries, entryTags, images, nodes, tags } from '../../db/logs/content-schema.ts'
+import { bad, defined, notFound, obj, optBool, optNum, optStr, optStrArr, str, type Obj } from '../../lib/validate.ts'
+import { extension, imageUrl, tagSubtree, toImage } from '../lib/content.ts'
+import { saveUpload } from '../lib/media.ts'
+
+// The Images tab: boards of reference images laid out by hand. A board's images are files under assets/, uploaded
+// here or pulled in from the Logs' entries (the same file, not a copy). Everything here can be undone (the routes
+// are ordinary changes to content.db); the files of removed images stay until the asset cleanup.
+
+const MAX_UPLOAD = 500 * 1024 * 1024
+/** How wide a new image is drawn, in board units, when the client does not say. */
+const DEFAULT_W = 480
+
+type ItemRow = typeof boardItems.$inferSelect
+
+const toItem = (r: ItemRow): BoardItemDTO => ({
+  id: r.id,
+  url: imageUrl(r.file),
+  mime: r.mime,
+  width: r.width,
+  height: r.height,
+  thumbUrl: r.thumb ? imageUrl(r.thumb) : null,
+  x: r.x,
+  y: r.y,
+  w: r.w,
+  rotation: r.rotation,
+  z: r.z,
+  flipX: r.flipX,
+  flipY: r.flipY,
+  locked: r.locked,
+})
+
+function listBoards(): BoardDTO[] {
+  return db
+    .select({ id: boards.id, title: boards.title, position: boards.position, count: sql<number>`(select count(*) from board_images where board_images.board_id = boards.id)` })
+    .from(boards)
+    .orderBy(asc(boards.position))
+    .all()
+}
+
+const boardRow = (id: string) => db.select().from(boards).where(eq(boards.id, id)).get() ?? notFound('board')
+const topZ = (boardId: string) => db.select({ z: sql<number | null>`max(${boardItems.z})` }).from(boardItems).where(eq(boardItems.boardId, boardId)).get()?.z ?? 0
+const touch = (boardId: string) => db.update(boards).set({ updatedAt: Date.now() }).where(eq(boards.id, boardId)).run()
+
+function formNum(v: unknown, k: string): number | undefined {
+  if (v === undefined || v === '') return undefined
+  const n = Number(v)
+  if (!Number.isFinite(n)) bad(`${k} must be a number`)
+  return n
+}
+
+function parseUpload(v: Record<string, string | File | (string | File)[]>) {
+  const { file, thumb } = v
+  if (!(file instanceof File)) bad('file is required')
+  if (!/^(image|video)\//.test(file.type)) bad('only images and videos are supported')
+  if (file.size > MAX_UPLOAD) bad('file too large')
+  if (thumb !== undefined && !(thumb instanceof File && /^image\//.test(thumb.type))) bad('thumb must be an image')
+  return { file, thumb: thumb as File | undefined, width: formNum(v.width, 'width'), height: formNum(v.height, 'height'), x: formNum(v.x, 'x') ?? 0, y: formNum(v.y, 'y') ?? 0, w: formNum(v.w, 'w') }
+}
+
+function patchOf(v: unknown): BoardItemPatch {
+  const o = obj(v)
+  const p = defined({ id: str(o, 'id'), x: optNum(o, 'x'), y: optNum(o, 'y'), w: optNum(o, 'w'), rotation: optNum(o, 'rotation'), z: optNum(o, 'z'), flipX: optBool(o, 'flipX'), flipY: optBool(o, 'flipY'), locked: optBool(o, 'locked') })
+  if (p.w !== undefined && !(p.w > 0)) bad('w must be more than 0')
+  return p
+}
+
+const idsOf = (o: Obj, k: string): string[] => optStrArr(o, k) ?? bad(`${k} is required`)
+
+export const boardRoutes = new Hono()
+  .get('/boards', (c) => c.json({ boards: listBoards() }))
+  .post(
+    '/boards',
+    validator('json', (v) => ({ title: str(obj(v), 'title').trim() || bad('A board needs a name') })),
+    (c) => {
+      const last = db.select({ p: sql<number | null>`max(${boards.position})` }).from(boards).get()?.p
+      const now = Date.now()
+      const row = { id: randomUUID(), title: c.req.valid('json').title, position: (last ?? 0) + 1, createdAt: now, updatedAt: now }
+      db.insert(boards).values(row).run()
+      return c.json({ id: row.id, title: row.title, position: row.position, count: 0 } satisfies BoardDTO, 201)
+    },
+  )
+  // Images of the Logs' entries, newest first, for the "Add from Logs" picker; `q` matches the entry's title or a tag.
+  .get('/boards/log-images', (c) => {
+    const q = (c.req.query('q') ?? '').trim()
+    const tag = normalizeTag(q)
+    const limit = Math.min(500, Number(c.req.query('limit')) || 200)
+    const tagged = tag ? db.selectDistinct({ id: entryTags.entryId }).from(entryTags).innerJoin(tags, eq(tags.id, entryTags.tagId)).where(tagSubtree(tag)) : null
+    const rows = db
+      .select({ image: images, date: entries.date, entryTitle: entries.title })
+      .from(images)
+      .innerJoin(nodes, eq(nodes.id, images.nodeId))
+      .innerJoin(entries, eq(entries.id, nodes.entryId))
+      .where(q ? or(like(entries.title, `%${q}%`), like(nodes.content, `%${q}%`), tagged ? inArray(entries.id, tagged) : undefined) : undefined)
+      .orderBy(desc(entries.date), desc(images.createdAt))
+      .limit(limit)
+      .all()
+    return c.json({ images: rows.map((r): LogImageDTO => ({ ...toImage(r.image), date: r.date, entryTitle: r.entryTitle })) })
+  })
+  .get('/boards/:id', (c) => {
+    const b = boardRow(c.req.param('id'))
+    const items = db.select().from(boardItems).where(eq(boardItems.boardId, b.id)).orderBy(asc(boardItems.z), asc(boardItems.createdAt)).all()
+    return c.json({ id: b.id, title: b.title, items: items.map(toItem) })
+  })
+  .patch(
+    '/boards/:id',
+    validator('json', (v): { title?: string; position?: number } => {
+      const o = obj(v)
+      const title = optStr(o, 'title')?.trim()
+      if (title === '') bad('A board needs a name')
+      return defined({ title, position: optNum(o, 'position') })
+    }),
+    (c) => {
+      const b = boardRow(c.req.param('id'))
+      db.update(boards).set({ ...c.req.valid('json'), updatedAt: Date.now() }).where(eq(boards.id, b.id)).run()
+      return c.json({ ok: true })
+    },
+  )
+  .delete('/boards/:id', (c) => {
+    const b = boardRow(c.req.param('id'))
+    db.delete(boards).where(eq(boards.id, b.id)).run()
+    return c.json({ ok: true })
+  })
+  // A pasted or dropped image, gif or video: stored under assets/ as an entry's would be, put at (x, y).
+  .post('/boards/:id/items', validator('form', parseUpload), async (c) => {
+    const boardId = c.req.param('id')
+    boardRow(boardId)
+    const b = c.req.valid('form')
+    const id = randomUUID()
+    const { file, mime } = await saveUpload(id, b.file)
+    const thumb = b.thumb && !(b.file.type === 'image/gif' && mime.startsWith('video/')) ? `${id}-thumb.${extension(b.thumb)}` : null
+    if (b.thumb && thumb) writeFileSync(path.join(ASSETS_DIR, thumb), Buffer.from(await b.thumb.arrayBuffer()))
+    boardRow(boardId) // a gif can take a while to become an mp4: the board may be gone
+    const row: ItemRow = { id, boardId, file, mime, width: b.width ?? null, height: b.height ?? null, thumb, sourceImageId: null, x: b.x, y: b.y, w: b.w ?? Math.min(DEFAULT_W, b.width ?? DEFAULT_W), rotation: 0, z: topZ(boardId) + 1, flipX: false, flipY: false, locked: false, createdAt: Date.now() }
+    db.insert(boardItems).values(row).run()
+    touch(boardId)
+    return c.json(toItem(row), 201)
+  })
+  // Images of entries, put on the board in a row from (x, y): the same files, nothing is copied.
+  .post(
+    '/boards/:id/items/from-logs',
+    validator('json', (v) => {
+      const o = obj(v)
+      return { imageIds: idsOf(o, 'imageIds'), x: optNum(o, 'x') ?? 0, y: optNum(o, 'y') ?? 0 }
+    }),
+    (c) => {
+      const boardId = c.req.param('id')
+      boardRow(boardId)
+      const b = c.req.valid('json')
+      const found = b.imageIds.length ? db.select().from(images).where(inArray(images.id, b.imageIds)).all() : []
+      const byId = new Map(found.map((i) => [i.id, i]))
+      const made: ItemRow[] = []
+      let x = b.x
+      let z = topZ(boardId)
+      db.transaction(() => {
+        for (const imageId of b.imageIds) {
+          const i = byId.get(imageId)
+          if (!i) continue
+          const w = Math.min(DEFAULT_W, i.width ?? DEFAULT_W)
+          const row: ItemRow = { id: randomUUID(), boardId, file: i.file, mime: i.mime, width: i.width, height: i.height, thumb: i.thumb, sourceImageId: i.id, x, y: b.y, w, rotation: 0, z: ++z, flipX: false, flipY: false, locked: false, createdAt: Date.now() }
+          db.insert(boardItems).values(row).run()
+          made.push(row)
+          x += w + 16
+        }
+        touch(boardId)
+      })
+      return c.json({ items: made.map(toItem) }, 201)
+    },
+  )
+  // Moves, sizes, turns, flips, restacks or locks several images at once (one change, so one undo step).
+  .patch(
+    '/boards/:id/items',
+    validator('json', (v) => {
+      const list = obj(v).items
+      if (!Array.isArray(list) || list.length > 5000) bad('items must be an array')
+      return { items: list.map(patchOf) }
+    }),
+    (c) => {
+      const boardId = c.req.param('id')
+      boardRow(boardId)
+      db.transaction(() => {
+        for (const { id, ...cols } of c.req.valid('json').items) if (Object.keys(cols).length) db.update(boardItems).set(cols).where(and(eq(boardItems.id, id), eq(boardItems.boardId, boardId))).run()
+        touch(boardId)
+      })
+      return c.json({ ok: true })
+    },
+  )
+  // Takes images off the board.
+  .post(
+    '/boards/:id/items/remove',
+    validator('json', (v) => ({ ids: idsOf(obj(v), 'ids') })),
+    (c) => {
+      const boardId = c.req.param('id')
+      boardRow(boardId)
+      const { ids } = c.req.valid('json')
+      if (ids.length) db.delete(boardItems).where(and(eq(boardItems.boardId, boardId), inArray(boardItems.id, ids))).run()
+      touch(boardId)
+      return c.json({ ok: true })
+    },
+  )

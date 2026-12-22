@@ -68,6 +68,16 @@ export interface ChecklistDayDTO {
   lists: { id: string; title: string; tags: string[]; items: ChecklistDayItem[] }[]
 }
 
+/** How a checklist has been going (server/lib/checklists.ts checklistStats). */
+export interface ChecklistStats {
+  id: string
+  /** Due days in a row it was done, up to the day asked about. */
+  streak: number
+  /** Of the last 30 days: the days it was due, and those it was done. */
+  due: number
+  done: number
+}
+
 export function isDue(c: Pick<ChecklistDTO, 'startDate' | 'endDate' | 'weekdays'>, date: string): boolean {
   if (date < c.startDate || (c.endDate != null && date > c.endDate)) return false
   return (c.weekdays & (1 << new Date(date + 'T12:00:00').getDay())) !== 0

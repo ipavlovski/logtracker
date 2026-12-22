@@ -14,7 +14,7 @@
 ## UI DESCRIPTION
 - one window, tabs in the title bar, one tab at a time (ctrl+1 … ctrl+0)
 - dashboard is the primary/default tab
-- tab order: dashboard (the logo), logs, checklists, tasks, comms, digital, activity, map, calendar, finance
+- tab order: dashboard (the logo), logs, images, tasks, comms, digital, activity, map, calendar, finance
 
 
 ## PROJECTS
@@ -148,8 +148,14 @@
 - plugins -> new types and canvas renderings 
   fundamental 
 
+### IMAGES
+- reference boards like PureRef: paste / drop images, gifs, videos; pan, zoom, move, size, rotate, flip, lock
+- pack / align / same height for a selection; greyscale; several boards
+- images of logs entries can be put on a board (same file)
+
 ### CHECKLISTS
-- all the checklist logic (was the dashboard's checklists section in logcadence), grouped by project
+- on the dashboard (were a tab until 0.5), grouped by their first tag
+- streak and share of the last 30 days per list
 - checkboxes and counters with a target
 - counters can count on their own: AI prompts, YouTube watched, web pages visited, tasks done
 

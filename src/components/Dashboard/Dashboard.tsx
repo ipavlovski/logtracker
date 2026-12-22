@@ -1,4 +1,5 @@
 import { useMemo, type CSSProperties, type ReactNode } from 'react'
+import { ChecklistsSection } from '../Checklists/Checklists.tsx'
 import { dayBounds, union, type ActivitySpansDTO } from '../../../shared/activity.ts'
 import { formatJournalDate, shiftDate, today, weekday } from '../../../shared/dates.ts'
 import type { DayCount } from '../../../shared/types.ts'
@@ -41,11 +42,11 @@ export function Dashboard() {
         <span className={styles.muted}>
           {weekday(end)}, {formatJournalDate(end)}
         </span>
-        <button className={styles.more} onClick={() => openTab('checklists')}>
-          checklists →
-        </button>
       </header>
       {/* The week bar charts on top, the year heatmaps under them (they narrow down to a few weeks), then the rest. */}
+      <div className={styles.checklists}>
+        <ChecklistsSection tick={tick} />
+      </div>
       <div className={styles.grid}>
         <ActivityCard week={week} tick={tick} />
         <TravelCard week={week} tick={tick} />

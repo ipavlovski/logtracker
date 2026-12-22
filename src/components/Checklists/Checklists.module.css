@@ -759,3 +759,10 @@
 .spacer {
   flex: 1;
 }
+
+/* A card's run: days in a row, share of the last 30. */
+.going {
+  margin: 6px 0 0;
+  color: var(--text-faint);
+  font-size: 11px;
+}

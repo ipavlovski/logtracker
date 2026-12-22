@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { validator } from 'hono/validator'
 import { CHECKLIST_SOURCES, type ChecklistBody, type ChecklistItemBody, type ChecklistSource } from '../../shared/checklists.ts'
 import { isIsoDate } from '../../shared/dates.ts'
-import { checklistDays, createChecklist, deleteChecklist, getChecklist, listChecklists, reorderChecklists, setMark, updateChecklist } from '../lib/checklists.ts'
+import { checklistDays, checklistStats, createChecklist, deleteChecklist, getChecklist, listChecklists, reorderChecklists, setMark, updateChecklist } from '../lib/checklists.ts'
 import { bad, date, defined, num, obj, optBool, optStr, optStrArr, str, taggedBody, type Obj } from '../lib/validate.ts'
 
 const MAX_TARGET = 10_000
@@ -51,7 +51,7 @@ export const checklistRoutes = new Hono()
     const to = c.req.query('to') ?? ''
     if (!isIsoDate(from) || !isIsoDate(to) || to < from) bad('from and to must be YYYY-MM-DD, from <= to')
     if (Date.parse(to) - Date.parse(from) > 400 * 86_400_000) bad('range too long')
-    return c.json({ days: checklistDays(from, to) })
+    return c.json({ days: checklistDays(from, to), stats: checklistStats(to) })
   })
   .post(
     '/checklists',

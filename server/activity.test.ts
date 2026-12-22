@@ -1,14 +1,19 @@
 import { mkdtempSync } from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { bin, BIN_MS, dayBounds, partOfDay, sessions, union, type ActivitySpansDTO } from '../shared/activity.ts'
 import { activitySpans } from './db/schema.ts'
 import { openTrackerDb, type TrackerDb } from './db/open.ts'
 import { ActivityRecorder, POLL_MS, spansBetween } from './lib/activity.ts'
 
-const root = mkdtempSync(path.join(os.tmpdir(), 'logtracker-activity-'))
-process.env.LOGTRACKER_DATA_DIR = path.join(root, 'data')
+// Before the imports above run (they read LOGTRACKER_DATA_DIR as they load): otherwise the route below would open
+// the repo's own data folder.
+const root = await vi.hoisted(async () => {
+  const [fs, os, path] = await Promise.all([import('node:fs'), import('node:os'), import('node:path')])
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'logtracker-activity-'))
+  process.env.LOGTRACKER_DATA_DIR = path.join(dir, 'data')
+  return dir
+})
 let app: typeof import('./app.ts').app
 
 const [DAY0, DAY1] = dayBounds('2026-09-17')

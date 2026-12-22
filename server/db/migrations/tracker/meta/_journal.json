@@ -57,6 +57,13 @@
       "when": 1797956761142,
       "tag": "0007_projects_to_tags",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797957523066,
+      "tag": "0008_checklist_archived_at",
+      "breakpoints": true
     }
   ]
 }

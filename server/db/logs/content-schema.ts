@@ -148,3 +148,43 @@ export const dayNotes = sqliteTable('day_notes', {
   content: text('content').notNull(),
   updatedAt: integer('updated_at').notNull(),
 })
+
+// ── Images tab: boards of reference images, laid out by hand (server/logs/routes/boards.ts) ──────────────────
+
+export const boards = sqliteTable('boards', {
+  id: text('id').primaryKey(),
+  title: text('title').notNull(),
+  position: real('position').notNull(),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+})
+
+// An image (or gif, or video) on a board: its file under data/assets, as an entry's image has, and where it sits.
+// One pulled in from Logs points at the same file (`sourceImageId` says which image it was), so nothing is copied.
+export const boardItems = sqliteTable(
+  'board_images',
+  {
+    id: text('id').primaryKey(),
+    boardId: text('board_id')
+      .notNull()
+      .references(() => boards.id, { onDelete: 'cascade' }),
+    file: text('file').notNull(),
+    mime: text('mime').notNull(),
+    width: integer('width'), // the file's own size, in pixels
+    height: integer('height'),
+    thumb: text('thumb'),
+    sourceImageId: text('source_image_id'),
+    // On the board: the top-left corner and the width it is drawn at (board units; its height follows its shape),
+    // turned by `rotation` degrees about its centre, mirrored, and stacked by `z` (higher is in front).
+    x: real('x').notNull(),
+    y: real('y').notNull(),
+    w: real('w').notNull(),
+    rotation: real('rotation').notNull().default(0),
+    z: integer('z').notNull().default(0),
+    flipX: integer('flip_x', { mode: 'boolean' }).notNull().default(false),
+    flipY: integer('flip_y', { mode: 'boolean' }).notNull().default(false),
+    locked: integer('locked', { mode: 'boolean' }).notNull().default(false),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('board_images_board_idx').on(t.boardId)],
+)

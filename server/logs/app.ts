@@ -2,6 +2,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 import path from 'node:path'
 import { ASSETS_DIR } from '../db/logs/client.ts'
+import { boardRoutes } from './routes/boards.ts'
 import { captureRoutes } from './routes/captures.ts'
 import { dayNoteRoutes } from './routes/dayNotes.ts'
 import { entryRoutes } from './routes/entries.ts'
@@ -21,6 +22,7 @@ export const logsRoutes = new Hono()
   .route('/', searchRoutes)
   .route('/', transferRoutes)
   .route('/', captureRoutes)
+  .route('/', boardRoutes)
 
 // Media pasted into the logs. Asset file names are server-generated uuids and never change, so cache them forever.
 export const logsAssets = serveStatic({
