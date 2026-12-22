@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs'
 import path from 'node:path'
-import { and, desc, gte, like, lt, or } from 'drizzle-orm'
-import type { ScanReport, WebVisitDTO } from '../../../shared/types.ts'
+import { and, desc, eq, gt, gte, like, lt, or, sql } from 'drizzle-orm'
+import type { DayCount, ScanReport, WebVisitDTO } from '../../../shared/types.ts'
 import { db } from '../../db/client.ts'
 import { webVisits } from '../../db/schema.ts'
 import { homes } from '@logtracker/ai-sources/sources.ts'
@@ -55,16 +55,24 @@ async function doScan(files: HistoryFile[]): Promise<ScanReport> {
   for (const { profile, file } of files) {
     try {
       const after = getSetting<number>(lastKey(profile), 0)
-      const visits = await runJob('readChromeVisits', file, after)
-      if (!visits.length) continue
+      const { visits, reset } = await runJob('readChromeVisits', file, after)
+      if (!visits.length && !reset) continue
       // Not the user's change, whatever undo step happens to be open.
       noUndo(() => {
         db.transaction(() => {
-          for (const v of visits)
+          let fresh = visits
+          if (reset) {
+            // The profile's visit ids start over: the visits kept from before give theirs up (or new ones with the
+            // same id would be taken for them), and what the file still has of them is not added again.
+            db.update(webVisits).set({ chromeVisitId: sql`-${webVisits.id}` }).where(and(eq(webVisits.profile, profile), gt(webVisits.chromeVisitId, 0))).run()
+            const have = new Set(db.select({ at: webVisits.at, url: webVisits.url }).from(webVisits).where(eq(webVisits.profile, profile)).all().map((r) => `${r.at}|${r.url}`))
+            fresh = visits.filter((v) => !have.has(`${v.at}|${v.url}`))
+          }
+          for (const v of fresh)
             report.added += db.insert(webVisits).values({ profile, chromeVisitId: v.visitId, at: v.at, title: v.title, url: v.url }).onConflictDoNothing().run().changes
-          setSetting(lastKey(profile), visits.at(-1)!.visitId)
+          setSetting(lastKey(profile), visits.at(-1)?.visitId ?? 0)
+          addChromeWatches(fresh)
         })
-        addChromeWatches(visits)
       })
       applyRulesToNew('web', 'youtube')
     } catch (err) {
@@ -94,16 +102,25 @@ const hostOf = (url: string) => {
   }
 }
 
-export function listVisits(from: number, to: number, q?: string, limit = 2000): WebVisitDTO[] {
+/** The newest visits in [from, to), repeats collapsed; `more` when there are older ones than the `limit` read. */
+export function listVisits(from: number, to: number, q?: string, limit = LIST_LIMIT): { visits: WebVisitDTO[]; more: boolean } {
   const text = q ? `%${q}%` : undefined
   const rows = db
     .select({ id: webVisits.id, at: webVisits.at, title: webVisits.title, url: webVisits.url, profile: webVisits.profile })
     .from(webVisits)
     .where(and(gte(webVisits.at, from), lt(webVisits.at, to), text ? or(like(webVisits.title, text), like(webVisits.url, text)) : undefined))
     .orderBy(desc(webVisits.at))
-    .limit(limit)
+    .limit(limit + 1)
     .all()
-  return collapseRepeats(tagged('web', rows))
+  return { visits: collapseRepeats(tagged('web', rows.slice(0, limit))), more: rows.length > limit }
 }
 
-export { chromeTimeToMs, readVisits, type ChromeVisit } from './chromeHistory.ts'
+/** How many rows a list in the Digital tab reads at most (it says so when there are more). */
+export const LIST_LIMIT = 5000
+
+/** Rows per local day from `since` on, counted by the database. */
+export function countPerDay(table: 'web_visits' | 'yt_watches', since: number): DayCount[] {
+  return db.all<DayCount>(sql`SELECT date(at / 1000, 'unixepoch', 'localtime') AS date, count(*) AS count FROM ${sql.raw(table)} WHERE at >= ${since} GROUP BY 1 ORDER BY 1`)
+}
+
+export { chromeTimeToMs, readNewVisits, readVisits, type ChromeVisit } from './chromeHistory.ts'

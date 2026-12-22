@@ -4,7 +4,7 @@ import { createReadStream } from 'node:fs'
 import { Readable } from 'node:stream'
 import { isIsoDate } from '../../shared/dates.ts'
 import { addMedia, deleteMedia, MAX_MEDIA, mediaFile } from '../lib/taskMedia.ts'
-import { addProgressNote, createTask, deleteProgressNote, deleteTask, listTasks, progressItems, updateTask } from '../lib/tasks.ts'
+import { addProgressNote, createTask, deleteProgressNote, deleteTask, listTasks, progressItems, updateProgressNote, updateTask } from '../lib/tasks.ts'
 import { bad, date, defined, obj, optBool, optNum, optStr, str, taggedBody, type Obj } from '../lib/validate.ts'
 
 function due(o: Obj): string | null | undefined {
@@ -82,6 +82,11 @@ export const taskRoutes = new Hono()
       return defined({ date: date(o, 'date'), text: str(o, 'text').trim() || bad('A note needs text'), ...taggedBody(o) })
     }),
     (c) => c.json(addProgressNote(c.req.valid('json'))),
+  )
+  .patch(
+    '/progress/notes/:id',
+    validator('json', (v) => ({ text: str(obj(v), 'text').trim() || bad('A note needs text') })),
+    (c) => c.json(updateProgressNote(c.req.param('id'), c.req.valid('json').text)),
   )
   .delete('/progress/notes/:id', (c) => {
     deleteProgressNote(c.req.param('id'))

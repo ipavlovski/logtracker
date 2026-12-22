@@ -289,3 +289,62 @@
   color: var(--text-faint);
   font-size: 11px;
 }
+
+/* The due date: out of the way until the task is pointed at, or has one. */
+.line input.due {
+  flex: none;
+  width: 9.5em;
+  font-size: 11px;
+  color: var(--date);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.task:hover input.due,
+.line input.due:focus,
+.line input.due.set {
+  opacity: 1;
+}
+
+.line input.due.overdue {
+  color: var(--danger);
+}
+
+/* Today's progress notes, under the line that logs them. */
+.notes {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  font-size: 12px;
+}
+
+.notes li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 2px 8px;
+  border-left: 2px solid var(--c, var(--border));
+}
+
+.notes li:hover .remove {
+  opacity: 1;
+}
+
+.noteTag {
+  flex: none;
+  color: var(--text-muted);
+  min-width: 7em;
+}
+
+.notes input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  padding: 2px 0;
+  outline: none;
+}
+
+.notes input:focus {
+  border-bottom: 1px solid var(--border);
+}

@@ -102,11 +102,12 @@ export const entryRoutes = new Hono()
         .from(entries)
         .where(queryWhere(q))
         .orderBy(desc(entries.date), asc(entries.position))
-        .limit(q.limit)
+        .limit(q.limit + 1)
         .all()
         .map((r) => r.id)
-      const found = loadEntries(ids)
-      return c.json({ entries: q.archived ? found : found.map((e) => ({ ...e, nodes: e.nodes.filter((n) => !n.archived) })) })
+      // `more`: there are older entries than the `limit` returned.
+      const found = loadEntries(ids.slice(0, q.limit))
+      return c.json({ entries: q.archived ? found : found.map((e) => ({ ...e, nodes: e.nodes.filter((n) => !n.archived) })), more: ids.length > q.limit })
     },
   )
   .post('/entries', validator('json', parseCreate), (c) => {

@@ -51,7 +51,7 @@ export function parseAmount(s: string): number | null {
   return sign * Math.round(Number(t) * 100)
 }
 
-type DateOrder = 'ymd' | 'mdy' | 'dmy'
+type DateOrder = 'mdy' | 'dmy'
 
 const DATE_RE = /^(\d{1,4})[-/.](\d{1,2})[-/.](\d{1,4})/
 
@@ -120,13 +120,16 @@ export interface StatementLine {
   amount: number
 }
 
-/** Reads a statement's lines with `mapping` (detected when not given). */
-export function readStatement(text: string, given?: CsvMapping): { headers: string[]; mapping: CsvMapping; lines: StatementLine[]; skipped: number } {
+/** Reads a statement's lines with `mapping` (detected when not given, as is whatever it leaves out). */
+export function readStatement(text: string, given?: CsvMapping): { headers: string[]; mapping: CsvMapping; lines: StatementLine[]; skipped: number; sample: string[][] } {
   const rows = parseCsv(text)
   const detected = detectMapping(rows)
-  const mapping = given ?? detected.mapping
-  const data = detected.header ? rows.slice(1) : rows
-  const order = dateOrder(data.map((r) => r[mapping.date] ?? ''))
+  const header = given?.header ?? detected.header
+  const data = header ? rows.slice(1) : rows
+  const base = given ?? detected.mapping
+  const order = base.order ?? dateOrder(data.map((r) => r[base.date] ?? ''))
+  const mapping: CsvMapping = { ...base, order, flip: base.flip ?? false, header }
+  const sign = mapping.flip ? -1 : 1
   const lines: StatementLine[] = []
   let skipped = 0
   for (const r of data) {
@@ -142,7 +145,9 @@ export function readStatement(text: string, given?: CsvMapping): { headers: stri
       skipped++
       continue
     }
-    lines.push({ date, payee: (r[mapping.description] ?? '').replace(/\s+/g, ' '), amount })
+    lines.push({ date, payee: (r[mapping.description] ?? '').replace(/\s+/g, ' '), amount: sign * amount || 0 })
   }
-  return { headers: detected.header ? rows[0]! : (rows[0] ?? []).map((_, i) => `Column ${i + 1}`), mapping, lines, skipped }
+  const width = Math.max(...rows.map((r) => r.length), 0)
+  const headers = Array.from({ length: width }, (_, i) => (header && rows[0]![i]) || `Column ${i + 1}`)
+  return { headers, mapping, lines, skipped, sample: data.slice(0, 3) }
 }

@@ -232,6 +232,8 @@ export const scheduledPayments = sqliteTable('scheduled_payments', {
   accountId: text('account_id').references(() => accounts.id, { onDelete: 'set null' }),
   cadence: text('cadence', { enum: ['weekly', 'monthly', 'quarterly', 'yearly'] }).notNull(),
   nextDue: text('next_due').notNull(), // YYYY-MM-DD
+  // The day of the month it is due on: after February a payment due on the 31st goes back to the 31st.
+  anchorDay: integer('anchor_day'),
   archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
   createdAt: integer('created_at').notNull(),
 })

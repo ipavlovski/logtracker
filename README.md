@@ -38,6 +38,7 @@ for LogtrackerDev; `LOGTRACKER_DATA_DIR` overrides both):
 | `db/events.db` | the logs: an append-only record of every change (`{node_id, op, payload}`) |
 | `journals/YYYY_MM_DD.md` | the logs: a markdown mirror of each day, its notes and then its entries (the database is the source of truth) |
 | `assets/` | the logs: pasted images, gifs and videos |
+| `assets-removed/` | files no image points to any more (their image, node, entry or board was deleted): set aside at start, deleted 30 days later |
 | `gps/`, `media/tasks/`, `google.json`, `gps-drive.json` | raw GPS days, task attachments, the Google Drive login and GPS folder |
 
 Each database has its schema and migrations (`server/db/schema.ts` and `server/db/logs/{content,events}-schema.ts`;
@@ -70,20 +71,26 @@ a tag carries to everything that carried it. Projects (before 0.5) became tags `
   board to select several. The bar packs, aligns and evens out a selection, rotates, flips, brings to the front,
   locks and greys it. Several boards, as tabs above. Everything is undone with `Ctrl+Z`.
 - **Tasks**: every task is its own card with its tags (click them to change them), under a heading per day it
-  was added: newest day first, each day's tasks in the order they were added. Enter adds another task in the same
-  project, Backspace on an empty task deletes it, a click on the bullet ticks it. The "progress today" line at the
-  bottom logs a progress note under the chosen tag. **+ task**, or
+  was added: newest day first, each day's tasks in the order they were added (**by tag** groups them by their first
+  tag instead). Enter adds another task with the same tags, kept once it has text; Backspace on an empty task deletes
+  it, a click on the bullet ticks it. Pointing at a task shows its due date to set; one that has passed is red. The
+  "progress today" line at the bottom logs a progress note under the chosen tag, and lists today's notes to reword or
+  remove. **+ task**, or
   pasting (Ctrl+V) anywhere in the tab outside a text box, opens the new-task composer: pasted text fills it, pasted
   screenshots, GIFs and videos are attached, and its tags are typed there. Pasting a picture or video
   into a task attaches it to that task; thumbnails open full size, and × removes one.
 - **Communications**: what was sent (and, toggled, received), by day: SMS Backup & Restore XML (texts and calls),
-  WhatsApp "Export chat" `.txt` files and `.mbox` mail (Gmail Takeout; headers and the start of plain-text bodies), plus
-  calls and messages logged by hand. Set your WhatsApp name and email addresses under **me** first, so outgoing can be
-  told from incoming.
+  picture, group and RCS messages included, for their text), WhatsApp "Export chat" `.txt` files and `.mbox` mail
+  (Gmail Takeout; headers and the start of the body: the plain-text part of a multipart message, base64 and
+  quoted-printable decoded), plus calls and messages logged by hand. Set your WhatsApp name and email addresses under
+  **me** first, so outgoing can be told from incoming. A message is known again by its number or address, time and
+  text, so a backup made after a contact was renamed adds nothing twice. The newest 500 are listed; **Show older**
+  reads on.
 - **Digital activity**:
   - **Chrome**: timestamp, title, url, read from each Chrome profile's `History` file (on a copy, as Chrome keeps it
     locked) under every Windows profile and the WSL home, incrementally from the last visit seen. Chrome keeps about 90
-    days, so regular scans keep the whole history.
+    days, so regular scans keep the whole history. A profile that was reset (its visits numbered from 1 again) is read
+    from its start, without adding what is here already.
   - **YouTube**: timestamp, channel, title, url: watch pages from the Chrome history (channels looked up through
     YouTube's oEmbed, no API key) and Google Takeout's watch history (drop it on the tab), which has channels and other
     devices. Visits to one video within 30 minutes are one watch.
@@ -98,17 +105,23 @@ a tag carries to everything that carried it. Projects (before 0.5) became tags `
     conversation id. **transcript** opens the chat in ai-lib (both key chats as `source:externalId`).
   Chrome and AI are scanned 10 s after start and every 15 minutes; **Scan** does it now.
 - **Activity**, **Map**: below.
-- **Calendar**: a month of events (daily, weekly or monthly repeats; a monthly one on the 31st skips shorter months) and
+- **Calendar**: a month of events (daily, weekly or monthly repeats; a monthly one on the 31st skips shorter months;
+  an all-day repeat stays on its days when the clocks change) and
   the picked day's agenda. Double-click a day to add an event. Events are coloured by their first tag, and the month can show
   one tag's events only.
 - **Finance**: transactions by month with totals by category and by tag; expenses logged by hand; bank statements
   imported from CSV (date, description and amount, or debit + credit columns, are detected; a preview shows what's new,
   and lines imported before are left out); scheduled payments, which log a transaction and move to their next due date
-  when marked paid. Imported lines take the category their payee last had when categorized by hand.
+  when marked paid (a monthly one due on the 31st falls on the 28th in February and on the 31st again in March).
+  Imported lines take the category their payee last had, whichever way it got it; the same shop under another branch
+  or reference number counts as the same payee. In the import dialog the columns, the order of day and month, and
+  whether spending is written as positive can be set; an account's next statement with the same columns is read the
+  same way. The month can be narrowed to one account or to a search, and the totals follow. A click on a payee edits
+  the transaction, or the scheduled payment.
 
-The **Activity** tab shows computer use for a day. While the desktop app runs it polls the OS's time since the last keyboard/mouse input every 5 s (Electron's `powerMonitor.getSystemIdleTime`, so no native hooks; it can't tell the mouse from the keyboard) and stores spans of input in `activity_spans`: input less than a minute apart is one span, a locked screen doesn't count, and sleep ends the spans. It also stores when it was recording, so idle time reads differently from time the app was closed. The tab bins the day into 5-minute slots (input minutes per slot), groups input into sessions (pauses under 20 min stay inside a session, sessions with under 10 min of input are dropped; named morning/afternoon/evening/night by their midpoint; click a session's band or table row to zoom the chart into it at 48 slots, or 4 hours, across, scrolling sideways when it's longer), and shows the last 14 days as strips. Drag across the bars to select slots and tag them (or untag them), or tag a whole session from its row; the slots take the tag's colour, with a tag lane under the bars and the day's input totalled per tag. `pnpm dev` doesn't record; the tray menu can pause recording.
+The **Activity** tab shows computer use for a day. While the desktop app runs it polls the OS's time since the last keyboard/mouse input every 5 s (Electron's `powerMonitor.getSystemIdleTime`, so no native hooks; it can't tell the mouse from the keyboard) and stores spans of input in `activity_spans`: input less than a minute apart is one span, a locked screen doesn't count, and sleep ends the spans. It also stores when it was recording, so idle time reads differently from time the app was closed. The tab bins the day into 5-minute slots (input minutes per slot), groups input into sessions (pauses under 20 min stay inside a session, sessions with under 10 min of input are dropped, one that runs over midnight being judged on the whole of it; named morning/afternoon/evening/night by their midpoint; click a session's band or table row to zoom the chart into it at 48 slots, or 4 hours, across, scrolling sideways when it's longer), and shows the last 14 days as strips. Drag across the bars to select slots and tag them (or untag them), or tag a whole session from its row; the slots take the tag's colour, with a tag lane under the bars and the day's input totalled per tag. `pnpm dev` doesn't record; the tray menu can pause recording.
 
-The **Map** tab turns a day of GPS into a timetable of stays and trips (the day is shared with Activity). Drop GPSLogger files (`YYYYMMDD.zip` or `.gpx`) into the data folder's `gps/` (`LOGTRACKER_GPS_DIR` overrides), or connect a Google Drive folder with the ⚙ button: the server classifies new and changed files at startup and on **Scan**. Staying within 120 m for 5+ minutes is a place; the place slept at (around 03:00) is the homebase **A**, others are **B**; trips between them are **A→B**, **B→B**, **B→A**, or **A→A** for a round trip without a stop, and missing data shows as gaps. Rows tile the day, so the durations sum to 24 h. Places are shared across days and can be named by clicking them; a place can be made the day's homebase (a hotel while travelling). Rows can be grouped into trips: click a row, Shift+click another to select the rows between, and press the **+** that appears in the unlabelled first column; the trip shows as a bracket there (overlapping trips merge). Click a bracket to select its trip and **×** to remove it, or tag it next to the legend (the bracket takes its first tag's colour; merged trips keep their tags). Trips are stored as time ranges, so they survive the day being classified again. The map uses free OpenFreeMap tiles with deck.gl layers on MapLibre (kept on 5.x until deck.gl supports MapLibre 6).
+The **Map** tab turns a day of GPS into a timetable of stays and trips (the day is shared with Activity). Drop GPSLogger files (`YYYYMMDD.zip` or `.gpx`) into the data folder's `gps/` (`LOGTRACKER_GPS_DIR` overrides), or connect a Google Drive folder with the ⚙ button: the server classifies new and changed files at startup and on **Scan**. Staying within 120 m for 5+ minutes is a place; the place slept at (around 03:00) is the homebase **A**, others are **B**; trips between them are **A→B**, **B→B**, **B→A**, or **A→A** for a round trip without a stop, and missing data shows as gaps, except where the logger went quiet and came back at the same place (a phone indoors overnight): that is a stay there. Rows tile the day, so the durations sum to 24 h (23 or 25 on the days the clocks change). Places are shared across days and can be named by clicking them; a place can be made the day's homebase (a hotel while travelling). Rows can be grouped into trips: click a row, Shift+click another to select the rows between, and press the **+** that appears in the unlabelled first column; the trip shows as a bracket there (overlapping trips merge). Click a bracket to select its trip and **×** to remove it, or tag it next to the legend (the bracket takes its first tag's colour; merged trips keep their tags). Trips are stored as time ranges, so they survive the day being classified again. The map uses free OpenFreeMap tiles with deck.gl layers on MapLibre (kept on 5.x until deck.gl supports MapLibre 6).
 
 ## The Logs tab
 

@@ -15,7 +15,8 @@ const channel = (v: unknown): Channel | undefined => {
 }
 
 export const commsRoutes = new Hono()
-  // Messages in [from, to) (epoch ms); direction (out | in), channel and q narrow it down.
+  // The newest `limit` messages in [from, to) (epoch ms), and whether there are more; direction (out | in), channel
+  // and q narrow it down.
   .get('/comms/messages', (c) => {
     const from = Number(c.req.query('from'))
     const to = Number(c.req.query('to'))
@@ -23,7 +24,8 @@ export const commsRoutes = new Hono()
     if (to - from > 3700 * DAY_MS) bad('range too long')
     const direction = c.req.query('direction')
     if (direction && direction !== 'out' && direction !== 'in') bad('direction is out or in')
-    return c.json({ messages: listMessages({ from, to, direction: direction as 'out' | 'in' | undefined, channel: channel(c.req.query('channel')), q: c.req.query('q') || undefined }) })
+    const limit = Math.min(5000, Math.max(1, Number(c.req.query('limit')) || 500))
+    return c.json(listMessages({ from, to, direction: direction as 'out' | 'in' | undefined, channel: channel(c.req.query('channel')), q: c.req.query('q') || undefined }, limit))
   })
   .post(
     '/comms/messages',

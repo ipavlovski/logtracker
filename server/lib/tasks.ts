@@ -68,6 +68,13 @@ export function addProgressNote(b: { date: string; text: string; tags?: string[]
   return { id: row.id, tags: t.tags, area: t.area, date: b.date, text: b.text }
 }
 
+export function updateProgressNote(id: string, text: string): ProgressNoteDTO {
+  const row = db.select().from(progressNotes).where(eq(progressNotes.id, id)).get() ?? notFound('progress note')
+  db.update(progressNotes).set({ text }).where(eq(progressNotes.id, id)).run()
+  const t = taggedOne('note', row)
+  return { id, tags: t.tags, area: t.area, date: row.date, text }
+}
+
 export function deleteProgressNote(id: string) {
   db.select({ id: progressNotes.id }).from(progressNotes).where(eq(progressNotes.id, id)).get() ?? notFound('progress note')
   db.delete(progressNotes).where(eq(progressNotes.id, id)).run()

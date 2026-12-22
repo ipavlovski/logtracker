@@ -6,10 +6,11 @@ import type { GpsDayDTO, GpsKind, GpsPlaceDTO, TravelDay } from '../../../shared
 import { DATA_DIR, db } from '../../db/client.ts'
 import { gpsDays, gpsPlaces, gpsSegments, gpsTrips } from '../../db/schema.ts'
 import { dropItems, tagged, tagNew } from '../taxonomy.ts'
+import { getSetting, setSetting } from '../settings.ts'
 import { noUndo } from '../undo.ts'
 import { bad, notFound } from '../validate.ts'
 import { withZip } from '../zip.ts'
-import { classifyDay, totals } from './classify.ts'
+import { classifyDay, totals, fileDayBounds } from './classify.ts'
 import { parseGpx } from './gpx.ts'
 
 // GPS files land in data/gps/, dropped by hand or imported from Google Drive (./drive.ts): one file per
@@ -57,11 +58,11 @@ function readGpx(file: string): string {
 /** Classifies one day's file and replaces its timeline. `homebaseId` undefined keeps an earlier override. */
 function processDay(src: SourceFile, homebaseId?: string | null) {
   const { points, offset } = parseGpx(readGpx(src.file))
-  const dayStart = Date.parse(`${src.date}T00:00:00${offset}`)
+  const [dayStart, dayEnd] = fileDayBounds(src.date, offset)
   const prev = db.select().from(gpsDays).where(eq(gpsDays.date, src.date)).get()
   const override = homebaseId !== undefined ? homebaseId : prev?.homebaseOverride ? prev.homebaseId : null
   const places = db.select({ id: gpsPlaces.id, lat: gpsPlaces.lat, lon: gpsPlaces.lon }).from(gpsPlaces).all()
-  const day = classifyDay(points, { dayStart, dayEnd: dayStart + 86_400_000, places, homebaseId: override, newId: randomUUID })
+  const day = classifyDay(points, { dayStart, dayEnd, places, homebaseId: override, newId: randomUUID })
   const now = Date.now()
 
   db.transaction(() => {
@@ -81,12 +82,17 @@ function processDay(src: SourceFile, homebaseId?: string | null) {
   })
 }
 
+// 2: a logger gone quiet and back at the same place is a stay; days follow the clock changes.
+const CLASSIFIER = 2
+
 let scanning: Promise<{ processed: number; unchanged: number; errors: string[] }> | null = null
 
 /** Processes new and changed day files, oldest first so places are numbered in order. Concurrent calls share one run. */
 export function scanGps() {
   return (scanning ??= (async () => {
-    const known = new Map(db.select({ date: gpsDays.date, stamp: gpsDays.sourceStamp }).from(gpsDays).all().map((d) => [d.date, d.stamp]))
+    // After a change to how days are read (CLASSIFIER), every day is read again; trips and place names stay.
+    const current = getSetting<number>('gps.classifier', 1) === CLASSIFIER
+    const known = new Map(current ? db.select({ date: gpsDays.date, stamp: gpsDays.sourceStamp }).from(gpsDays).all().map((d) => [d.date, d.stamp]) : [])
     const result = { processed: 0, unchanged: 0, errors: [] as string[] }
     for (const src of sourceFiles().sort((a, b) => a.date.localeCompare(b.date))) {
       if (known.get(src.date) === src.stamp) {
@@ -102,6 +108,7 @@ export function scanGps() {
       // A day takes ~0.1 s; let requests through between days.
       await new Promise((r) => setImmediate(r))
     }
+    if (!current && !result.errors.length) noUndo(() => setSetting('gps.classifier', CLASSIFIER))
     return result
   })().finally(() => (scanning = null)))
 }

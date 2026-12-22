@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
-import { bin, BIN_MS, dayBounds, partOfDay, sessions, union, type ActivitySpansDTO, type Session, type Span } from '../../../shared/activity.ts'
+import { bin, BIN_MS, dayBounds, daySessions, partOfDay, SESSION_PAD_MS, union, type ActivitySpansDTO, type Session, type Span } from '../../../shared/activity.ts'
 import { formatJournalDate, shiftDate, today, weekday } from '../../../shared/dates.ts'
 import { api, unwrap } from '../../api.ts'
 import { useFetch, useTicker } from '../../hooks/useFetch.ts'
@@ -40,7 +40,7 @@ function buildDay(date: string, data: ActivitySpansDTO, tags: Map<number, string
     end,
     bins,
     tracked: bin(data.tracked, start, end).map((ms, i) => ms > 0 || bins[i]! > 0),
-    sessions: sessions(input, start, end),
+    sessions: daySessions(data.input, start, end),
     activeMs: bins.reduce((a, b) => a + b, 0),
     input,
     projects: bins.map((_, i) => tags.get(start + i * BIN_MS) ?? null),
@@ -76,7 +76,8 @@ export function Activity() {
   const from = dayBounds(first)[0]
   const to = dayBounds(date)[1]
   const { data, error } = useFetch<ActivitySpansDTO>(`activity|${from}|${to}|${isToday ? tick : 0}`, (signal) =>
-    unwrap(api.activity.spans.$get({ query: { from: String(from), to: String(to) } }, { init: { signal } })),
+    // Past both ends: a session over midnight is judged on the whole of it.
+    unwrap(api.activity.spans.$get({ query: { from: String(from - SESSION_PAD_MS), to: String(to + SESSION_PAD_MS) } }, { init: { signal } })),
   )
 
   const rev = useRevision()

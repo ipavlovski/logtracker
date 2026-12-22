@@ -33,6 +33,10 @@ function paramsOf(query: string): Record<string, string | string[]> {
 type Sel = Set<string>
 
 /** Read-only listing of the entries a query matches (of every type), newest first; archive to keep it fresh. */
+// How many entries a view asks for at first, and at most.
+const PAGE = 500
+const ALL = 5000
+
 export function QueryView({ tabKey, query, find }: { tabKey: string; query: Query; find: string }) {
   const rev = useRevision()
   const showArchived = useStore(prefsStore, (s) => s.showArchived)
@@ -49,14 +53,17 @@ export function QueryView({ tabKey, query, find }: { tabKey: string; query: Quer
   const tag = base.tags?.length === 1 && queryToString({ tags: base.tags }) === baseId ? base.tags[0]! : null
   useEffect(() => setSel(new Set()), [queryId])
 
-  const { data, error } = useFetch(`${baseId}|${showArchived}|${includeSub}|${rev}`, (signal) =>
+  // The newest PAGE entries, until all of them are asked for.
+  const [whole, setWhole] = useState(false)
+  useEffect(() => setWhole(false), [baseId])
+  const { data, error } = useFetch(`${baseId}|${showArchived}|${includeSub}|${whole}|${rev}`, (signal) =>
     unwrap(
       api.entries.$get(
         // The query string as GET /entries reads it (repeated type and tag); its client types are the parsed query's.
-        { query: { ...paramsOf(baseId), archived: showArchived ? '1' : '0', exact: includeSub ? '0' : '1' } as never },
+        { query: { ...paramsOf(baseId), archived: showArchived ? '1' : '0', exact: includeSub ? '0' : '1', limit: String(whole ? ALL : PAGE) } as never },
         { init: { signal } },
       ),
-    ).then((d) => ({ baseId, entries: d.entries })),
+    ).then((d) => ({ baseId, entries: d.entries, more: d.more })),
   )
   const fetched = data?.baseId === baseId ? data.entries : undefined
   const all = useMemo(() => {
@@ -194,6 +201,12 @@ export function QueryView({ tabKey, query, find }: { tabKey: string; query: Quer
       </header>
 
       {byCategory && fetched && <CategoryBar tabKey={tabKey} query={query} entries={fetched} />}
+      {fetched && data?.more && (
+        <p className={styles.capped}>
+          The newest {fetched.length.toLocaleString()} entries are shown{whole ? '.' : ': '}
+          {!whole && <button onClick={() => setWhole(true)}>show all</button>}
+        </p>
+      )}
 
       {sel.size > 0 && (
         <div className={styles.selectionBar}>

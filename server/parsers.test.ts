@@ -57,6 +57,70 @@ describe('message imports', () => {
     ])
   })
 
+  it('reads picture, group and RCS messages (mms) for their text', () => {
+    const xml = `<smses>
+      <mms date="1760000500000" msg_box="2" address="+15551234~+15557777" contact_name="Sam, Ana" m_type="128">
+        <parts>
+          <part seq="-1" ct="application/smil" text="&lt;smil&gt;" />
+          <part seq="0" ct="text/plain" text="Look at this" />
+          <part seq="1" ct="image/jpeg" text="null" data="AAAA" />
+        </parts>
+        <addrs><addr address="+15551234" type="151" /></addrs>
+      </mms>
+      <sms address="+15551234" date="1760000400000" type="1" body="earlier" />
+    </smses>`
+    expect(parseSmsBackup(xml).map((m) => [m.direction, m.counterpart, m.snippet, m.at])).toEqual([
+      ['in', '+15551234', 'earlier', 1760000400000],
+      ['out', 'Sam, Ana (+15551234, +15557777)', 'Look at this [image]', 1760000500000],
+    ])
+  })
+
+  it('reads the text of multipart and encoded mail', () => {
+    const mbox = [
+      'From 1@xxx Thu Oct 22 10:00:00 +0000 2026',
+      'From: =?ISO-8859-1?Q?Ren=E9?= <rene@example.org>',
+      'Subject: =?UTF-8?B?UXVvdGUg?= =?UTF-8?B?4oCU?=',
+      'Date: Thu, 22 Oct 2026 10:00:00 +0000',
+      'Content-Type: multipart/mixed; boundary="outer"',
+      '',
+      'This is a multi-part message.',
+      '--outer',
+      'Content-Type: multipart/alternative;',
+      ' boundary=inner',
+      '',
+      '--inner',
+      'Content-Type: text/plain; charset="iso-8859-1"',
+      'Content-Transfer-Encoding: quoted-printable',
+      '',
+      'Caf=E9 at eight, the long line goes =',
+      'on.',
+      '>From here it is quoted.',
+      '--inner',
+      'Content-Type: text/html; charset=utf-8',
+      '',
+      '<p>Café</p>',
+      '--inner--',
+      '--outer',
+      'Content-Type: application/pdf',
+      'Content-Transfer-Encoding: base64',
+      '',
+      'JVBERi0xLjQ=',
+      '--outer--',
+      'From 2@xxx Thu Oct 22 11:00:00 +0000 2026',
+      'From: shop@example.org',
+      'Subject: Receipt',
+      'Date: Thu, 22 Oct 2026 11:00:00 +0000',
+      'Content-Type: text/html; charset=utf-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      Buffer.from('<html><head><style>p{color:red}</style></head><body><p>Thanks &amp; see&nbsp;you — €5</p></body></html>').toString('base64'),
+    ].join('\n')
+    expect(parseMbox(mbox, ['me@example.com']).map((m) => [m.counterpart, m.subject, m.snippet])).toEqual([
+      ['René <rene@example.org>', 'Quote —', 'Café at eight, the long line goes on. From here it is quoted.'],
+      ['shop@example.org', 'Receipt', 'Thanks & see you — €5'],
+    ])
+  })
+
   it('reads WhatsApp exports from Android and iPhone, with multi-line messages', () => {
     const android = '10/22/26, 9:41 PM - Ilya: see you\nat 8\n10/22/26, 9:45 PM - Sam: 👍\n10/22/26, 9:46 PM - Messages are end-to-end encrypted'
     const m = parseWhatsApp(android, 'WhatsApp Chat with Sam.txt', ['ilya'])

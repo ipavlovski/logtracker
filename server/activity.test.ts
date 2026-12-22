@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { bin, BIN_MS, dayBounds, partOfDay, sessions, union, type ActivitySpansDTO } from '../shared/activity.ts'
+import { bin, BIN_MS, dayBounds, daySessions, partOfDay, sessions, union, type ActivitySpansDTO } from '../shared/activity.ts'
 import { activitySpans } from './db/schema.ts'
 import { openTrackerDb, type TrackerDb } from './db/open.ts'
 import { ActivityRecorder, POLL_MS, spansBetween } from './lib/activity.ts'
@@ -143,6 +143,18 @@ describe('recorder', () => {
     expect(r.input).toEqual([{ startAt: at(9), endAt: at(11) }])
     expect(r.tracked).toEqual([{ startAt: at(8), endAt: at(12) }])
     expect(r.recording).toBe(false)
+  })
+})
+
+describe('sessions over midnight', () => {
+  it('keeps a session cut by midnight on both days when the whole of it is long enough', () => {
+    // 23:54 to 00:07: six and seven minutes either side, each under the 10-minute minimum on its own.
+    const spans = [{ startAt: DAY1 - 6 * MIN, endAt: DAY1 + 7 * MIN }]
+    expect(sessions(spans, DAY0, DAY1)).toEqual([])
+    expect(daySessions(spans, DAY0, DAY1)).toEqual([{ startAt: DAY1 - 6 * MIN, endAt: DAY1, activeMs: 6 * MIN }])
+    expect(daySessions(spans, DAY1, DAY1 + 24 * 60 * MIN)).toEqual([{ startAt: DAY1, endAt: DAY1 + 7 * MIN, activeMs: 7 * MIN }])
+    // Short on the whole: on neither.
+    expect(daySessions([{ startAt: DAY1 - 2 * MIN, endAt: DAY1 + 3 * MIN }], DAY0, DAY1)).toEqual([])
   })
 })
 

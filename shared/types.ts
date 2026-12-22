@@ -304,6 +304,8 @@ export interface ScheduledPaymentDTO {
   cadence: Cadence
   /** YYYY-MM-DD of the next payment. */
   nextDue: string
+  /** Day of the month it falls on (monthly and longer), so a short month does not move it for good. */
+  anchorDay: number | null
   archived: boolean
 }
 
@@ -315,12 +317,22 @@ export interface CsvMapping {
   amount: number | null
   debit: number | null
   credit: number | null
+  /** How dates written with slashes read: month first or day first. Left out: told from the column. */
+  order?: 'mdy' | 'dmy'
+  /** The bank writes money out as positive (a credit card statement): signs are turned over. */
+  flip?: boolean
+  /** Whether the first row is a header. Left out: told from the row. */
+  header?: boolean
 }
 
 export interface CsvPreview {
   headers: string[]
   mapping: CsvMapping
-  rows: { date: string; payee: string; amount: number; duplicate: boolean }[]
+  /** The first rows as they are in the file, to pick columns by. */
+  sample: string[][]
+  /** True when the mapping is the one this account's last statement was read with. */
+  remembered: boolean
+  rows: { date: string; payee: string; amount: number; category: string; duplicate: boolean }[]
   /** Lines that could not be read (no date or amount). */
   skipped: number
 }

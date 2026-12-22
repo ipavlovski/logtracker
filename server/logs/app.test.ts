@@ -225,5 +225,15 @@ describe("a day's raw notes", () => {
     flush()
     expect(existsSync(path.join(dataDir, 'journals', '2026_06_03.md'))).toBe(false)
     await expect(req('PUT', '/api/logs/day-notes/nope', { content: 'x' })).rejects.toThrow(/400/)
+
+    // The editor says what it typed on top of. Text appended elsewhere meanwhile (the MCP server) is kept…
+    const day = '2026-06-04'
+    const put = (content: string, base: string) => req<{ content: string; added?: { at: string; text: string }; replaced?: boolean }>('PUT', `/api/logs/day-notes/${day}`, { content, base })
+    expect(await put('morning\n', '')).toEqual({ date: day, content: 'morning\n', updatedAt: expect.any(Number) })
+    await req('POST', `/api/logs/day-notes/${day}/append`, { text: 'from the phone' })
+    expect(await put('morning\nwalked the dog\n', 'morning\n')).toMatchObject({ content: 'morning\nwalked the dog\nfrom the phone', added: { at: 'end', text: '\nfrom the phone' } })
+    // …and a rewrite elsewhere loses to what was typed, and says so.
+    await req('PUT', `/api/logs/day-notes/${day}`, { content: 'imported over it' })
+    expect(await put('morning\nwalked the dog\nfrom the phone\nlunch', 'morning\nwalked the dog\nfrom the phone')).toMatchObject({ content: 'morning\nwalked the dog\nfrom the phone\nlunch', replaced: true })
   })
 })

@@ -74,13 +74,6 @@ export interface CategoryInfo {
   items: number
 }
 
-/** GET /meta: what entries can be filtered by, with counts. */
-export interface MetaDTO {
-  categories: CategoryInfo[]
-  uncategorized: { active: number; archived: number }
-  tags: TagInfo[]
-}
-
 /** GET /entries: a query over every entry. Each field narrows it; tags (repeated) match all. */
 export interface EntryQuery {
   category?: string
@@ -133,6 +126,14 @@ export interface DayNoteDTO {
   date: string
   content: string
   updatedAt: number | null
+}
+
+/** PUT /day-notes/:date answers with the notes as stored, and what a writer elsewhere had added meanwhile. */
+export interface DayNoteSaved extends DayNoteDTO {
+  /** Text added elsewhere at the end (or the start) since `base`: kept, and to be shown where it is. */
+  added?: { at: 'end' | 'start'; text: string }
+  /** The notes were changed elsewhere in a way that could not be kept: the text sent replaced them. */
+  replaced?: boolean
 }
 
 export interface CreateEntryBody {

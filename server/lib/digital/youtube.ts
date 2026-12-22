@@ -105,14 +105,14 @@ export async function fillChannels(fetchFn: typeof fetch = fetch): Promise<numbe
   return filled
 }
 
-export function listWatches(from: number, to: number, q?: string, limit = 2000): YtWatchDTO[] {
+export function listWatches(from: number, to: number, q?: string, limit = 5000): { watches: YtWatchDTO[]; more: boolean } {
   const text = q ? `%${q}%` : undefined
   const rows = db
     .select()
     .from(ytWatches)
     .where(and(gte(ytWatches.at, from), lt(ytWatches.at, to), text ? or(like(ytWatches.title, text), like(ytWatches.channel, text)) : undefined))
     .orderBy(desc(ytWatches.at))
-    .limit(limit)
+    .limit(limit + 1)
     .all()
-  return tagged('youtube', rows).map((w) => ({ ...w, url: `https://www.youtube.com/watch?v=${w.videoId}` }))
+  return { watches: tagged('youtube', rows.slice(0, limit)).map((w) => ({ ...w, url: `https://www.youtube.com/watch?v=${w.videoId}` })), more: rows.length > limit }
 }

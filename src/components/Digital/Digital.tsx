@@ -141,8 +141,8 @@ function reportText(r: ImportReport): string {
 type Range = { from: string; to: string; q?: string }
 
 /** Rows grouped under day headings, newest first. */
-function ByDay<T extends { at: number }>({ rows, cols, render, empty }: { rows: T[] | undefined; cols: string[]; render: (r: T) => ReactNode; empty: string }) {
-  if (!rows) return null
+function ByDay<T extends { at: number }>({ rows, cols, render, empty, more }: { rows: T[] | undefined; cols: string[]; render: (r: T) => ReactNode; empty: string; more?: boolean }) {
+  if (!rows) return <p className={tab.empty}>Loading…</p>
   if (!rows.length) return <p className={tab.empty}>{empty}</p>
   const days = new Map<string, T[]>()
   for (const r of rows) {
@@ -150,6 +150,8 @@ function ByDay<T extends { at: number }>({ rows, cols, render, empty }: { rows: 
     days.set(d, [...(days.get(d) ?? []), r])
   }
   return (
+    <>
+    {more && <p className={tab.muted}>Only the newest {rows.length.toLocaleString()} are listed: pick a single day, or search, to see the rest.</p>}
     <table className={tab.table}>
       <thead>
         <tr>
@@ -171,6 +173,7 @@ function ByDay<T extends { at: number }>({ rows, cols, render, empty }: { rows: 
         ))}
       </tbody>
     </table>
+    </>
   )
 }
 
@@ -192,6 +195,7 @@ function ChromeTable({ range, bump }: { range: Range; bump: number }) {
       {profiles.data && !profiles.data.profiles.length && <p className={tab.error}>No Chrome profiles found on this machine (Chrome’s History files are read from each Windows and Linux home).</p>}
       <ByDay
         rows={data?.visits}
+        more={data?.more}
         cols={['Time', 'Title', 'Url', 'Tags']}
         empty="No pages visited in this range."
         render={(v) => (
@@ -223,6 +227,7 @@ function YoutubeTable({ range, bump }: { range: Range; bump: number }) {
       {error && <p className={tab.error}>{error.message}</p>}
       <ByDay
         rows={data?.watches}
+        more={data?.more}
         cols={['Time', 'Channel', 'Video', 'Url', 'Tags']}
         empty="No YouTube videos watched in this range."
         render={(w) => (
@@ -269,6 +274,7 @@ function AiTable({ range, bump, prompts }: { range: Range; bump: number; prompts
       {error && <p className={tab.error}>{error.message}</p>}
       <ByDay
         rows={rows}
+        more={data?.more}
         cols={['Time', 'AI / model', 'Title', 'Url', 'Tags']}
         empty="No AI chats in this range."
         render={(c) => (

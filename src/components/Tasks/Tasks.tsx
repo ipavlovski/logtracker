@@ -16,13 +16,19 @@ import styles from './Tasks.module.css'
 
 // The Tasks tab: every task as its own card, under a heading per day it was added (newest day first; within a day, in
 // the order they were added). Each card carries its tags (click to change them; its colour is its first tag's). Typing
-// edits a task (saved when the caret leaves it); Enter adds another with the same tags, Backspace on an empty task
-// deletes it, a click on the bullet ticks it. The "progress" line at the bottom logs a note for today under a tag (the
-// Dashboard's Progress card shows notes with the tasks ticked). Tags are managed in Settings → Tags.
+// edits a task (saved when the caret leaves it); Enter adds another with the same tags (kept once it has text: one left
+// empty goes away), Backspace on an empty task deletes it, a click on the bullet ticks it. A task can have a due date
+// (shown red once it has passed). The list is grouped by day, or by first tag. The "progress" line at the bottom logs
+// a note for today under a tag (the Dashboard's Progress card shows notes with the tasks ticked); today's notes are
+// listed under it, to edit or remove. Tags are managed in Settings → Tags.
 // "+ task", or pasting anywhere in the tab outside a text box, opens the new-task composer (NewTask.tsx): pasted text
 // and pictures or videos fill it. Pasting a picture into a task attaches it there.
 
 const fail = (err: Error) => notify(err.message)
+
+// A task that is on screen only: added with Enter, not saved until it has text.
+const DRAFT = 'draft:'
+const isDraft = (t: TaskDTO) => t.id.startsWith(DRAFT)
 
 const dayOf = (ms: number) => toIsoDate(new Date(ms))
 
@@ -41,41 +47,64 @@ export function Tasks() {
   const [focusId, setFocusId] = useState<string | null>(null)
   const [local, setLocal] = useState<TaskDTO[] | null>(null)
   const [only, setOnly] = useState('')
+  const [group, setGroup] = useState<'day' | 'tag'>(() => (localStorage.getItem('tasks.group') === 'tag' ? 'tag' : 'day'))
+  // Tasks added with Enter that have no text yet: here only, until they get some.
+  const [drafts, setDrafts] = useState<TaskDTO[]>([])
   const { data, error } = useFetch(`tasks|${rev}`, (signal) => unwrap(api.tasks.$get({ query: {} }, { init: { signal } })))
   // Edits apply here at once and are saved in the background; a refetch replaces them.
   useEffect(() => setLocal(data?.tasks ?? null), [data])
-  const tasks = local ?? []
-
-  const patch = (id: string, p: Partial<TaskDTO>) => {
-    setLocal((l) => l?.map((t) => (t.id === id ? { ...t, ...p } : t)) ?? null)
-    unwrap(api.tasks[':id'].$patch({ param: { id }, json: p })).then(() => emitChange('tasks'), fail)
-  }
-  const add = async (like: TaskDTO) => {
+  const tasks = [...(local ?? []), ...drafts]
+  // What was shown before a save that failed comes back with the refetch.
+  const failed = (err: Error) => (fail(err), emitChange('tasks'))
+  const dropDraft = (id: string) => setDrafts((d) => d.filter((x) => x.id !== id))
+  /** Saves a draft as a task, with what it has so far. */
+  const keep = async (draft: TaskDTO, p: Partial<TaskDTO> = {}): Promise<TaskDTO | null> => {
     try {
-      const t = await unwrap(api.tasks.$post({ json: { text: '', tags: like.tags, area: like.area } }))
+      const t = await unwrap(api.tasks.$post({ json: { text: p.text ?? draft.text, due: p.due ?? draft.due, tags: draft.tags, area: draft.area } }))
+      dropDraft(draft.id)
       setLocal((l) => [...(l ?? []), t])
-      setFocusId(t.id)
       emitChange('tasks')
+      return t
     } catch (err) {
       fail(err as Error)
+      return null
     }
+  }
+
+  const patch = (id: string, p: Partial<TaskDTO>) => {
+    const draft = drafts.find((d) => d.id === id)
+    if (draft) {
+      const next = { ...draft, ...p }
+      if (next.text.trim()) void keep(draft, p)
+      else setDrafts((d) => d.map((x) => (x.id === id ? next : x)))
+      return
+    }
+    setLocal((l) => l?.map((t) => (t.id === id ? { ...t, ...p } : t)) ?? null)
+    unwrap(api.tasks[':id'].$patch({ param: { id }, json: p })).then(() => emitChange('tasks'), failed)
+  }
+  const add = (like: TaskDTO) => {
+    const t: TaskDTO = { id: `${DRAFT}${Date.now()}`, text: '', done: false, doneAt: null, createdAt: Date.now(), position: Number.MAX_SAFE_INTEGER, due: null, tags: like.tags, area: like.area, media: [] }
+    setDrafts((d) => [...d, t])
+    setFocusId(t.id)
   }
   const remove = (t: TaskDTO, focusPrev: boolean) => {
     const prev = shown[shown.findIndex((x) => x.id === t.id) - 1]
-    setLocal((l) => l?.filter((x) => x.id !== t.id) ?? null)
     if (focusPrev && prev) setFocusId(prev.id)
-    unwrap(api.tasks[':id'].$delete({ param: { id: t.id } })).then(() => emitChange('tasks'), fail)
+    if (isDraft(t)) return dropDraft(t.id)
+    setLocal((l) => l?.filter((x) => x.id !== t.id) ?? null)
+    unwrap(api.tasks[':id'].$delete({ param: { id: t.id } })).then(() => emitChange('tasks'), failed)
   }
 
   const removeMedia = (m: TaskMediaDTO) => {
     setLocal((l) => l?.map((t) => (t.id === m.taskId ? { ...t, media: t.media.filter((x) => x.id !== m.id) } : t)) ?? null)
-    unwrap(api.tasks.media[':mediaId'].$delete({ param: { mediaId: m.id } })).then(() => emitChange('tasks'), fail)
+    unwrap(api.tasks.media[':mediaId'].$delete({ param: { mediaId: m.id } })).then(() => emitChange('tasks'), failed)
   }
-  const attach = (taskId: string, files: File[]) =>
-    uploadMedia(taskId, files).then(
-      () => emitChange('tasks'),
-      (err: Error) => (fail(err), emitChange('tasks')),
-    )
+  const attach = async (taskId: string, files: File[]) => {
+    // A picture pasted into a task with no text yet makes it a task.
+    const draft = drafts.find((d) => d.id === taskId)
+    const id = draft ? (await keep(draft))?.id : taskId
+    if (id) await uploadMedia(id, files).then(() => emitChange('tasks'), failed)
+  }
 
   // The new-task composer, and a paste outside any text box opening it with what was pasted.
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -101,11 +130,13 @@ export function Tasks() {
   const isArchived = (t: TaskDTO) => t.tags.length > 0 && t.tags.every((x) => hidden.has(x))
   // Oldest first, as the server sends them; a task added here goes last.
   const shown = tasks.filter((t) => (showDone || !t.done) && (showArchived || !isArchived(t)) && matchesTag(t.tags, only))
-  const days = new Map<string, TaskDTO[]>()
+  // Sections: a day each, newest first; or a tag each, by name, tasks without one last.
+  const sections = new Map<string, TaskDTO[]>()
   for (const t of shown) {
-    const d = dayOf(t.createdAt)
-    days.set(d, [...(days.get(d) ?? []), t])
+    const key = group === 'day' ? dayOf(t.createdAt) : (t.tags[0] ?? '')
+    sections.set(key, [...(sections.get(key) ?? []), t])
   }
+  const keys = group === 'day' ? [...sections.keys()].sort().reverse() : [...sections.keys()].sort((a, b) => Number(!a) - Number(!b) || a.localeCompare(b))
   const open = tasks.filter((t) => !t.done && !isArchived(t)).length
 
   return (
@@ -115,6 +146,17 @@ export function Tasks() {
         {data && <span className={tab.muted}>{open} open</span>}
         <span className={tab.spacer} />
         <TagSelect value={only} onChange={setOnly} choices={tagsOf(tasks)} withUntagged label="Show tasks under a tag" />
+        <button
+          className={group === 'tag' ? tab.on : ''}
+          onClick={() => {
+            const next = group === 'tag' ? 'day' : 'tag'
+            localStorage.setItem('tasks.group', next)
+            setGroup(next)
+          }}
+          title="Group by first tag instead of by the day added"
+        >
+          by tag
+        </button>
         <button className={showDone ? tab.on : ''} onClick={() => setShowDone((v) => !v)} title="Show ticked tasks">
           done
         </button>
@@ -130,13 +172,13 @@ export function Tasks() {
         {data && !shown.length && (
           <p className={tab.empty}>No tasks yet. Click + task, or paste text, a screenshot, a GIF or a video here, to add one: a task can carry tags (a project, say), made as you type them. Ticking tasks (and progress notes) shows on the Dashboard’s Progress card.</p>
         )}
-        {[...days.keys()].reverse().map((day) => (
-          <section key={day} className={styles.day}>
+        {keys.map((key) => (
+          <section key={key} className={styles.day}>
             <h3 className={styles.divider}>
-              <span>{dayHeading(day)}</span>
+              <span>{group === 'day' ? dayHeading(key) : key || 'No tag'}</span>
             </h3>
             <ul className={styles.tasks}>
-              {days.get(day)!.map((t) => (
+              {sections.get(key)!.map((t) => (
                 <TaskCard
                   key={t.id}
                   task={t}
@@ -180,10 +222,15 @@ function TaskCard({ task, focus, onFocused, onAdd, onPatch, onRemove, onAttach, 
     onFocused()
   }, [focus, onFocused])
 
+  const draft = isDraft(task)
   const commit = () => text !== task.text && onPatch(task.id, { text })
+  // Leaving a new task empty leaves no task.
+  const onBlur = () => (draft && !text.trim() ? onRemove(task, false) : commit())
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault()
+      // Enter on an empty new task ends the run of new tasks.
+      if (draft && !text.trim()) return ref.current?.blur()
       commit()
       onAdd(task)
     } else if (e.key === 'Backspace' && !text && !task.media.length) {
@@ -201,14 +248,24 @@ function TaskCard({ task, focus, onFocused, onAdd, onPatch, onRemove, onAttach, 
   }
   const del = () => onRemove(task, false)
   const color = useTagColor()
+  const overdue = !!task.due && !task.done && task.due < today()
 
   return (
     <li className={`${styles.task} ${task.done ? styles.done : ''}`} style={{ '--c': color(task.tags[0]) } as CSSProperties}>
       <div className={styles.line}>
         <button className={styles.bullet} onClick={() => onPatch(task.id, { done: !task.done })} aria-label={task.done ? 'Mark open' : 'Mark done'} title={task.done ? 'Done: click to reopen' : 'Click to tick'} />
-        <input ref={ref} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={onKey} onPaste={onPaste} placeholder="Task" spellCheck={false} />
-        {task.due && <span className={styles.due}>{task.due}</span>}
-        <TagCell kind="task" id={task.id} tags={task.tags} area={task.area} always />
+        <input ref={ref} value={text} onChange={(e) => setText(e.target.value)} onBlur={onBlur} onKeyDown={onKey} onPaste={onPaste} placeholder="Task" spellCheck={false} />
+        {!draft && (
+          <input
+            type="date"
+            className={`${styles.due} ${task.due ? styles.set : ''} ${overdue ? styles.overdue : ''}`}
+            value={task.due ?? ''}
+            onChange={(e) => onPatch(task.id, { due: e.target.value || null })}
+            title={task.due ? (overdue ? `Was due ${formatJournalDate(task.due)}` : `Due ${formatJournalDate(task.due)}`) : 'Set a due date'}
+            aria-label="Due date"
+          />
+        )}
+        {!draft && <TagCell kind="task" id={task.id} tags={task.tags} area={task.area} always />}
         <button className={styles.remove} onClick={del} aria-label="Delete task" title="Delete task">
           ×
         </button>
@@ -218,25 +275,55 @@ function TaskCard({ task, focus, onFocused, onAdd, onPatch, onRemove, onAttach, 
   )
 }
 
-/** Logs a progress note for today under a tag. */
+/** Logs a progress note for today under a tag; today's notes are listed under it, to reword or remove. */
 function ProgressNote() {
   const choices = useTagChoices()
   const color = useTagColor()
+  const rev = useRevision()
   const [tag, setTag] = useState(() => lastTags()[0] ?? '')
   const [note, setNote] = useState('')
+  const day = today()
+  const logged = useFetch(`progress-today|${day}|${rev}`, (signal) => unwrap(api.progress.$get({ query: { from: day, to: day } }, { init: { signal } })))
+  const notes = (logged.data?.items ?? []).filter((i) => i.kind === 'note')
+  const changed = () => emitChange('global')
   const save = () => {
     const text = note.trim()
     if (!text) return
-    unwrap(api.progress.notes.$post({ json: { tags: tag ? [tag] : [], date: today(), text } })).then(() => {
+    unwrap(api.progress.notes.$post({ json: { tags: tag ? [tag] : [], date: day, text } })).then(() => {
       setNote('')
       inform(tag ? `Progress noted under ${tag}` : 'Progress noted')
-      emitChange('global')
+      changed()
     }, fail)
   }
   return (
-    <div className={styles.note} style={{ '--c': color(tag || null) } as CSSProperties}>
-      <TagSelect value={tag} onChange={setTag} choices={choices} none="No tag" />
-      <input value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} placeholder="Progress today… (Enter to log it)" />
-    </div>
+    <>
+      <div className={styles.note} style={{ '--c': color(tag || null) } as CSSProperties}>
+        <TagSelect value={tag} onChange={setTag} choices={choices} none="No tag" />
+        <input value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} placeholder="Progress today… (Enter to log it)" />
+      </div>
+      {notes.length > 0 && (
+        <ul className={styles.notes}>
+          {notes.map((n) => (
+            <li key={n.id} style={{ '--c': color(n.tag) } as CSSProperties}>
+              <span className={styles.noteTag}>{n.tag ?? 'no tag'}</span>
+              <input
+                defaultValue={n.text}
+                key={n.text}
+                aria-label="Progress note"
+                onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                onBlur={(e) => {
+                  const text = e.target.value.trim()
+                  if (!text) e.target.value = n.text
+                  else if (text !== n.text) unwrap(api.progress.notes[':id'].$patch({ param: { id: n.id }, json: { text } })).then(changed, fail)
+                }}
+              />
+              <button className={styles.remove} onClick={() => unwrap(api.progress.notes[':id'].$delete({ param: { id: n.id } })).then(changed, fail)} aria-label="Delete note" title="Delete note">
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   )
 }

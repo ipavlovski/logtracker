@@ -16,10 +16,12 @@ import { fillChannels } from './lib/digital/youtube.ts'
 import { autoReady, importNew } from './lib/gps/drive.ts'
 import { scanGps } from './lib/gps/scan.ts'
 import { stopJobs } from './lib/jobs/run.ts'
+import { rehashMessages } from './lib/comms/comms.ts'
 import { sweepMedia } from './lib/taskMedia.ts'
 import { allowDevOrigins } from './lib/guard.ts'
 import { openDatabases } from './routes/backups.ts'
 import { adoptPages } from './logs/lib/captures.ts'
+import { restoreRemoved, sweepAssets } from './logs/lib/media.ts'
 import { flushJournalFiles, refreshMirror } from './logs/lib/journalFiles.ts'
 
 // Starts the API (and, given staticDir, the built web app) plus the background jobs. Shared by the dev server
@@ -77,6 +79,15 @@ export function startServer({ port, staticDir, idleSeconds, claudeWeb, secrets, 
   // Files of task media deleted in an earlier run: nothing can undo those deletes any more.
   const swept = sweepMedia()
   if (swept) console.log(`tasks: ${swept} file(s) of deleted media removed`)
+  // The same for the Logs' and the boards' images: to a folder they are deleted from a month later. Files a restored
+  // backup points to again come back out of it first.
+  const back = restoreRemoved()
+  if (back) console.log(`assets: ${back} removed file(s) put back (they are in use again)`)
+  const assets = sweepAssets()
+  if (assets.moved || assets.deleted) console.log(`assets: ${assets.moved} file(s) no image points to set aside, ${assets.deleted} deleted after 30 days`)
+  // Messages imported before 0.5 get the hashes imports are told apart by now (once).
+  const rehash = rehashMessages()
+  if (rehash.rehashed) console.log(`comms: ${rehash.rehashed} message(s) rehashed${rehash.merged ? `, ${rehash.merged} in twice under an old contact name removed` : ''}`)
   const adopted = adoptPages()
   if (adopted) console.log(`bookmarks: ${adopted} page(s) taken by their site's handler`)
 

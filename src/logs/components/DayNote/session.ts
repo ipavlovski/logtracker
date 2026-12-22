@@ -12,8 +12,10 @@ import { noteExtensions } from './editor.ts'
 // that was due still goes out.
 //
 // Saving: the whole text, a moment after the last keystroke, and at once when the editor loses focus, the day is
-// left or the window is hidden or closed. The last writer wins: text that arrives from elsewhere (the MCP server, an
-// import) replaces what is shown only while nothing typed here is waiting to be saved.
+// left or the window is hidden or closed. Each save says what it was typed on top of: text added elsewhere meanwhile
+// (the MCP server appending, an undo putting filed text back) is kept by the server and shows up here where it was
+// added. Text that arrives from elsewhere otherwise (an import) replaces what is shown only while nothing typed here
+// is waiting to be saved; typed over, it loses, and a notice says so.
 
 export type NoteStatus = 'loading' | 'unloaded' | 'saved' | 'unsaved' | 'saving' | 'failed'
 
@@ -30,7 +32,7 @@ const KEEP = 6
 /** A request that may outlive the page (keepalive) can't be larger. */
 const KEEPALIVE_MAX = 60_000
 
-const put = (date: string, content: string, keepalive = false) => unwrap(api['day-notes'][':date'].$put({ param: { date }, json: { content } }, { init: { keepalive } }))
+const put = (date: string, content: string, base: string, keepalive = false) => unwrap(api['day-notes'][':date'].$put({ param: { date }, json: { content, base } }, { init: { keepalive } }))
 
 export class NoteSession {
   private snap: NoteSnapshot = { status: 'loading', error: '' }
@@ -161,10 +163,18 @@ export class NoteSession {
     }
     const wasFailed = this.snap.status === 'failed'
     this.set('saving')
-    this.saving = put(this.date, text)
+    this.saving = put(this.date, text, this.saved)
       .then(
-        () => {
+        (r) => {
           this.saved = text
+          if (r.added) {
+            // What was added elsewhere goes where the server put it, around whatever was typed since.
+            const at = r.added.at === 'end' ? this.text().length : 0
+            const typedSince = this.text() !== text
+            this.dispatch({ changes: { from: at, insert: r.added.text }, annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)] })
+            // The server has it in the text it was sent: all of it, when nothing was typed meanwhile.
+            this.saved = typedSince ? r.content : this.text()
+          } else if (r.replaced) notify('The day’s notes were changed elsewhere while you were typing: what you typed here was kept.')
           return null
         },
         (err: Error) => err,
@@ -188,7 +198,7 @@ export class NoteSession {
   saveOnExit() {
     const text = this.text()
     if (!this.loaded || text === this.saved) return
-    void put(this.date, text, new Blob([text]).size < KEEPALIVE_MAX).catch(() => {})
+    void put(this.date, text, this.saved, new Blob([text]).size * 2 < KEEPALIVE_MAX).catch(() => {})
   }
 
   focus() {

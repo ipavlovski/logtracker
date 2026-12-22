@@ -100,3 +100,49 @@
   opacity: 0.4;
   text-decoration: line-through;
 }
+
+.search {
+  width: 14em;
+}
+
+/* A payee that opens its editor: reads as text until hovered. */
+button.open {
+  border: none !important;
+  background: none;
+  padding: 0 !important;
+  min-height: 0 !important;
+  color: inherit !important;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+button.open:hover {
+  text-decoration: underline;
+}
+
+.editor {
+  width: min(560px, 80vw);
+}
+
+.notes {
+  flex: 1 1 100%;
+}
+
+.notes textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.mapping {
+  margin: 10px 0 6px;
+  font-size: 12px;
+}
+
+.mapping select {
+  max-width: 15em;
+}

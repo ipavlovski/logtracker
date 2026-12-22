@@ -1,14 +1,10 @@
-import { gte } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { validator } from 'hono/validator'
-import { isIsoDate, toIsoDate } from '../../shared/dates.ts'
-import type { DayCount } from '../../shared/types.ts'
-import { db } from '../db/client.ts'
-import { webVisits, ytWatches } from '../db/schema.ts'
+import { isIsoDate } from '../../shared/dates.ts'
 import { claudeWebConnected } from '../lib/ai/claudeWeb.ts'
 import { importUpload, listChats, promptDays, scanLocal } from '../lib/ai/importer.ts'
 import { describeSources } from '@logtracker/ai-sources/sources.ts'
-import { historyFiles, listVisits, scanChrome } from '../lib/digital/chrome.ts'
+import { countPerDay, historyFiles, LIST_LIMIT, listVisits, scanChrome } from '../lib/digital/chrome.ts'
 import { fillChannels, importTakeout, listWatches } from '../lib/digital/youtube.ts'
 import { bad } from '../lib/validate.ts'
 
@@ -29,12 +25,6 @@ function sinceDate(q: (k: string) => string | undefined): number {
   return new Date(from + 'T00:00:00').getTime()
 }
 
-const perDay = (times: number[]): DayCount[] => {
-  const m = new Map<string, number>()
-  for (const t of times) m.set(toIsoDate(new Date(t)), (m.get(toIsoDate(new Date(t))) ?? 0) + 1)
-  return [...m].map(([date, count]) => ({ date, count }))
-}
-
 const fileForm = validator('form', (v) => {
   const file = v.file
   if (!(file instanceof File)) bad('file is required')
@@ -49,12 +39,12 @@ export const digitalRoutes = new Hono()
   // ── Chrome ──
   .get('/digital/chrome/visits', (c) => {
     const r = range((k) => c.req.query(k))
-    return c.json({ visits: listVisits(r.from, r.to, r.q) })
+    return c.json(listVisits(r.from, r.to, r.q))
   })
   .get('/digital/chrome/profiles', (c) => c.json({ profiles: historyFiles() }))
   .get('/digital/chrome/days', (c) => {
     const since = sinceDate((k) => c.req.query(k))
-    return c.json({ days: perDay(db.select({ at: webVisits.at }).from(webVisits).where(gte(webVisits.at, since)).all().map((r) => r.at)) })
+    return c.json({ days: countPerDay('web_visits', since) })
   })
   // Chrome history (YouTube watch pages included), then channels for watches without one.
   .post('/digital/scan', async (c) => {
@@ -66,11 +56,11 @@ export const digitalRoutes = new Hono()
   // ── YouTube ──
   .get('/digital/youtube/watches', (c) => {
     const r = range((k) => c.req.query(k))
-    return c.json({ watches: listWatches(r.from, r.to, r.q) })
+    return c.json(listWatches(r.from, r.to, r.q))
   })
   .get('/digital/youtube/days', (c) => {
     const since = sinceDate((k) => c.req.query(k))
-    return c.json({ days: perDay(db.select({ at: ytWatches.at }).from(ytWatches).where(gte(ytWatches.at, since)).all().map((r) => r.at)) })
+    return c.json({ days: countPerDay('yt_watches', since) })
   })
   .post('/digital/youtube/import', fileForm, async (c) => {
     const { file } = c.req.valid('form')
@@ -84,7 +74,8 @@ export const digitalRoutes = new Hono()
   // ── AI ──
   .get('/digital/ai/chats', (c) => {
     const r = range((k) => c.req.query(k))
-    return c.json({ chats: listChats(r.from, r.to, r.q) })
+    const chats = listChats(r.from, r.to, r.q, LIST_LIMIT + 1)
+    return c.json({ chats: chats.slice(0, LIST_LIMIT), more: chats.length > LIST_LIMIT })
   })
   .get('/digital/ai/prompt-days', (c) => {
     const from = c.req.query('from') ?? ''

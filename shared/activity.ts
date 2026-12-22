@@ -69,6 +69,26 @@ export function sessions(spans: Span[], from: number, to: number, { gapMs = SESS
   return out.filter((s) => s.activeMs >= minActiveMs)
 }
 
+/**
+ * A day's sessions. One that runs over midnight is cut there, but whether it counts is decided on the whole of it:
+ * cut first, its part on either day could fall under the minimum and vanish from both. `spans` must reach past the
+ * day's ends for that (`pad` on either side).
+ */
+export function daySessions(spans: Span[], from: number, to: number, pad = SESSION_PAD_MS): Session[] {
+  const out: Session[] = []
+  for (const whole of sessions(spans, from - pad, to + pad)) {
+    const startAt = Math.max(whole.startAt, from)
+    const endAt = Math.min(whole.endAt, to)
+    if (endAt <= startAt) continue
+    const activeMs = union(spans, startAt, endAt).reduce((n, s) => n + s.endAt - s.startAt, 0)
+    if (activeMs > 0) out.push({ startAt, endAt, activeMs })
+  }
+  return out
+}
+
+/** How far past a day's ends its sessions are looked for. */
+export const SESSION_PAD_MS = 6 * 3_600_000
+
 export type PartOfDay = 'Night' | 'Morning' | 'Afternoon' | 'Evening'
 
 /** Local part of the day a session belongs to, by its midpoint. */

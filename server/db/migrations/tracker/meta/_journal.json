@@ -64,6 +64,13 @@
       "when": 1797957523066,
       "tag": "0008_checklist_archived_at",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797958071164,
+      "tag": "0009_scheduled_anchor_day",
+      "breakpoints": true
     }
   ]
 }

@@ -1,8 +1,8 @@
-import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { validator } from 'hono/validator'
 import { normalizeTag } from '../../../shared/logs/tags.ts'
-import type { MetaDTO, TagInfo } from '../../../shared/logs/types.ts'
+import type { TagInfo } from '../../../shared/logs/types.ts'
 import { db } from '../../db/logs/client.ts'
 import { entries, entryTags, itemTags, tags } from '../../db/logs/content-schema.ts'
 import { branchTag, createCategory, deleteCategory, deleteTag, listCategories, loadEntries, moveTag, orderCategories, renameCategory, tagSubtree } from '../lib/content.ts'
@@ -41,19 +41,8 @@ function tagInfos(): TagInfo[] {
       .all()
 }
 
-const counts = { active: sql<number>`coalesce(sum(${entries.archived} = 0), 0)`, archived: sql<number>`coalesce(sum(${entries.archived} = 1), 0)` }
-
 export const tagRoutes = new Hono()
   .get('/tags', (c) => c.json({ tags: tagInfos() }))
-  // Everything entries can be told apart by, with counts: categories, tags.
-  .get('/meta', (c) => {
-    const meta: MetaDTO = {
-      categories: listCategories(),
-      uncategorized: db.select(counts).from(entries).where(isNull(entries.category)).get() ?? { active: 0, archived: 0 },
-      tags: tagInfos(),
-    }
-    return c.json(meta)
-  })
   // ── categories ──
   .get('/categories', (c) => c.json({ categories: listCategories() }))
   .post(

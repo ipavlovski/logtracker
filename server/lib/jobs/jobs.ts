@@ -1,6 +1,6 @@
 import { parseAiUpload } from '../ai/upload.ts'
 import { parseCommsFile } from '../comms/parsers.ts'
-import { readVisits } from '../digital/chromeHistory.ts'
+import { readNewVisits } from '../digital/chromeHistory.ts'
 import { readTakeout } from '../digital/takeout.ts'
 
 // What runs off the main thread (run.ts): reading and parsing big files. The server shares Electron's main process
@@ -11,8 +11,8 @@ import { readTakeout } from '../digital/takeout.ts'
 export const jobs = {
   /** An SMS backup, WhatsApp export or mbox → messages. */
   parseComms: parseCommsFile,
-  /** New visits in a Chrome History file. */
-  readChromeVisits: readVisits,
+  /** New visits in a Chrome History file, and whether the profile was reset since the last read. */
+  readChromeVisits: readNewVisits,
   /** A YouTube Takeout → watch history items. */
   readTakeout,
   /** A Claude export or Gemini Takeout → chats. */

@@ -1,4 +1,4 @@
-import { asc, eq, lt } from 'drizzle-orm'
+import { and, asc, eq, gt, gte, isNull, lt, ne, or } from 'drizzle-orm'
 import { toIsoDate } from '../../shared/dates.ts'
 import { newId } from '../../shared/id.ts'
 import type { EventBody, EventDTO, OccurrenceDTO, Recurrence } from '../../shared/types.ts'
@@ -37,7 +37,16 @@ const MAX_OCCURRENCES = 2000
 /** The occurrences of an event that overlap [from, to). */
 export function occurrences(e: EventDTO, from: number, to: number): OccurrenceDTO[] {
   const length = e.endAt - e.startAt
-  const occ = (startAt: number): OccurrenceDTO => ({ eventId: e.id, title: e.title, startAt, endAt: startAt + length, allDay: e.allDay, location: e.location, recurring: e.recurrence !== 'none', tags: e.tags, area: e.area })
+  // An all-day event covers whole days, which are 23 or 25 hours long when the clocks change: its end is counted in
+  // days from its start, not in hours, or it would spill into the next day (or stop short of its last).
+  const days = Math.max(1, Math.round(length / 86_400_000))
+  const endOf = (startAt: number) => {
+    if (!e.allDay) return startAt + length
+    const d = new Date(startAt)
+    d.setDate(d.getDate() + days)
+    return d.getTime()
+  }
+  const occ = (startAt: number): OccurrenceDTO => ({ eventId: e.id, title: e.title, startAt, endAt: endOf(startAt), allDay: e.allDay, location: e.location, recurring: e.recurrence !== 'none', tags: e.tags, area: e.area })
   if (e.recurrence === 'none') return e.startAt < to && e.endAt > from ? [occ(e.startAt)] : []
   const until = e.until ? new Date(e.until + 'T00:00:00').getTime() + 86_400_000 : Infinity
   const out: OccurrenceDTO[] = []
@@ -45,7 +54,7 @@ export function occurrences(e: EventDTO, from: number, to: number): OccurrenceDT
     const start = step(e.startAt, e.recurrence, i)
     if (Number.isNaN(start)) continue
     if (start >= to || start >= until) break
-    if (start + length > from) out.push(occ(start))
+    if (endOf(start) > from) out.push(occ(start))
   }
   return out
 }
@@ -56,7 +65,13 @@ export function listEvents(): EventDTO[] {
 
 /** Every occurrence overlapping [from, to), in time order. */
 export function occurrencesBetween(from: number, to: number): OccurrenceDTO[] {
-  return tagged('event', db.select().from(events).where(lt(events.startAt, to)).all())
+  // Only what can fall in the range: a one-off that has not ended before it, a repeat that has not run out.
+  const rows = db
+    .select()
+    .from(events)
+    .where(and(lt(events.startAt, to), or(and(eq(events.recurrence, 'none'), gt(events.endAt, from)), and(ne(events.recurrence, 'none'), or(isNull(events.until), gte(events.until, toIsoDate(new Date(from - 86_400_000))))))))
+    .all()
+  return tagged('event', rows)
     .flatMap((r) => occurrences(toDTO(r), from, to))
     .sort((a, b) => a.startAt - b.startAt)
 }

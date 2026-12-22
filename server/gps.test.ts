@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { GpsDayDTO, TravelDay } from '../shared/types.ts'
-import { classifyDay, detectStays, simplify, totals, type Place } from './lib/gps/classify.ts'
+import { classifyDay, detectStays, fileDayBounds, simplify, totals, type Place } from './lib/gps/classify.ts'
 import { parseGpx, type GpsPoint } from './lib/gps/gpx.ts'
 
 const root = mkdtempSync(path.join(os.tmpdir(), 'logtracker-gps-'))
@@ -79,12 +79,13 @@ describe('GPS classification', () => {
 
   it('labels the day A / A->B / B / B->A / A->A with a gap, tiling 24 h', () => {
     const day = classifyDay(dayPoints, { dayStart: DAY0, dayEnd: DAY0 + 86_400_000, places: [], newId })
-    expect(day.segments.map((s) => s.kind)).toEqual(['A', 'A->B', 'B', 'B->A', 'A', 'A->A', 'A', 'gap', 'A'])
+    // The phone was off at home from 14:00 to 16:00 and came back on there: still at home, not a gap.
+    expect(day.segments.map((s) => s.kind)).toEqual(['A', 'A->B', 'B', 'B->A', 'A', 'A->A', 'A'])
     expect(day.newPlaces).toHaveLength(2)
     expect(day.homebaseId).toBe(day.segments[0]!.placeId)
     const t = totals(day.segments)
     expect(Object.values(t).reduce((a, b) => a + b, 0)).toBe(86_400_000)
-    expect(t.gap).toBeGreaterThanOrEqual(2 * 3_600_000)
+    expect(t.gap).toBeLessThan(5 * 60_000)
     const out = day.segments[1]!
     // 4.75 km between the two places, less what the stays at either end absorb.
     expect(out.distanceM).toBeGreaterThan(4300)
@@ -92,6 +93,35 @@ describe('GPS classification', () => {
     // A straight drive simplifies to its two ends; times are seconds since midnight.
     expect(out.path).toHaveLength(2)
     expect(Math.abs(out.path[0]![2] - 8 * 3600)).toBeLessThan(60)
+  })
+
+  it('keeps a gap when the logger comes back somewhere else, and takes a night without signal as the night at home', () => {
+    // Off at the shop at 10:00, back on at home at 13:00: where the three hours went is not known.
+    const moved = classifyDay([...stay(HOME, at(0), at(9, 30)), ...travel(HOME, SHOP, at(9, 30), at(9, 50)), ...stay(SHOP, at(9, 50), at(10)), ...stay(HOME, at(13), at(24))], { dayStart: DAY0, dayEnd: DAY0 + 86_400_000, places: [], newId })
+    expect(moved.segments.map((s) => s.kind)).toEqual(['A', 'A->B', 'B', 'gap', 'A'])
+    expect(totals(moved.segments).gap).toBeGreaterThanOrEqual(3 * 3_600_000 - 60_000)
+
+    // At home till 01:00, no signal indoors till 07:00, then out to the shop for the rest of the day: home is where
+    // the night was spent, though the shop has the longer stay on record.
+    const night = classifyDay([...stay(HOME, at(0), at(1)), ...stay(HOME, at(7), at(7, 30)), ...travel(HOME, SHOP, at(7, 30), at(7, 50)), ...stay(SHOP, at(7, 50), at(24))], { dayStart: DAY0, dayEnd: DAY0 + 86_400_000, places: [], newId })
+    expect(night.segments.map((s) => s.kind)).toEqual(['A', 'A->B', 'B'])
+    expect(night.homebaseId).toBe(night.segments[0]!.placeId)
+    expect(night.segments[0]!.end - night.segments[0]!.start).toBeGreaterThan(7 * 3_600_000)
+  })
+
+  it('takes a day as this computer has it, clock changes included, unless the file is from another time zone', () => {
+    const local = (date: string) => new Date(`${date}T00:00:00`).getTime()
+    expect(fileDayBounds('2026-11-01', 'Z')).toEqual([local('2026-11-01'), local('2026-11-02')])
+    const pad = (n: number) => String(Math.abs(n)).padStart(2, '0')
+    const offsetOf = (date: string) => {
+      const m = -new Date(`${date}T00:00:00`).getTimezoneOffset()
+      return `${m < 0 ? '-' : '+'}${pad(Math.trunc(m / 60))}:${pad(m % 60)}`
+    }
+    expect(fileDayBounds('2026-11-01', offsetOf('2026-11-01'))).toEqual([local('2026-11-01'), local('2026-11-02')])
+    // Far from here: that zone's midnight, and 24 hours.
+    const far = offsetOf('2026-06-10') === '+13:00' ? '-11:00' : '+13:00'
+    const there = Date.parse(`2026-06-10T00:00:00${far}`)
+    expect(fileDayBounds('2026-06-10', far)).toEqual([there, there + 86_400_000])
   })
 
   it('reuses known places and honours a homebase picked by hand', () => {
@@ -143,7 +173,7 @@ describe('GPS files', () => {
     expect((await req('POST', '/api/gps/scan')).json).toMatchObject({ processed: 1, unchanged: 0, errors: [] })
     expect((await req('POST', '/api/gps/scan')).json).toMatchObject({ processed: 0, unchanged: 1 })
     const { json: day } = await req<GpsDayDTO>('GET', `/api/gps/day/${DATE}`)
-    expect(day.segments.map((s) => s.kind)).toEqual(['A', 'A->B', 'B', 'B->A', 'A', 'A->A', 'A', 'gap', 'A'])
+    expect(day.segments.map((s) => s.kind)).toEqual(['A', 'A->B', 'B', 'B->A', 'A', 'A->A', 'A'])
     expect(day.places.map((p) => p.id).sort()).toEqual([day.homebaseId, day.segments[2]!.placeId].sort())
     expect((await req<{ days: { date: string }[] }>('GET', '/api/gps/days')).json.days.map((d) => d.date)).toEqual([DATE])
   })

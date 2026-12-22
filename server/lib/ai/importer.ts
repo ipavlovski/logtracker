@@ -1,8 +1,7 @@
 import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { and, desc, eq, gte, inArray, like, lt, or } from 'drizzle-orm'
-import { toIsoDate } from '../../../shared/dates.ts'
+import { and, desc, eq, gte, inArray, like, lt, or, sql } from 'drizzle-orm'
 import type { AiChatDTO, AiPrompt, ChatSource, DayCount, ImportCounts, ImportReport } from '../../../shared/types.ts'
 import { db } from '../../db/client.ts'
 import { aiChats } from '../../db/schema.ts'
@@ -299,15 +298,12 @@ export function listChats(from: number, to: number, q?: string, limit = 2000): A
   return tagged('ai', rows).map(toDTO)
 }
 
-/** Prompts sent per local day from `from` on, across all chats. */
+/** Prompts sent per local day from `from` on, across all chats (counted by the database, not chat by chat here). */
 export function promptDays(from: string): DayCount[] {
   const since = new Date(from + 'T00:00:00').getTime()
-  const counts = new Map<string, number>()
-  for (const r of db.select({ times: aiChats.promptTimes }).from(aiChats).where(gte(aiChats.updatedAt, since)).all())
-    for (const ts of r.times) {
-      if (ts < since) continue
-      const date = toIsoDate(new Date(ts))
-      counts.set(date, (counts.get(date) ?? 0) + 1)
-    }
-  return [...counts].map(([date, count]) => ({ date, count }))
+  return db.all<DayCount>(
+    sql`SELECT date(t.value / 1000, 'unixepoch', 'localtime') AS date, count(*) AS count
+        FROM ai_chats c, json_each(c.prompt_times) t
+        WHERE c.updated_at >= ${since} AND t.value >= ${since} GROUP BY 1 ORDER BY 1`,
+  )
 }

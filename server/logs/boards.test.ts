@@ -71,4 +71,37 @@ describe('boards', () => {
     expect((await items()).length).toBe(2)
     await expect(json('PATCH', `/boards/${board.id}/items`, { items: [{ id: a.id, w: 0 }] })).rejects.toThrow('400')
   })
+
+  it('sets aside the files no image points to, a while after, and puts them back when they are pointed to again', async () => {
+    const { sweepAssets, restoreRemoved, REMOVED_DIR } = await import('./lib/media.ts')
+    const { ASSETS_DIR } = await import('../db/logs/client.ts')
+    const fs = await import('node:fs')
+    const board = await json<BoardDTO>('POST', '/boards', { title: 'Sweep' })
+    const kept = await upload<BoardItemDTO>(`/boards/${board.id}/items`, { x: '0', y: '0' })
+    const gone = await upload<BoardItemDTO>(`/boards/${board.id}/items`, { x: '0', y: '0' })
+    const name = (i: BoardItemDTO) => path.basename(i.url)
+    fs.writeFileSync(path.join(ASSETS_DIR, 'linked.png'), 'x')
+    const entry = await json<{ nodes: { id: string }[] }>('POST', '/entries', { date: '2026-12-06', title: 'Link', nodes: [{ content: 'see ![](/assets/linked.png)' }] })
+    expect(entry.nodes).toHaveLength(1)
+    await json('POST', `/boards/${board.id}/items/remove`, { ids: [gone.id] })
+
+    // Just removed: the upload might still be on its way, and an undo can still bring it back.
+    expect(sweepAssets().moved).toBe(0)
+    const later = Date.now() + 2 * 3_600_000
+    expect(sweepAssets(later).moved).toBeGreaterThanOrEqual(1)
+    const left = fs.readdirSync(ASSETS_DIR)
+    expect(left).toContain(name(kept))
+    expect(left).toContain('linked.png') // named in a node's text
+    expect(left).not.toContain(name(gone))
+    expect(fs.readdirSync(REMOVED_DIR)).toContain(name(gone))
+
+    // The removal is undone after all (or a backup restored): the file comes back.
+    await undo()
+    expect(restoreRemoved()).toBe(1)
+    expect(fs.readdirSync(ASSETS_DIR)).toContain(name(gone))
+    // What stays set aside is deleted a month on.
+    fs.writeFileSync(path.join(REMOVED_DIR, 'old.png'), 'x')
+    expect(sweepAssets(later + 31 * 86_400_000).deleted).toBeGreaterThanOrEqual(1)
+    expect(fs.existsSync(path.join(REMOVED_DIR, 'old.png'))).toBe(false)
+  })
 })

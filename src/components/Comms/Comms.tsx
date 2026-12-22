@@ -15,7 +15,8 @@ import styles from './Comms.module.css'
 // can be tagged.
 
 const CHANNEL_LABEL: Record<Channel, string> = { email: 'Email', sms: 'SMS', call: 'Call', whatsapp: 'WhatsApp' }
-const RANGES = [7, 30, 90, 365]
+const RANGES = [7, 30, 90, 365, 3650]
+const PAGE = 500
 const DAY_MS = 86_400_000
 
 const clock = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
@@ -28,14 +29,22 @@ export function Comms() {
   const [q, setQ] = useState('')
   const query = useDebounced(q, 250)
   const [bump, setBump] = useState(0)
+  // How many are asked for: grows with "Show more", back to one page when what is asked for changes.
+  const [limit, setLimit] = useState(PAGE)
+  const asked = `${days}|${direction}|${channel}|${query}`
+  const [askedFor, setAskedFor] = useState(asked)
+  if (askedFor !== asked) {
+    setAskedFor(asked)
+    setLimit(PAGE)
+  }
   const [panel, setPanel] = useState<'log' | 'me' | null>(null)
   const to = Date.now() + DAY_MS
   const from = to - (days + 1) * DAY_MS
   const reload = () => setBump((n) => n + 1)
-  const { data, error } = useFetch(`comms|${days}|${direction}|${channel}|${query}|${bump}`, (signal) =>
+  const { data, error } = useFetch(`comms|${asked}|${limit}|${bump}`, (signal) =>
     unwrap(
       api.comms.messages.$get(
-        { query: { from: String(Math.floor(from / DAY_MS) * DAY_MS), to: String(to), ...(direction ? { direction } : {}), ...(channel ? { channel } : {}), ...(query ? { q: query } : {}) } },
+        { query: { from: String(Math.floor(from / DAY_MS) * DAY_MS), to: String(to), limit: String(limit), ...(direction ? { direction } : {}), ...(channel ? { channel } : {}), ...(query ? { q: query } : {}) } },
         { init: { signal } },
       ),
     ),
@@ -81,7 +90,7 @@ export function Comms() {
         <select value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Range">
           {RANGES.map((d) => (
             <option key={d} value={d}>
-              last {d} days
+              {d > 365 ? 'last 10 years' : `last ${d} days`}
             </option>
           ))}
         </select>
@@ -102,13 +111,16 @@ export function Comms() {
         {panel === 'me' && <Identity onDone={() => setPanel(null)} />}
         <div className={tab.toolbar}>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people, subjects, text…" className={styles.search} />
-          <span className={tab.muted}>{counts.filter(([, n]) => n).map(([c, n]) => `${n} ${CHANNEL_LABEL[c].toLowerCase()}`).join(' · ')}</span>
+          <span className={tab.muted}>
+            {data?.more && `newest ${data.messages.length}: `}
+            {counts.filter(([, n]) => n).map(([c, n]) => `${n} ${CHANNEL_LABEL[c].toLowerCase()}`).join(' · ')}
+          </span>
         </div>
         <div className={`${tab.drop} ${drop.over ? tab.dropping : ''}`}>
           Drop an SMS Backup & Restore <code>.xml</code> (texts and calls), a WhatsApp chat export <code>.txt</code> or an <code>.mbox</code> of mail here to import it.
         </div>
         {error && <p className={tab.error}>{error.message}</p>}
-        {data && !data.messages.length && <p className={tab.empty}>Nothing {direction === 'out' ? 'sent' : direction === 'in' ? 'received' : 'here'} in the last {days} days.</p>}
+        {data && !data.messages.length && <p className={tab.empty}>Nothing {direction === 'out' ? 'sent' : direction === 'in' ? 'received' : 'here'} {query ? 'matches' : ''} in the last {days > 365 ? '10 years' : `${days} days`}.</p>}
         {data && data.messages.length > 0 && (
           <table className={tab.table}>
             <tbody>
@@ -147,6 +159,11 @@ export function Comms() {
               ))}
             </tbody>
           </table>
+        )}
+        {data?.more && (
+          <div className={tab.toolbar}>
+            <button onClick={() => setLimit((n) => n + PAGE * 2)}>Show older</button>
+          </div>
         )}
       </div>
     </div>

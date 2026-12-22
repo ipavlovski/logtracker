@@ -34,11 +34,27 @@ export function useDay(date: string) {
   const [error, setError] = useState<string | null>(null)
   // Source of truth between renders, so back-to-back actions (split, then insert) see each other.
   const ref = useRef<EntryDTO[] | null>(null)
+  // Edits made here since the day was last asked for, and saves of them still on their way. A copy of the day that
+  // was asked for before an edit, or arrives before its save has landed, does not have it: it is not shown (the edit
+  // would vanish from the screen), and the day is asked for again once the saves are in.
+  const edits = useRef(0)
+  const saving = useRef(0)
+  const stale = useRef(false)
+  /** The day `ref` holds. */
+  const held = useRef<string | null>(null)
 
   useEffect(() => {
     const ctrl = new AbortController()
+    const asked = edits.current
     unwrap(api.journal[':date'].$get({ param: { date } }, { init: { signal: ctrl.signal } })).then(
       (d) => {
+        // (Another day than the one held is always taken: the edits were to the other one.)
+        if (held.current === date && (edits.current !== asked || saving.current > 0)) {
+          if (saving.current > 0) stale.current = true
+          else setTick((t) => t + 1)
+          return
+        }
+        held.current = date
         ref.current = d.entries
         setEntries(ref.current)
         setError(null)
@@ -51,20 +67,34 @@ export function useDay(date: string) {
   const actions = useMemo<DayActions>(() => {
     const mutate = (fn: (es: EntryDTO[]) => EntryDTO[]) => {
       if (!ref.current) return
+      edits.current++
       ref.current = fn(ref.current)
       setEntries(ref.current)
     }
     const mapNode = (id: string, fn: (n: NodeDTO) => NodeDTO) =>
       mutate((es) => es.map((e) => (e.nodes.some((n) => n.id === id) ? { ...e, nodes: e.nodes.map((n) => (n.id === id ? fn(n) : n)) } : e)))
     const findNode = (id: string) => ref.current?.flatMap((e) => e.nodes).find((n) => n.id === id)
-    const send = (p: Promise<unknown>) =>
+    const send = (p: Promise<unknown>) => {
+      saving.current++
+      const settled = (failed: boolean) => {
+        saving.current--
+        // Resync with the server after a failure, or when a copy of the day was held back meanwhile.
+        if (saving.current === 0 && (failed || stale.current)) {
+          stale.current = false
+          setTick((t) => t + 1)
+        }
+      }
       p.then(
-        () => emitChange(origin),
+        () => {
+          emitChange(origin)
+          settled(false)
+        },
         (err: Error) => {
           notify(err.message)
-          setTick((t) => t + 1) // resync with the server
+          settled(true)
         },
       )
+    }
 
     return {
       updateEntry(id, patch) {

@@ -1,8 +1,10 @@
 import { execFile } from 'node:child_process'
-import { renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { ASSETS_DIR } from '../../db/logs/client.ts'
+import { isNotNull, sql } from 'drizzle-orm'
+import { ASSETS_DIR, db } from '../../db/logs/client.ts'
+import { boardItems, dayNotes, entries, images, nodes } from '../../db/logs/content-schema.ts'
 import { extension } from './content.ts'
 
 const run = promisify(execFile)
@@ -73,4 +75,71 @@ export async function saveUpload(id: string, file: File): Promise<{ file: string
   }
   rmSync(target, { force: true })
   return { file: `${id}.mp4`, mime: 'video/mp4' }
+}
+
+// ── files nothing points to ────────────────────────────────────────────────
+
+/** Where files no image points to any more wait before they are deleted. */
+export const REMOVED_DIR = path.join(path.dirname(ASSETS_DIR), 'assets-removed')
+const KEEP_REMOVED_MS = 30 * 86_400_000
+// A file this new may belong to an upload whose row is not written yet.
+const SETTLED_MS = 3_600_000
+
+/**
+ * Deleting an image (or a node, an entry, a board) removes its row and leaves its file, so an undo can bring it back.
+ * At start, when nothing can be undone any more, the files no row points to are moved to assets-removed/ (next to assets/), and deleted
+ * from there 30 days later (a backup restored in between still finds them: `restoreRemoved`). A file counts as
+ * pointed to when an image of an entry or of a board names it, a captured page has it as its icon, or any text
+ * does (a node, a day's notes, what was read from a captured page).
+ */
+export function sweepAssets(now = Date.now()): { moved: number; deleted: number } {
+  const used = new Set<string>()
+  for (const r of db.select({ file: images.file, thumb: images.thumb }).from(images).all()) used.add(r.file), r.thumb && used.add(r.thumb)
+  for (const r of db.select({ file: boardItems.file, thumb: boardItems.thumb }).from(boardItems).all()) used.add(r.file), r.thumb && used.add(r.thumb)
+  // A captured page's favicon.
+  for (const r of db.selectDistinct({ icon: entries.icon }).from(entries).where(isNotNull(entries.icon)).all()) used.add(r.icon!)
+  const result = { moved: 0, deleted: 0 }
+  const orphans = readdirSync(ASSETS_DIR, { withFileTypes: true }).filter((f) => f.isFile() && !used.has(f.name) && now - statSync(path.join(ASSETS_DIR, f.name)).mtimeMs > SETTLED_MS)
+  if (orphans.length) {
+    // Named in some text (a link written by hand): left alone. Asked once for all of them.
+    // So is one named in what a captured page's handler read from it.
+    const text = [
+      ...db.select({ t: nodes.content }).from(nodes).where(sql`${nodes.content} like '%assets/%'`).all(),
+      ...db.select({ t: dayNotes.content }).from(dayNotes).where(sql`${dayNotes.content} like '%assets/%'`).all(),
+      ...db.select({ t: sql<string>`CAST(${entries.fields} AS TEXT)` }).from(entries).where(sql`${entries.fields} <> '{}'`).all(),
+    ]
+      .map((r) => r.t)
+      .join('\n')
+    mkdirSync(REMOVED_DIR, { recursive: true })
+    for (const f of orphans) {
+      if (text.includes(f.name)) continue
+      const to = path.join(REMOVED_DIR, f.name)
+      renameSync(path.join(ASSETS_DIR, f.name), to)
+      // Counted from now, not from when the file was made.
+      utimesSync(to, new Date(now), new Date(now))
+      result.moved++
+    }
+  }
+  if (existsSync(REMOVED_DIR))
+    for (const name of readdirSync(REMOVED_DIR)) {
+      const file = path.join(REMOVED_DIR, name)
+      if (now - statSync(file).mtimeMs > KEEP_REMOVED_MS) rmSync(file, { force: true }), result.deleted++
+    }
+  return result
+}
+
+/** Puts back the removed files that rows point to again (after a backup was restored). */
+export function restoreRemoved(): number {
+  if (!existsSync(REMOVED_DIR)) return 0
+  const waiting = new Set(readdirSync(REMOVED_DIR))
+  if (!waiting.size) return 0
+  let restored = 0
+  const want = [...db.select({ file: images.file, thumb: images.thumb }).from(images).all(), ...db.select({ file: boardItems.file, thumb: boardItems.thumb }).from(boardItems).all()]
+  const icons = db.selectDistinct({ icon: entries.icon }).from(entries).where(isNotNull(entries.icon)).all().map((r) => r.icon)
+  for (const name of new Set([...want.flatMap((r) => [r.file, r.thumb]), ...icons])) {
+    if (!name || !waiting.has(name) || existsSync(path.join(ASSETS_DIR, name))) continue
+    renameSync(path.join(REMOVED_DIR, name), path.join(ASSETS_DIR, name))
+    restored++
+  }
+  return restored
 }

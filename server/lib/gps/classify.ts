@@ -1,3 +1,4 @@
+import { dayBounds } from '../../../shared/activity.ts'
 import type { GpsKind } from '../../../shared/types.ts'
 import type { GpsPoint } from './gpx.ts'
 
@@ -186,6 +187,18 @@ function pickHomebase(stays: { start: number; end: number; placeId: string }[], 
   return [...stays].sort((a, b) => b.end - b.start - (a.end - a.start))[0]?.placeId ?? null
 }
 
+/**
+ * The day a file covers, midnight to midnight. In this computer's time zone when the file is in it too, or says
+ * nothing of its own (times in UTC): the day then is 23 or 25 hours long when the clocks change. A file recorded in
+ * another zone (travelling) keeps that zone's day.
+ */
+export function fileDayBounds(date: string, offset: string): [number, number] {
+  const [start, end] = dayBounds(date)
+  if (offset === 'Z') return [start, end]
+  const there = Date.parse(`${date}T00:00:00${offset}`)
+  return there === start ? [start, end] : [there, there + 86_400_000]
+}
+
 // ── timeline ───────────────────────────────────────────────────────────────
 
 export interface ClassifyOptions {
@@ -214,7 +227,17 @@ export function classifyDay(points: GpsPoint[], opts: ClassifyOptions): DayTimel
 
   const runs = splitRuns(points.filter((p) => p.t >= dayStart && p.t < dayEnd))
   const runStays = runs.map((run) => detectStays(run).map((s) => ({ ...s, placeId: placeFor(s) })))
-  const homebaseId = opts.homebaseId ?? pickHomebase(runStays.flat(), dayStart)
+  // The logger going quiet and coming back where it left off (a phone indoors overnight) is a stay there, not a gap.
+  const bridges = runs.slice(0, -1).map((run, r) => {
+    const a = run.at(-1)!
+    const b = runs[r + 1]![0]!
+    if (distanceM(a, b) > STAY_RADIUS_M) return null
+    const stay = { start: a.t, end: b.t, lat: (a.lat + b.lat) / 2, lon: (a.lon + b.lon) / 2 }
+    // The place the run ended at when it ended in a stay, rather than one made from two points.
+    const last = runStays[r]!.at(-1)
+    return { ...stay, placeId: last && last.end === a.t ? last.placeId : placeFor(stay) }
+  })
+  const homebaseId = opts.homebaseId ?? pickHomebase([...runStays.flat(), ...bridges.filter((b) => b !== null)], dayStart)
   const label = (placeId: string | null) => (placeId && placeId === homebaseId ? 'A' : 'B')
   const endpoint = (p: GpsPoint | undefined) => (p ? (nearestPlace(places, p)?.id ?? null) : null)
 
@@ -239,7 +262,9 @@ export function classifyDay(points: GpsPoint[], opts: ClassifyOptions): DayTimel
 
   let cursor = dayStart
   runs.forEach((run, r) => {
-    gap(cursor, run[0]!.t)
+    const bridge = r > 0 ? bridges[r - 1] : null
+    if (bridge) segments.push({ kind: label(bridge.placeId), start: cursor, end: run[0]!.t, placeId: bridge.placeId, fromPlaceId: null, toPlaceId: null, distanceM: 0, path: [] })
+    else gap(cursor, run[0]!.t)
     cursor = run[0]!.t
     const stays = runStays[r]!
     let fromId = stays[0] && stays[0].start === run[0]!.t ? null : endpoint(run[0])

@@ -49,8 +49,11 @@ function mapping(v: string | undefined): CsvMapping | undefined {
   if (!v) return undefined
   try {
     const m = JSON.parse(v) as CsvMapping
-    if (typeof m.date !== 'number' || typeof m.description !== 'number') throw new Error()
-    return m
+    const column = (v: unknown) => v == null || (Number.isInteger(v) && (v as number) >= 0)
+    if (!Number.isInteger(m.date) || m.date < 0 || !Number.isInteger(m.description) || m.description < 0) throw new Error()
+    if (!column(m.amount) || !column(m.debit) || !column(m.credit) || (m.amount == null && m.debit == null && m.credit == null)) throw new Error()
+    if (m.order !== undefined && m.order !== 'mdy' && m.order !== 'dmy') throw new Error()
+    return defined({ date: m.date, description: m.description, amount: m.amount ?? null, debit: m.debit ?? null, credit: m.credit ?? null, order: m.order, flip: m.flip === undefined ? undefined : !!m.flip, header: m.header === undefined ? undefined : !!m.header })
   } catch {
     bad('mapping must be {date, description, amount | debit + credit} column numbers')
   }

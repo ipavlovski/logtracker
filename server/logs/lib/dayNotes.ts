@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import type { DayNoteDTO } from '../../../shared/logs/types.ts'
+import type { DayNoteDTO, DayNoteSaved } from '../../../shared/logs/types.ts'
 import { db } from '../../db/logs/client.ts'
 import { dayNotes } from '../../db/logs/content-schema.ts'
 import { logEvent } from './events.ts'
@@ -65,6 +65,28 @@ export function importDayNotes(days: { date: string; content: string }[], overwr
     }
   })
   return result
+}
+
+const untrailed = (s: string) => s.replace(/\n+$/, '')
+
+/**
+ * Stores what the editor sends, which was typed on top of `base` (the notes as the editor last knew them). When the
+ * notes were added to elsewhere meanwhile (the MCP server appends, an undo puts filed text back), that is kept: at
+ * the end or the start, where it was added. Any other change elsewhere loses to what was typed (`replaced`).
+ */
+export function saveDayNote(date: string, text: string, base: string): DayNoteSaved {
+  const now = getDayNote(date).content
+  const known = untrailed(clean(base))
+  if (untrailed(now) === known) return setDayNote(date, text)
+  if (known && now.startsWith(known)) {
+    const tail = now.slice(known.length)
+    return { ...setDayNote(date, untrailed(clean(text)) + tail), added: { at: 'end', text: tail } }
+  }
+  if (known && untrailed(now).endsWith(known)) {
+    const head = now.slice(0, untrailed(now).length - known.length)
+    return { ...setDayNote(date, head + clean(text)), added: { at: 'start', text: head } }
+  }
+  return { ...setDayNote(date, text), replaced: true }
 }
 
 /** Adds text at the end of a day's notes, on a line of its own. */

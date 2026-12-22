@@ -21,7 +21,13 @@ export interface ChromeVisit {
 }
 
 /** Visits after `afterId` in a History file, oldest first. */
-export function readVisits(file: string, afterId: number): ChromeVisit[] {
+export const readVisits = (file: string, afterId: number): ChromeVisit[] => readNewVisits(file, afterId).visits
+
+/**
+ * Visits after `afterId` in a History file, oldest first. When the file's newest visit is older than `afterId`, the
+ * profile was reset or made anew (its ids start over): `reset` is set and everything in it is returned.
+ */
+export function readNewVisits(file: string, afterId: number): { visits: ChromeVisit[]; reset: boolean } {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'chrome-history-'))
   try {
     const copy = path.join(dir, 'History')
@@ -29,15 +35,18 @@ export function readVisits(file: string, afterId: number): ChromeVisit[] {
     if (existsSync(file + '-journal')) copyFileSync(file + '-journal', copy + '-journal')
     const sqlite = new Database(copy, { readonly: true })
     try {
+      const newest = (sqlite.prepare('SELECT max(id) AS id FROM visits').get() as { id: number | null }).id ?? 0
+      const reset = afterId > 0 && newest < afterId
       const rows = sqlite
         .prepare(
           `SELECT v.id AS visitId, v.visit_time AS t, v.transition AS transition, u.url AS url, u.title AS title
            FROM visits v JOIN urls u ON u.id = v.url WHERE v.id > ? ORDER BY v.id`,
         )
-        .all(afterId) as { visitId: number; t: number; transition: number; url: string; title: string }[]
-      return rows
+        .all(reset ? 0 : afterId) as { visitId: number; t: number; transition: number; url: string; title: string }[]
+      const visits = rows
         .filter((r) => !SUBFRAME.has(r.transition & 0xff) && !SKIP_URL.test(r.url))
         .map((r) => ({ visitId: r.visitId, at: chromeTimeToMs(r.t), url: r.url, title: r.title || r.url }))
+      return { visits, reset }
     } finally {
       sqlite.close()
     }

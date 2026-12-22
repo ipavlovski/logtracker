@@ -1,8 +1,9 @@
 import Database from 'better-sqlite3'
-import { mkdirSync, mkdtempSync, readdirSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { toIsoDate } from '../shared/dates.ts'
 import type { CsvPreview, EventDTO, MessageDTO, OccurrenceDTO, ProgressItem, ScheduledPaymentDTO, TaskDTO, TaskMediaDTO, TransactionDTO, WebVisitDTO, YtWatchDTO } from '../shared/types.ts'
 
 // The db client reads LOGTRACKER_DATA_DIR at import time, so the app is imported after setting it.
@@ -137,6 +138,36 @@ describe('finance', () => {
     const r = await req<{ transaction: TransactionDTO; scheduled: ScheduledPaymentDTO }>('POST', `/api/finance/scheduled/${s.id}/paid`, { date: '2026-01-30' })
     expect(r.transaction).toMatchObject({ date: '2026-01-30', amount: -120000, source: 'scheduled', category: 'rent' })
     expect(r.scheduled.nextDue).toBe('2026-02-28')
+    // A short month does not move it for good: back on the 31st in March.
+    const again = await req<{ scheduled: ScheduledPaymentDTO }>('POST', `/api/finance/scheduled/${s.id}/paid`, { date: '2026-02-27' })
+    expect(again.scheduled).toMatchObject({ nextDue: '2026-03-31', anchorDay: 31 })
+    // A due date set by hand is the day it falls on from then.
+    expect(await req<ScheduledPaymentDTO>('PATCH', `/api/finance/scheduled/${s.id}`, { nextDue: '2026-04-15', amount: -125000 })).toMatchObject({ nextDue: '2026-04-15', anchorDay: 15, amount: -125000 })
+  })
+
+  it('reads a statement the way it is told to, and the account’s next one the same way', async () => {
+    const acc = await req<{ id: string }>('POST', '/api/finance/accounts', { name: 'Card' })
+    // A card statement: day first, spending positive, the balance in a column that looks like the amount.
+    const csv = 'Posted,Balance,Charge,Merchant\n03/04/2027,900.00,12.50,GROCER #4411 TORONTO\n05/04/2027,880.00,20.00,BOOKSHOP\n'
+    const guess = await upload<CsvPreview>('/api/finance/import/preview', 'card.csv', csv, { accountId: acc.id })
+    expect(guess.headers).toEqual(['Posted', 'Balance', 'Charge', 'Merchant'])
+    expect(guess.remembered).toBe(false)
+    const mapping = { ...guess.mapping, amount: 2, description: 3, order: 'dmy', flip: true }
+    const told = await upload<CsvPreview>('/api/finance/import/preview', 'card.csv', csv, { accountId: acc.id, mapping: JSON.stringify(mapping) })
+    // The shop was categorized on other lines ("GROCER", by hand and on a statement): this branch of it follows.
+    expect(told.rows).toEqual([
+      { date: '2027-04-03', payee: 'GROCER #4411 TORONTO', amount: -1250, category: 'groceries', duplicate: false },
+      { date: '2027-04-05', payee: 'BOOKSHOP', amount: -2000, category: '', duplicate: false },
+    ])
+    expect(await upload('/api/finance/import', 'card.csv', csv, { accountId: acc.id, mapping: JSON.stringify(mapping) })).toEqual({ added: 2, duplicates: 0, skipped: 0 })
+    // Next month's file has the same columns: read the same way without being told.
+    const next = await upload<CsvPreview>('/api/finance/import/preview', 'card2.csv', 'Posted,Balance,Charge,Merchant\n07/05/2027,850.00,30.00,BOOKSHOP\n', { accountId: acc.id })
+    expect(next.remembered).toBe(true)
+    expect(next.rows).toMatchObject([{ date: '2027-05-07', amount: -3000 }])
+    // The same file under no account is still the same statement.
+    const none = await upload<CsvPreview>('/api/finance/import/preview', 'card.csv', csv, { mapping: JSON.stringify(mapping) })
+    expect(none.rows.map((r) => r.duplicate)).toEqual([true, true])
+    await expect(upload('/api/finance/import/preview', 'card.csv', csv, { mapping: '{"date":0,"description":1}' })).rejects.toThrow('400')
   })
 })
 
@@ -154,6 +185,36 @@ describe('communications', () => {
       ['whatsapp', 'hi'],
       ['sms', 'hi'],
     ])
+  })
+
+  it('knows a message again after its contact is renamed, keeps repeats apart, and pages', async () => {
+    const backup = (name: string) => `<smses><sms address="+1 555-0100" contact_name="${name}" date="1761000000000" type="2" body="renamed?" /><call number="+15550100" contact_name="${name}" duration="60" date="1761000100000" type="2" /></smses>`
+    expect(await upload('/api/comms/import', 'a.xml', backup('Sam'))).toMatchObject({ added: 2 })
+    expect(await upload('/api/comms/import', 'b.xml', backup('Sam Smith'))).toMatchObject({ added: 0, duplicates: 2 })
+    // WhatsApp times are to the minute: the same text twice in one is two messages, and stays two.
+    const chat = '10/23/26, 9:41 PM - Ilya: ok\n10/23/26, 9:41 PM - Ilya: ok\n'
+    expect(await upload('/api/comms/import', 'WhatsApp Chat with Ana.txt', chat)).toMatchObject({ added: 2 })
+    expect(await upload('/api/comms/import', 'WhatsApp Chat with Ana.txt', chat)).toMatchObject({ added: 0, duplicates: 2 })
+
+    const page = await req<{ messages: MessageDTO[]; more: boolean }>('GET', `/api/comms/messages?from=1750000000000&to=${Date.now() + 86_400_000}&limit=2`)
+    expect([page.messages.length, page.more]).toEqual([2, true])
+  })
+
+  it('rehashes messages imported under the old hashes, once, dropping what a renamed contact brought in twice', async () => {
+    const { db } = await import('./db/client.ts')
+    const { messages } = await import('./db/schema.ts')
+    const { rehashMessages } = await import('./lib/comms/comms.ts')
+    const { setSetting } = await import('./lib/settings.ts')
+    const { eq } = await import('drizzle-orm')
+    const old = (id: string, counterpart: string, snippet: string) => ({ id, channel: 'sms' as const, direction: 'out' as const, counterpart, subject: '', snippet, at: 1762000000000, durationS: null, importHash: `oldhash-${id}` })
+    db.insert(messages).values([old('m1', 'Jo (+15550111)', 'same text'), old('m2', 'Joanna (+15550111)', 'same text'), old('m3', 'Jo (+15550111)', 'other text')]).run()
+    setSetting('comms.hash', 1)
+    expect(rehashMessages()).toMatchObject({ merged: 1 })
+    expect(rehashMessages()).toEqual({ rehashed: 0, merged: 0 })
+    expect(db.select().from(messages).where(eq(messages.at, 1762000000000)).all().map((m) => m.id).sort()).toEqual(['m2', 'm3'])
+    // The backup they came from adds nothing now.
+    const xml = '<smses><sms address="+15550111" contact_name="Joanna" date="1762000000000" type="2" body="same text" /><sms address="+15550111" contact_name="Joanna" date="1762000000000" type="2" body="other text" /></smses>'
+    expect(await upload('/api/comms/import', 'old.xml', xml)).toMatchObject({ added: 0, duplicates: 2 })
   })
 })
 
@@ -198,6 +259,21 @@ describe('digital activity', () => {
     const takeout = [{ header: 'YouTube', title: 'Watched Never Gonna Give You Up', titleUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', subtitles: [{ name: 'Rick Astley' }], time: new Date(Date.parse('2026-10-22T10:02:30Z')).toISOString() }]
     expect(await upload('/api/digital/youtube/import', 'watch-history.json', JSON.stringify(takeout))).toEqual({ added: 0, errors: [] })
     expect((await req<{ watches: YtWatchDTO[] }>('GET', `/api/digital/youtube/watches?${range}`)).watches.map((w) => w.channel)).toEqual(['Rick Astley'])
+
+    // Counted per local day by the database.
+    const day = toIsoDate(new Date(Date.parse('2026-10-22T10:00:00Z')))
+    expect((await req<{ days: { date: string; count: number }[] }>('GET', '/api/digital/chrome/days?from=2026-10-01')).days).toEqual([{ date: day, count: 2 }])
+
+    // The profile is reset: Chrome numbers its visits from 1 again. What it still holds is not added twice, what is
+    // new is added (it used to be dropped for good: its ids are under the one the import had reached).
+    rmSync(history)
+    fakeHistory(history, [
+      [1, 'https://example.com/a', 'Example', 0],
+      [2, 'https://example.com/new', 'New after reset', 0],
+    ])
+    expect(await scanChrome()).toEqual({ added: 1, errors: [] })
+    expect(await scanChrome()).toEqual({ added: 0, errors: [] })
+    expect((await req<{ visits: WebVisitDTO[]; more: boolean }>('GET', `/api/digital/chrome/visits?${range}`)).visits.map((v) => v.title)).toEqual(['(2) Never Gonna Give You Up - YouTube', 'New after reset', 'Example'])
   })
 
   it('shows visits that look the same within a minute once', async () => {
