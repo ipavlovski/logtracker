@@ -95,3 +95,11 @@ export const images = sqliteTable(
   },
   (t) => [index('images_node_idx').on(t.nodeId, t.position)],
 )
+
+// A day's raw notes: one markdown text per journal day, written in the editor above the day's entries. Text filed
+// from it becomes an entry (and leaves it). A day without notes has no row.
+export const dayNotes = sqliteTable('day_notes', {
+  date: text('date').primaryKey(), // YYYY-MM-DD journal day
+  content: text('content').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+})

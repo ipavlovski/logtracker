@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import path from 'node:path'
 import { ASSETS_DIR } from '../db/logs/client.ts'
 import { captureRoutes } from './routes/captures.ts'
+import { dayNoteRoutes } from './routes/dayNotes.ts'
 import { entryRoutes } from './routes/entries.ts'
 import { journalRoutes } from './routes/journal.ts'
 import { nodeRoutes } from './routes/nodes.ts'
@@ -13,6 +14,7 @@ import { transferRoutes } from './routes/transfer.ts'
 // The Logs tab's API, mounted at /api/logs by server/app.ts.
 export const logsRoutes = new Hono()
   .route('/', journalRoutes)
+  .route('/', dayNoteRoutes)
   .route('/', entryRoutes)
   .route('/', nodeRoutes)
   .route('/', tagRoutes)

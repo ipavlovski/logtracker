@@ -36,7 +36,7 @@ for LogtrackerDev; `LOGTRACKER_DATA_DIR` overrides both):
 | `db/tracker.db` | the tracker's tabs |
 | `db/content.db` | the logs: entries, nodes, tags, images |
 | `db/events.db` | the logs: an append-only record of every change (`{node_id, op, payload}`) |
-| `journals/YYYY_MM_DD.md` | the logs: a markdown mirror of each day (the database is the source of truth) |
+| `journals/YYYY_MM_DD.md` | the logs: a markdown mirror of each day, its notes and then its entries (the database is the source of truth) |
 | `assets/` | the logs: pasted images, gifs and videos |
 | `gps/`, `media/tasks/`, `google.json`, `gps-drive.json` | raw GPS days, task attachments, the Google Drive login and GPS folder |
 
@@ -102,10 +102,16 @@ The **Map** tab turns a day of GPS into a timetable of stays and trips (the day 
 ## The Logs tab
 
 The logs are a journaling knowledge base with two panes, **canvas | tags** (`src/logs/`, `server/logs/`, the API at
-`/api/logs`). The journal is the canvas's first tab: today, pinned days and a preview day. The tags pane shows entries
-by their metadata. A bar above the panes holds search (`Ctrl+Shift+F`), image mode (`Ctrl+I`), the logs' shortcut list
-(`Shift+?`) and the **Logs settings**.
+`/api/logs`). The journal is the canvas's first tab: today, pinned days and a preview day. A day is its **notes** (a
+text editor) with its entries under them. The tags pane shows entries by their metadata. While the tab is open, the app's top bar holds search (`Ctrl+Shift+F`), image mode (`Ctrl+I`), the
+logs' shortcut list (`Shift+?`) and the **Logs settings**.
 
+- **Notes**: each day has one raw text, written in an editor above its entries (CodeMirror: several carets, `Ctrl+D`,
+  moving and duplicating lines, find and replace with `Ctrl+F`, lists that continue). It saves by itself a moment
+  after typing stops, and keeps its undo history while the app runs. `Ctrl+E` puts the caret in it and `Ctrl+M`
+  maximizes it; the bar under it resizes it. **Filing** (`Ctrl+Shift+E`, or *File as entry*) turns the selected text,
+  or the paragraph at the caret, into an entry: first line as the title, then category and tags; the text leaves the
+  notes. Search (`Ctrl+Shift+F`) finds notes too. Notes have no category, tags or images, and aren't in the tags pane.
 - **Entry**: belongs to a day, has a title, at most one category and any number of tags. Its content is in child
   **nodes** (markdown and an image gallery); edits happen in memory and are pushed when editing ends.
 - **Tag**: a `/`-separated path (`system/windows/powertoys`); ancestors are implicit, and tags no entry uses are pruned.
@@ -126,6 +132,11 @@ mirror is rebuilt on start). Logs settings → Data exports (or `GET /api/logs/e
 or `pnpm import:data <export.zip> [--data-dir <dir>]` with the app not running on that folder. Exports made by
 logcadence import as they are.
 
+**A journal kept in a text file** (one file per year, each day under a line of dashes and its date, `Sep 1, 2026`)
+becomes the days' notes with Logs settings → *Import a year's journal file*: it shows what it found first (days,
+dates that appear twice, date lines without the dashes), keeps notes a day already has unless told to replace them, and
+leaves the file alone. A date that appears twice gets both texts.
+
 **Capture extension** (`extension/`, Manifest V3, no build step): sends a screenshot of the page with its url, title
 and favicon to the running app, which makes it an entry of today; capturing a page again adds the new screenshot.
 Sites with a **handler** (`shared/logs/handlers.ts`, and the extension's `common.js` / `background.js`) are captured
@@ -142,8 +153,8 @@ listing with its price and seller. YouTube, TikTok and Instagram pages go to SEO
 with an `x-logcadence-capture` header (the protocol's name, which SEO Dashboard checks too), which a web page can't add
 to a request to another origin.
 
-**MCP server** (`mcp/`): Claude Desktop can list the logs' tags and categories and rename tags (`list_tags`,
-`list_categories`, `move_tag`) through the running app. `pnpm build:mcp` packs it as `release/logtracker-logs.mcpb`,
+**MCP server** (`mcp/`): Claude Desktop can list the logs' tags and categories, rename tags, and read or add to a
+day's notes (`list_tags`, `list_categories`, `move_tag`, `get_day_notes`, `append_day_notes`) through the running app. `pnpm build:mcp` packs it as `release/logtracker-logs.mcpb`,
 installed in Claude Desktop (Settings → Extensions) as **Logtracker logs**; its port setting is 3012 (Logtracker) or
 3013 (LogtrackerDev). After a change to `mcp/`, build it again and reinstall it there.
 

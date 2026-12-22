@@ -2,11 +2,13 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import path from 'node:path'
 import { formatJournalDate } from '../../../shared/dates.ts'
 import { isVideo, type EntryDTO } from '../../../shared/logs/types.ts'
-import { JOURNALS_DIR } from '../../db/logs/client.ts'
+import { eq } from 'drizzle-orm'
+import { db, JOURNALS_DIR } from '../../db/logs/client.ts'
+import { dayNotes } from '../../db/logs/content-schema.ts'
 import { entriesForDate } from './content.ts'
 
 // Mirrors each journal day to journals/YYYY_MM_DD.md. The database is the source of truth;
-// the files keep the notes readable (and greppable) without the app.
+// the files keep the notes readable (and greppable) without the app. Nothing reads them back.
 
 const pending = new Set<string>()
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -21,13 +23,13 @@ const VERSION_FILE = () => path.join(JOURNALS_DIR, '.mirror-version')
 
 /**
  * Rewrites the whole mirror when it is missing (e.g. after a data import) or older than MIRROR_VERSION: every day
- * with entries, and every file already there (a day left without entries loses its file).
+ * with entries or notes, and every file already there (a day left without either loses its file).
  */
-export function refreshMirror(datesWithEntries: () => string[]) {
+export function refreshMirror(datesWithContent: () => string[]) {
   const files = readdirSync(JOURNALS_DIR).filter((f) => /^\d{4}_\d{2}_\d{2}\.md$/.test(f))
   const current = existsSync(VERSION_FILE()) && readFileSync(VERSION_FILE(), 'utf8').trim() === MIRROR_VERSION
   if (files.length && current) return
-  touchDates(...datesWithEntries(), ...files.map((f) => f.slice(0, 10).replaceAll('_', '-')))
+  touchDates(...datesWithContent(), ...files.map((f) => f.slice(0, 10).replaceAll('_', '-')))
   writeFileSync(VERSION_FILE(), MIRROR_VERSION)
 }
 
@@ -43,7 +45,9 @@ export function flushJournalFiles() {
     const file = path.join(JOURNALS_DIR, `${date.replaceAll('-', '_')}.md`)
     try {
       const list = entriesForDate(date)
-      if (list.length) writeFileSync(file, renderJournal(date, list))
+      // Read here, not through lib/dayNotes.ts, which imports this file.
+      const note = db.select({ content: dayNotes.content }).from(dayNotes).where(eq(dayNotes.date, date)).get()?.content ?? ''
+      if (list.length || note) writeFileSync(file, renderJournal(date, list, note))
       else rmSync(file, { force: true })
     } catch (err) {
       console.error(`journal mirror failed for ${date}:`, err)
@@ -54,8 +58,11 @@ export function flushJournalFiles() {
 
 const indent = (text: string, pad: string) => text.replaceAll('\n', '\n' + pad)
 
-export function renderJournal(date: string, list: EntryDTO[]): string {
+/** A day's file: its raw notes as written, then its entries, each under a `## title`. */
+export function renderJournal(date: string, list: EntryDTO[], note = ''): string {
   const out = [`# ${formatJournalDate(date)}`, '']
+  if (note) out.push(note.replace(/\n+$/, ''), '')
+  if (note && list.length) out.push('---', '')
   for (const e of list) {
     out.push(`## ${e.title || '(untitled)'}`)
     if (e.source) out.push(`url:: ${e.source.url}`)

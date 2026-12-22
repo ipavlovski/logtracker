@@ -9,6 +9,11 @@ export interface NewEntryDefaults {
   category?: string | null
   tags: string[]
   afterEntryId?: string
+  title?: string
+  content?: string
+  /** The text comes out of the day's notes: the dialog says so, and `onCreated` takes it out once the entry exists. */
+  filing?: boolean
+  onCreated?: (made: { category: string | null; tags: string[] }) => void
 }
 
 interface UiState {
@@ -76,9 +81,15 @@ interface Prefs {
   openHiddenPane: boolean
   /** Image mode (ctrl+i): the panes show only the entries' images, under their categories (journal) and days (tags). */
   imageMode: boolean
+  /** The height of a day's notes editor, in px (dragged by the bar under it). */
+  noteHeight: number
+  /** The day's notes fill the pane; the entries are hidden. */
+  noteMax: boolean
 }
 
-const DEFAULT_PREFS: Prefs = { showArchived: false, includeSubtags: true, expanded: [], openHiddenPane: true, imageMode: false }
+export const NOTE_HEIGHT = 300
+
+const DEFAULT_PREFS: Prefs = { showArchived: false, includeSubtags: true, expanded: [], openHiddenPane: true, imageMode: false, noteHeight: NOTE_HEIGHT, noteMax: false }
 
 export const prefsStore = persistedStore<Prefs>('logs.prefs.v1', DEFAULT_PREFS, (s) => ({ ...DEFAULT_PREFS, ...(s as Partial<Prefs>) }))
 

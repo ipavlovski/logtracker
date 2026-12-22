@@ -1,5 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { formatJournalDate } from '../../../../shared/dates.ts'
 import { HANDLERS } from '../../../../shared/logs/handlers.ts'
+import { splitYearJournal, type YearJournal } from '../../../../shared/logs/yearJournal.ts'
+import { api, unwrap } from '../../api.ts'
+import { emitChange } from '../../state/bus.ts'
 import { formatCombo, paneBindings } from '../../shortcuts.ts'
 import { panesStore, setPaneOpen, type PaneId } from '../../state/panes.ts'
 import { useStore } from '../../../state/store.ts'
@@ -83,6 +87,112 @@ function General() {
           </Row>
         )}
       </Group>
+      <Group title="Notes kept in a text file">
+        <YearImport />
+      </Group>
+    </>
+  )
+}
+
+const plural = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`
+
+/**
+ * A journal kept as one text file per year becomes the days' notes: the file is split here (shared/logs/yearJournal.ts)
+ * and shown as a summary first; nothing is written until Import.
+ */
+function YearImport() {
+  const input = useRef<HTMLInputElement>(null)
+  const [file, setFile] = useState<{ name: string; journal: YearJournal } | null>(null)
+  const [overwrite, setOverwrite] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState('')
+
+  const pick = async (f: File | undefined) => {
+    if (!f) return
+    setResult('')
+    setFile({ name: f.name, journal: splitYearJournal(await f.text()) })
+  }
+  const run = () => {
+    if (!file) return
+    setBusy(true)
+    unwrap(api['day-notes'].import.$post({ json: { days: file.journal.days.map(({ date, content }) => ({ date, content })), overwrite } }))
+      .then(
+        (r) => {
+          setResult(
+            [
+              `Imported ${plural(r.imported, 'day')} from ${file.name}.`,
+              r.unchanged ? `${plural(r.unchanged, 'day')} had this text already.` : '',
+              r.skipped.length ? `Kept the notes ${plural(r.skipped.length, 'day')} already had: ${r.skipped.join(', ')}.` : '',
+            ]
+              .filter(Boolean)
+              .join(' '),
+          )
+          setFile(null)
+          emitChange()
+        },
+        (err: Error) => setResult(`Not imported: ${err.message}`),
+      )
+      .finally(() => setBusy(false))
+  }
+
+  const days = file?.journal.days ?? []
+  const twice = days.filter((d) => d.sections > 1)
+  const loose = file?.journal.loose ?? []
+  return (
+    <>
+      <Row label="Import a year's journal file" hint="A text file where each day starts with a line of dashes and, under it, the date (“Sep 1, 2026”). Each day's text becomes that day's notes; the file is not changed.">
+        <button onClick={() => input.current?.click()}>Choose a file…</button>
+        <input
+          ref={input}
+          type="file"
+          accept=".md,.txt,text/plain,text/markdown"
+          hidden
+          onChange={(e) => {
+            void pick(e.target.files?.[0])
+            e.target.value = ''
+          }}
+        />
+      </Row>
+      {file && (
+        <div className={styles.importPlan}>
+          {days.length ? (
+            <>
+              <p>
+                <b>{file.name}</b>: {plural(days.length, 'day')} with text, {formatJournalDate(days[0]!.date)} to {formatJournalDate(days.at(-1)!.date)}.
+              </p>
+              {twice.length > 0 && (
+                <p>
+                  {plural(twice.length, 'date')} appear{twice.length === 1 ? 's' : ''} more than once; their texts are joined: {twice.map((d) => d.date).join(', ')}.
+                </p>
+              )}
+              {loose.length > 0 && (
+                <p>
+                  {plural(loose.length, 'line')} read{loose.length === 1 ? 's' : ''} as a date but {loose.length === 1 ? 'has' : 'have'} no line of dashes above, so {loose.length === 1 ? 'it stays' : 'they stay'} inside the day
+                  before: {loose.map((l) => `line ${l.line} “${l.text}”`).join(', ')}. To make one a day of its own, add the dashes in the file and choose it again.
+                </p>
+              )}
+              {file.journal.preface && <p>The text above the first day is left out.</p>}
+              <label className={styles.importCheck}>
+                <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} />
+                Replace the notes a day already has (otherwise those days are skipped)
+              </label>
+              <div className={styles.importActions}>
+                <button onClick={run} disabled={busy}>
+                  {busy ? 'Importing…' : `Import ${plural(days.length, 'day')}`}
+                </button>
+                <button onClick={() => setFile(null)} disabled={busy}>
+                  Cancel
+                </button>
+              </div>
+            </>
+          ) : (
+            <p>
+              <b>{file.name}</b>: no days found. Each day needs a line of at least ten dashes with the date on the line under it.
+            </p>
+          )}
+        </div>
+      )}
+      {result && <p className={styles.note}>{result}</p>}
     </>
   )
 }

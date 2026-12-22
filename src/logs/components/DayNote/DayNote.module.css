@@ -1,0 +1,143 @@
+/* A day's notes: between the day's header and its entries, as wide as they are. Its height is the user's (the handle
+   under it); maximized, it takes the entries' room too (Journal.module.css hides them). */
+.note {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 120px;
+  max-height: calc(100% - 140px);
+  padding-bottom: 9px;
+}
+
+.note.max {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  padding-bottom: 16px;
+}
+
+.column {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 0 28px;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 26px;
+  font-size: 11px;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.label {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* A dot: faint when saved, the accent while a save is due, red when it failed (then with words). */
+.status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-faint);
+  opacity: 0.6;
+}
+
+.status.waiting i {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.status.failed {
+  color: var(--danger);
+}
+
+.status.failed i {
+  background: var(--danger);
+  opacity: 1;
+}
+
+.gap {
+  flex: 1;
+}
+
+.bar button {
+  display: flex;
+  align-items: center;
+  height: 20px;
+  border: none;
+  background: none;
+  border-radius: 4px;
+  padding: 0 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.bar button:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.bar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.bar .iconButton {
+  padding: 0 4px;
+}
+
+.editor {
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+  overflow: hidden;
+}
+
+.editor:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+/* The bar under the editor: drag it to resize. */
+.handle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 9px;
+  cursor: row-resize;
+}
+
+.handle::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  width: 36px;
+  height: 3px;
+  margin-left: -18px;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.handle:hover::after {
+  background: var(--accent);
+}

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -186,3 +186,44 @@ describe('categories and tags', () => {
   })
 })
 
+
+describe("a day's raw notes", () => {
+  const D = '2026-06-02'
+  const note = (date = D) => req<{ content: string; updatedAt: number | null }>('GET', `/api/logs/day-notes/${date}`)
+  const file = () => path.join(dataDir, 'journals', `${D.replaceAll('-', '_')}.md`)
+
+  it('stores the text whole, with unix line ends, and mirrors it above the entries', async () => {
+    expect(await note()).toMatchObject({ content: '', updatedAt: null })
+    expect(await req('PUT', `/api/logs/day-notes/${D}`, { content: 'well pump\r\n- call driller\n' })).toMatchObject({ content: 'well pump\n- call driller\n' })
+    await req('POST', '/api/logs/entries', { date: D, title: 'Filed' })
+    flush()
+    expect(readFileSync(file(), 'utf8')).toMatch(/^# Jun 2nd, 2026\n\nwell pump\n- call driller\n\n---\n\n## Filed\n/)
+    const { dates } = await req<{ dates: { date: string; count: number }[] }>('GET', '/api/logs/journal-dates')
+    expect(dates.find((d) => d.date === D)).toEqual({ date: D, count: 2 })
+  })
+
+  it('appends on a line of its own and is found by search', async () => {
+    expect((await req<{ content: string }>('POST', `/api/logs/day-notes/${D}/append`, { text: 'casing depth 42m' })).content).toBe('well pump\n- call driller\ncasing depth 42m')
+    const { notes } = await req<{ notes: { date: string; snippet: string }[] }>('GET', '/api/logs/search?q=casing%20depth')
+    expect(notes).toEqual([{ date: D, snippet: 'well pump - call driller casing depth 42m' }])
+  })
+
+  it('imports many days, keeping notes already there unless told to overwrite', async () => {
+    const days = [
+      { date: D, content: 'from the file' },
+      { date: '2026-06-03', content: 'another day' },
+    ]
+    expect(await req('POST', '/api/logs/day-notes/import', { days })).toEqual({ imported: 1, unchanged: 0, skipped: [D] })
+    expect(await req('POST', '/api/logs/day-notes/import', { days, overwrite: true })).toEqual({ imported: 1, unchanged: 1, skipped: [] })
+    expect((await note()).content).toBe('from the file')
+    expect((await note('2026-06-03')).content).toBe('another day')
+  })
+
+  it('has no row, and no mirror file, once the text is blank', async () => {
+    await req('PUT', `/api/logs/day-notes/2026-06-03`, { content: ' \n' })
+    expect(await note('2026-06-03')).toMatchObject({ content: '', updatedAt: null })
+    flush()
+    expect(existsSync(path.join(dataDir, 'journals', '2026_06_03.md'))).toBe(false)
+    await expect(req('PUT', '/api/logs/day-notes/nope', { content: 'x' })).rejects.toThrow(/400/)
+  })
+})

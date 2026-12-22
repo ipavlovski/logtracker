@@ -148,6 +148,13 @@
       "when": 1794320256227,
       "tag": "0020_category_tags",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797948419882,
+      "tag": "0021_day_notes",
+      "breakpoints": true
     }
   ]
 }

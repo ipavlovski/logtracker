@@ -11,6 +11,7 @@ import { categoryOrder, categoryStyle, useCategories } from '../../state/categor
 import { journalStore, requestReveal, setCursor } from '../../state/journal.ts'
 import { useStore } from '../../../state/store.ts'
 import { prefsStore } from '../../state/ui.ts'
+import { DayNote } from '../DayNote/DayNote.tsx'
 import { gridItems, ImageGrid } from '../ImageGrid/ImageGrid.tsx'
 import { DayContext, type DayApi, type FocusRequest, type FocusTarget } from './dayContext.ts'
 import { EntryCard } from './EntryCard.tsx'
@@ -22,7 +23,10 @@ interface Props {
   find: string
 }
 
-/** One journal day: entries grouped by category (in the categories' order, uncategorized last), each with its child nodes. */
+/**
+ * One journal day: its date, its raw notes (a text editor, DayNote), and under them its entries, grouped by category
+ * (in the categories' order, uncategorized last), each with its child nodes. The entries scroll; the rest stays put.
+ */
 export function JournalDay({ date, find }: Props) {
   const { entries, error, actions } = useDay(date)
   const [focus, setFocus] = useState<FocusTarget | null>(null)
@@ -194,55 +198,59 @@ export function JournalDay({ date, find }: Props) {
 
   const isToday = date === today()
   const imageMode = useStore(prefsStore, (s) => s.imageMode)
+  // Image mode has no notes; maximized, the notes take the entries' place.
+  const noteMax = useStore(prefsStore, (s) => s.noteMax) && !imageMode
 
   return (
     <DayContext.Provider value={dayApi}>
-      <div className={styles.day}>
+      <div className={styles.dayShell}>
         <header className={styles.dayHeader}>
-          <div>
-            <h1 className={styles.dayTitle}>{formatJournalDate(date)}</h1>
-            <div className={styles.dayMeta}>
-              {weekday(date)}
-              {isToday && ' · today'}
-            </div>
+          <h1 className={styles.dayTitle}>{formatJournalDate(date)}</h1>
+          <div className={styles.dayMeta}>
+            {weekday(date)}
+            {isToday && ' · today'}
           </div>
         </header>
+        {!imageMode && <DayNote date={date} />}
+        <div className={styles.dayScroll} hidden={noteMax}>
+          <div className={styles.day}>
+            {error && <p className={styles.error}>Could not load this day: {error}</p>}
 
-        {error && <p className={styles.error}>Could not load this day: {error}</p>}
-
-        {imageMode ? (
-          <ImageSections groups={groups} empty={!!entries && !q} find={q} />
-        ) : (
-          <>
-            {entries && !entries.length && (
-              <button className={styles.empty} onClick={() => createEntry({ date, tags: [] })}>
-                No entries yet. Click here or press <kbd>Ctrl+N</kbd> / <kbd>Alt+N</kbd> to start writing.
-              </button>
-            )}
-            {entries && entries.length > 0 && !visible.length && (
-              <p className={styles.muted}>Nothing on this day matches “{q}”.</p>
-            )}
-
-            {/* Each category's entries, uncategorized first; a new entry at the end of a section is filed under it. */}
-            {groups.map(([category, list]) => (
-              <section key={category ?? '_uncategorized'} className={styles.group} style={categoryStyle(category)}>
-                {(category || groups.length > 1) && <h2 className={`${styles.categoryHead} ${category ? '' : styles.uncategorized}`}>{category ?? 'uncategorized'}</h2>}
-                {list.map((e) => (
-                  <EntryCard key={e.id} entry={e} focus={focusFor(e)} find={q} flashId={flashId} folded={folded.has(e.id)} />
-                ))}
-                {!q && (
-                  <button
-                    className={styles.newEntry}
-                    onClick={() => createEntry({ date, tags: [], afterEntryId: list[list.length - 1]?.id, ...(category && { category }) })}
-                    title={category ? `New entry filed under ${category}` : 'New entry'}
-                  >
-                    + new entry
+            {imageMode ? (
+              <ImageSections groups={groups} empty={!!entries && !q} find={q} />
+            ) : (
+              <>
+                {entries && !entries.length && (
+                  <button className={styles.empty} onClick={() => createEntry({ date, tags: [] })}>
+                    No entries yet. Click here or press <kbd>Ctrl+N</kbd> / <kbd>Alt+N</kbd> for a new one, or file text from the notes above (<kbd>Ctrl+Shift+E</kbd>).
                   </button>
                 )}
-              </section>
-            ))}
-          </>
-        )}
+                {entries && entries.length > 0 && !visible.length && (
+                  <p className={styles.muted}>Nothing on this day matches “{q}”.</p>
+                )}
+
+                {/* Each category's entries, uncategorized first; a new entry at the end of a section is filed under it. */}
+                {groups.map(([category, list]) => (
+                  <section key={category ?? '_uncategorized'} className={styles.group} style={categoryStyle(category)}>
+                    {(category || groups.length > 1) && <h2 className={`${styles.categoryHead} ${category ? '' : styles.uncategorized}`}>{category ?? 'uncategorized'}</h2>}
+                    {list.map((e) => (
+                      <EntryCard key={e.id} entry={e} focus={focusFor(e)} find={q} flashId={flashId} folded={folded.has(e.id)} />
+                    ))}
+                    {!q && (
+                      <button
+                        className={styles.newEntry}
+                        onClick={() => createEntry({ date, tags: [], afterEntryId: list[list.length - 1]?.id, ...(category && { category }) })}
+                        title={category ? `New entry filed under ${category}` : 'New entry'}
+                      >
+                        + new entry
+                      </button>
+                    )}
+                  </section>
+                ))}
+              </>
+            )}
+          </div>
+        </div>
       </div>
     </DayContext.Provider>
   )

@@ -33,6 +33,14 @@
     {
       "name": "move_tag",
       "description": "Rename a tag path on every entry."
+    },
+    {
+      "name": "get_day_notes",
+      "description": "Read a day's raw notes."
+    },
+    {
+      "name": "append_day_notes",
+      "description": "Add text at the end of a day's raw notes."
     }
   ],
   "user_config": {

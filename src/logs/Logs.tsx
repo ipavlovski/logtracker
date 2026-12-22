@@ -7,16 +7,16 @@ import { AppShortcuts } from './components/Shortcuts/Shortcuts.tsx'
 import { Splitter } from './components/Splitter/Splitter.tsx'
 import { Spotlight } from './components/Spotlight/Spotlight.tsx'
 import { TagOpDialog } from './components/Tags/TagOpDialog.tsx'
-import { BINDINGS, EDITOR_KEYS, formatCombo, handleGlobalKey } from './shortcuts.ts'
+import { BINDINGS, EDITOR_KEYS, formatCombo, handleGlobalKey, NOTE_KEYS } from './shortcuts.ts'
 import { panesStore, PANES } from './state/panes.ts'
 import { useStore } from '../state/store.ts'
 import { watchServerChanges } from './state/bus.ts'
 import { openSettings, openSpotlight, prefsStore, toggleHelp, toggleImageMode, uiStore } from './state/ui.ts'
 import styles from './Logs.module.css'
 
-// The Logs tab (logcadence, merged in): the canvas and tags panes, with search, image mode and the Logs settings in a
-// bar above them. The app shows one tab at a time, so the logs' keyboard shortcuts and their live updates from the
-// server run only while this tab is open.
+// The Logs tab (logcadence, merged in): the canvas and tags panes, their tab bars right under the app's top bar, which
+// holds the logs' search, image mode, shortcut list and settings while this tab is open (LogsTools). The app shows one
+// tab at a time, so the logs' keyboard shortcuts and their live updates from the server run only while this tab is open.
 
 // Changes made elsewhere (the MCP server, the capture extension) reach the open panes; started once, on first open.
 let watching = false
@@ -34,14 +34,6 @@ export function Logs() {
 
   return (
     <div className={styles.logs}>
-      <header className={styles.toolbar}>
-        <SearchBox />
-        <div className={styles.actions}>
-          <ImageModeButton />
-          <HelpButton />
-          <SettingsButton />
-        </div>
-      </header>
       <main className={styles.panes}>
         {PANES.map((id, i) => (
           <Fragment key={id}>
@@ -60,6 +52,19 @@ export function Logs() {
       <Toast />
       <Settings />
       <AppShortcuts />
+    </div>
+  )
+}
+
+/** The logs' part of the app's top bar (App.tsx shows it while the Logs tab is open): search in the space the tabs
+ *  leave, then image mode, the shortcut list and the Logs settings, next to the app's own Settings. */
+export function LogsTools() {
+  return (
+    <div className={styles.tools}>
+      <SearchBox />
+      <ImageModeButton />
+      <HelpButton />
+      <SettingsButton />
     </div>
   )
 }
@@ -119,15 +124,22 @@ function Help() {
           ))}
         </section>
       ))}
-      <section className={styles.helpGroup}>
-        <h3>Editing</h3>
-        {EDITOR_KEYS.map(([k, label]) => (
-          <div key={k} className={styles.helpRow}>
-            <span>{label}</span>
-            <kbd>{k}</kbd>
-          </div>
-        ))}
-      </section>
+      {(
+        [
+          ['Editing an entry', EDITOR_KEYS],
+          ['Writing in the day’s notes', NOTE_KEYS],
+        ] as const
+      ).map(([title, keys]) => (
+        <section key={title} className={styles.helpGroup}>
+          <h3>{title}</h3>
+          {keys.map(([k, label]) => (
+            <div key={k} className={styles.helpRow}>
+              <span>{label}</span>
+              <kbd>{k}</kbd>
+            </div>
+          ))}
+        </section>
+      ))}
       <p className={styles.helpNote}>These work while the Logs tab is open. Ctrl+1…9 switch the app's tabs, Ctrl+, opens its Settings and Ctrl+/ lists its shortcuts. Browsers reserve Ctrl+W / Ctrl+N / Ctrl+T / Ctrl+Tab; use the Alt variants on the web where there are some.</p>
     </Modal>
   )
@@ -142,13 +154,15 @@ function HelpButton() {
   )
 }
 
-/** Opens the Logs settings (panes, shortcuts, export and import); the app's own are in its top bar. */
+/** Opens the Logs settings (panes, shortcuts, export and import). Sliders, not a cog: the app's own Settings are the
+ *  cog next to it. */
 function SettingsButton() {
   return (
     <button className={styles.iconButton} onClick={() => openSettings('general')} title="Logs settings" aria-label="Logs settings">
       <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <circle cx="12" cy="12" r="3" />
-        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+        <circle cx="15" cy="7" r="2" />
+        <circle cx="9" cy="17" r="2" />
       </svg>
     </button>
   )

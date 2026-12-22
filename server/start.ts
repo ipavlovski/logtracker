@@ -5,7 +5,7 @@ import path from 'node:path'
 import { app } from './app.ts'
 import { closeDb, db } from './db/client.ts'
 import { closeDbs as closeLogsDbs, db as logsDb } from './db/logs/client.ts'
-import { entries } from './db/logs/content-schema.ts'
+import { dayNotes, entries } from './db/logs/content-schema.ts'
 import { startRecorder, stopRecorder, type ActivityRecorder } from './lib/activity.ts'
 import { scanLocal } from './lib/ai/importer.ts'
 import { setClaudeWeb, type ClaudeWebClient } from './lib/ai/claudeWeb.ts'
@@ -60,7 +60,7 @@ export function startServer({ port, staticDir, idleSeconds, claudeWeb, backgroun
 
   // Logs: the markdown mirror is derived from the database, rebuilt when it is missing (e.g. after a data import) or
   // older; bookmarks of a site that has a handler since (a Marketplace listing) become what the handler makes them.
-  refreshMirror(() => logsDb.selectDistinct({ date: entries.date }).from(entries).all().map((d) => d.date))
+  refreshMirror(() => [...logsDb.selectDistinct({ date: entries.date }).from(entries).all(), ...logsDb.select({ date: dayNotes.date }).from(dayNotes).all()].map((d) => d.date))
   const adopted = adoptPages()
   if (adopted) console.log(`bookmarks: ${adopted} page(s) taken by their site's handler`)
 

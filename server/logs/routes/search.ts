@@ -2,9 +2,9 @@ import { and, desc, eq, sql, type SQL } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { validator } from 'hono/validator'
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
-import type { SearchHit } from '../../../shared/logs/types.ts'
+import type { NoteHit, SearchHit } from '../../../shared/logs/types.ts'
 import { db, eventsDb } from '../../db/logs/client.ts'
-import { entries, nodes } from '../../db/logs/content-schema.ts'
+import { dayNotes, entries, nodes } from '../../db/logs/content-schema.ts'
 import { events } from '../../db/logs/events-schema.ts'
 import { tagsFor } from '../lib/content.ts'
 
@@ -28,7 +28,7 @@ export const searchRoutes = new Hono()
     validator('query', (v) => ({ q: String(v.q ?? '') })),
     (c) => {
       const terms = c.req.valid('query').q.trim().split(/\s+/).filter(Boolean)
-      if (!terms.length) return c.json({ hits: [] as SearchHit[] })
+      if (!terms.length) return c.json({ hits: [] as SearchHit[], notes: [] as NoteHit[] })
 
       const entryRows = db
         .select({ id: entries.id, category: entries.category, date: entries.date, title: entries.title, archived: entries.archived })
@@ -78,7 +78,16 @@ export const searchRoutes = new Hono()
           archived: r.archived || r.entryArchived,
         })),
       ]
-      return c.json({ hits })
+      // Days whose raw notes match, newest first.
+      const notes: NoteHit[] = db
+        .select()
+        .from(dayNotes)
+        .where(allTerms(dayNotes.content, terms))
+        .orderBy(desc(dayNotes.date))
+        .limit(LIMIT)
+        .all()
+        .map((r) => ({ date: r.date, snippet: snippet(r.content, terms[0]!) }))
+      return c.json({ hits, notes })
     },
   )
   // Recent mutation log, newest first (debugging / future sync).

@@ -1,7 +1,7 @@
 import { createStore } from '../../state/store.ts'
 
 // Where the journal "cursor" is (last focused entry), used to inherit the category and tags for new entries,
-// and pending requests to reveal an entry/node once its day has loaded.
+// and pending requests to reveal an entry/node, or text in the day's notes, once its day has loaded.
 
 export interface Cursor {
   date: string
@@ -18,7 +18,13 @@ export interface Reveal {
   mode: 'title' | 'node' | 'flash'
 }
 
-export const journalStore = createStore<{ cursor: Cursor | null; reveal: Reveal | null }>({ cursor: null, reveal: null })
+/** Text to select in a day's notes once they are shown (a search result). */
+export interface NoteReveal {
+  date: string
+  text: string
+}
+
+export const journalStore = createStore<{ cursor: Cursor | null; reveal: Reveal | null; noteReveal: NoteReveal | null }>({ cursor: null, reveal: null, noteReveal: null })
 
 export function setCursor(cursor: Cursor | null) {
   journalStore.set((s) =>
@@ -28,4 +34,8 @@ export function setCursor(cursor: Cursor | null) {
 
 export function requestReveal(reveal: Reveal | null) {
   journalStore.set((s) => ({ ...s, reveal }))
+}
+
+export function requestNoteReveal(noteReveal: NoteReveal | null) {
+  journalStore.set((s) => ({ ...s, noteReveal }))
 }

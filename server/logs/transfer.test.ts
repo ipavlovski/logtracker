@@ -52,8 +52,11 @@ describe('data export / import', () => {
     const up = await app.request(`/api/logs/nodes/${e.nodes[0]!.id}/images`, { method: 'POST', body: form })
     expect(up.status).toBe(201)
 
+    await req('PUT', '/api/logs/day-notes/2026-09-20', { content: 'raw notes of the day' })
+
     const manifest = await exportLibrary()
     expect(manifest.tables.entries!.rows).toBe(2)
+    expect(manifest.tables.day_notes!.rows).toBe(1)
     expect(manifest.assets.files).toBe(1)
     expect(manifest.gps).toBeUndefined()
 
@@ -326,7 +329,7 @@ describe('data export / import', () => {
         { id: 'b2', entryId: 'media:b2', date: '2026-10-03', row: 1, position: 1, file: 'b2.mp4', thumb: 'b2.jpg', mime: 'video/mp4', width: 30, height: 40, createdAt: 8001 },
       ],
     })
-    expect(Object.keys(t).sort()).toEqual(['categories', 'entries', 'entry_tags', 'images', 'nodes', 'tags'])
+    expect(Object.keys(t).sort()).toEqual(['categories', 'day_notes', 'entries', 'entry_tags', 'images', 'nodes', 'tags'])
     expect(t.entries!.map((e) => [e.id, e.position])).toEqual([
       ['j', 2],
       ['cap:c', 4],

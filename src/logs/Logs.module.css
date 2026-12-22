@@ -4,35 +4,37 @@
   height: 100%;
 }
 
-/* Under the app's top bar: search, image mode, help and the Logs settings. */
-.toolbar {
-  position: relative;
+/* The logs' part of the app's top bar (LogsTools): it takes the room the tabs leave, with search in the middle of it
+   and the buttons at its right end, a line apart from the app's Settings. The bar's own button rules
+   (App.module.css) give the buttons their size and hover; the gaps still drag the window. */
+.tools {
   display: flex;
   align-items: center;
-  gap: 16px;
-  height: 38px;
-  flex: none;
-  padding: 0 12px;
-  /* No line under it: the bar and the panes' tab bars read as one band. */
-  background: var(--bg-2);
-  font-size: 12px;
-  user-select: none;
+  gap: 2px;
+  flex: 1;
+  margin: 0 2px 0 8px;
+  padding-right: 6px;
+  border-right: 1px solid var(--border);
 }
 
-/* Centered on the window, narrowing to leave room for the buttons. */
-.toolbar .search {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: clamp(160px, calc(100vw - 440px), 560px);
-  height: 28px;
+.tools .search {
+  flex: 1 1 0;
+  min-width: 120px;
+  max-width: 560px;
+  height: 26px;
+  margin: 0 auto;
   padding: 0 6px 0 10px;
+  border: 1px solid var(--border);
   background: var(--bg);
   color: var(--text-faint);
+  font-size: 12px;
   cursor: text;
+}
+
+.tools .search:hover {
+  border-color: var(--accent);
+  background: var(--bg);
+  color: var(--text-muted);
 }
 
 .searchText {
@@ -49,42 +51,17 @@
   font-size: 10.5px;
 }
 
-.actions {
-  display: flex;
-  gap: 4px;
-  margin-left: auto;
-}
-
-.toolbar button {
-  border: 1px solid var(--border);
-  background: none;
-  color: var(--text-muted);
-  border-radius: var(--radius);
-  padding: 2px 10px;
-  height: 26px;
-}
-
-.toolbar .iconButton {
-  position: relative;
-  display: grid;
-  place-items: center;
-  border-color: transparent;
-  background: var(--surface-2);
-  color: var(--text);
-  width: 28px;
+.tools .iconButton {
+  width: 30px;
   padding: 0;
+  justify-content: center;
 }
 
-.toolbar .toggleOn {
-  /* After .iconButton: on, the image button takes the accent. */
-  border-color: var(--accent);
+/* On, the image button takes the accent. */
+.tools .toggleOn,
+.tools .toggleOn:hover {
   background: var(--selection);
-  color: var(--text);
-}
-
-.toolbar button:hover {
-  color: var(--text);
-  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .panes {

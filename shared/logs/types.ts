@@ -110,6 +110,19 @@ export interface SearchHit {
   archived: boolean
 }
 
+/** A match in a day's raw notes. */
+export interface NoteHit {
+  date: string
+  snippet: string
+}
+
+/** A day's raw notes; `updatedAt` is null when the day has none. */
+export interface DayNoteDTO {
+  date: string
+  content: string
+  updatedAt: number | null
+}
+
 export interface CreateEntryBody {
   id?: string
   date: string

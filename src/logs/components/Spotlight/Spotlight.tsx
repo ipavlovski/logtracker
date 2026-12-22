@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { formatJournalDate } from '../../../../shared/dates.ts'
 import { allTagPaths } from '../../../../shared/logs/tags.ts'
-import type { SearchHit } from '../../../../shared/logs/types.ts'
+import type { NoteHit, SearchHit } from '../../../../shared/logs/types.ts'
 import { api, unwrap } from '../../api.ts'
 import { useDebounced, useFetch } from '../../hooks/useFetch.ts'
 import { categoryLabel } from '../../state/categories.ts'
-import { requestReveal } from '../../state/journal.ts'
+import { requestNoteReveal, requestReveal } from '../../state/journal.ts'
 import { openDate, openTag } from '../../state/panes.ts'
 import { useStore } from '../../../state/store.ts'
 import { useAllTags } from '../../state/tags.ts'
@@ -21,7 +21,18 @@ export function Spotlight() {
   return <SpotlightDialog key={mode} mode={mode} />
 }
 
-type Item = { kind: 'tag'; path: string; count: number } | { kind: 'hit'; hit: SearchHit }
+type Item = { kind: 'tag'; path: string; count: number } | { kind: 'hit'; hit: SearchHit } | { kind: 'note'; note: NoteHit }
+
+/** Entries whose title matches first; then, newest day first, the days' raw notes and the entries' nodes. */
+function searchItems(hits: SearchHit[], notes: NoteHit[]): Item[] {
+  const rest: (Item & { date: string })[] = [
+    ...notes.map((note) => ({ kind: 'note' as const, note, date: note.date })),
+    ...hits.filter((h) => h.nodeId).map((hit) => ({ kind: 'hit' as const, hit, date: hit.date })),
+  ]
+  return [...hits.filter((h) => !h.nodeId).map((hit) => ({ kind: 'hit' as const, hit })), ...rest.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))]
+}
+
+const itemKey = (item: Item) => (item.kind === 'tag' ? item.path : item.kind === 'note' ? `note:${item.note.date}` : `${item.hit.entryId}:${item.hit.nodeId}`)
 
 function SpotlightDialog({ mode }: { mode: SpotlightMode }) {
   const [query, setQuery] = useState('')
@@ -45,7 +56,7 @@ function SpotlightDialog({ mode }: { mode: SpotlightMode }) {
       mode === 'tags'
         ? rankTags(paths, query, 60).map((path) => ({ kind: 'tag', path, count: counts.get(path) ?? 0 }))
         : q
-          ? (search.data?.hits ?? []).map((hit) => ({ kind: 'hit', hit }))
+          ? searchItems(search.data?.hits ?? [], search.data?.notes ?? [])
           : [],
     [mode, paths, query, counts, q, search.data],
   )
@@ -59,7 +70,10 @@ function SpotlightDialog({ mode }: { mode: SpotlightMode }) {
     if (!item) return
     close()
     if (item.kind === 'tag') openTag(item.path, { newTab, focus: true })
-    else {
+    else if (item.kind === 'note') {
+      openDate(item.note.date, { newTab, focus: true })
+      requestNoteReveal({ date: item.note.date, text: q.split(/\s+/)[0] ?? '' })
+    } else {
       const { hit } = item
       openDate(hit.date, { newTab, focus: true })
       requestReveal({ date: hit.date, entryId: hit.entryId, nodeId: hit.nodeId ?? undefined, mode: 'flash' })
@@ -86,14 +100,14 @@ function SpotlightDialog({ mode }: { mode: SpotlightMode }) {
         autoFocus
         value={query}
         spellCheck={false}
-        placeholder={mode === 'tags' ? 'Jump to tag…' : 'Search all entries and notes…'}
+        placeholder={mode === 'tags' ? 'Jump to tag…' : 'Search all entries and the days’ notes…'}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={onKeyDown}
       />
       <ul className={styles.list} ref={listRef}>
         {items.map((item, i) => (
           <li
-            key={item.kind === 'tag' ? item.path : `${item.hit.entryId}:${item.hit.nodeId}`}
+            key={itemKey(item)}
             className={`${styles.item} ${i === sel ? styles.selected : ''}`}
             onMouseEnter={() => setSel(i)}
             onClick={(e) => choose(item, e.ctrlKey || e.metaKey)}
@@ -103,6 +117,14 @@ function SpotlightDialog({ mode }: { mode: SpotlightMode }) {
                 <span className={styles.tag}>#{mark(item.path, query.replace(/^#/, ''))}</span>
                 <span className={styles.meta}>{item.count}</span>
               </>
+            ) : item.kind === 'note' ? (
+              <div className={styles.hit}>
+                <div className={styles.hitHead}>
+                  <span className={styles.date}>{formatJournalDate(item.note.date)}</span>
+                  <span className={styles.notes}>notes</span>
+                </div>
+                <div className={styles.snippet}>{mark(item.note.snippet, q.split(/\s+/)[0] ?? '')}</div>
+              </div>
             ) : (
               <div className={`${styles.hit} ${item.hit.archived ? styles.archived : ''}`}>
                 <div className={styles.hitHead}>

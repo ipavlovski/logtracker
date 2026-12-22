@@ -5,7 +5,7 @@ import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 export const EVENT_OPS = ['create', 'edit', 'delete', 'archive', 'unarchive'] as const
 export type EventOp = (typeof EVENT_OPS)[number]
 
-export const EVENT_ENTITIES = ['entry', 'node', 'tag', 'image', 'yt-video', 'yt-image', 'yt-tag', 'capture', 'capture-image', 'capture-tag', 'checklist', 'checklist-mark', 'board-item', 'category'] as const
+export const EVENT_ENTITIES = ['entry', 'node', 'tag', 'image', 'yt-video', 'yt-image', 'yt-tag', 'capture', 'capture-image', 'capture-tag', 'checklist', 'checklist-mark', 'board-item', 'category', 'day-note'] as const
 export type EventEntity = (typeof EVENT_ENTITIES)[number]
 
 export const events = sqliteTable(

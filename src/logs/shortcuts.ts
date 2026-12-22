@@ -1,7 +1,7 @@
 import { newEntryAtCursor, newEntryWithDialog } from './actions.ts'
 import { runCommand } from './state/commands.ts'
 import { closeAllTabs, closeTab, cycleTab, focusPane, goHistory, journalActiveOf, openLoc, panesStore, PRIMARY, stepDay, togglePane, type PaneId } from './state/panes.ts'
-import { openFind, openSpotlight, prefsStore, toggleAppKeys, toggleHelp, toggleImageMode } from './state/ui.ts'
+import { openFind, openSpotlight, prefsStore, setPref, toggleAppKeys, toggleHelp, toggleImageMode } from './state/ui.ts'
 
 // Single source for keyboard shortcuts: drives both the global handler and the help overlay.
 // Browsers reserve ctrl+w / ctrl+n / ctrl+t / ctrl+1… and friends, so the web build also binds alt+ variants;
@@ -58,6 +58,9 @@ export const BINDINGS: Binding[] = [
   { keys: ['alt+arrowright'], label: 'Forward', group: 'Navigation', run: (p) => (p === 'canvas' ? runCommand('canvas.forward') : runCommand('tags.forward') || goHistory(p, 1)) },
   { keys: ['mod+n', 'alt+n'], label: 'New entry at cursor', group: 'Journal', run: () => newEntryAtCursor(), inInputs: true, about: 'journal' },
   { keys: ['mod+shift+n', 'alt+shift+n'], label: 'New entry…', group: 'Journal', run: () => newEntryWithDialog(), inInputs: true, about: 'journal' },
+  { keys: ['mod+e'], label: 'Write in the day’s notes', group: 'Journal', pane: 'canvas', when: onJournal, run: () => runCommand('note.focus'), inInputs: true, about: 'journal' },
+  { keys: ['mod+shift+e'], label: 'File the selected notes as an entry', group: 'Journal', pane: 'canvas', when: onJournal, run: () => runCommand('note.file'), inInputs: true, about: 'journal' },
+  { keys: ['mod+m'], label: 'Maximize / restore the day’s notes', group: 'Journal', pane: 'canvas', when: onJournal, run: () => setPref('noteMax', !prefsStore.get().noteMax), inInputs: true, about: 'journal' },
   { keys: ['mod+['], label: 'Previous day', group: 'Journal', pane: 'canvas', when: onJournal, run: () => stepDay(-1), inInputs: true, about: 'journal' },
   { keys: ['mod+]'], label: 'Next day', group: 'Journal', pane: 'canvas', when: onJournal, run: () => stepDay(1), inInputs: true, about: 'journal' },
   { keys: ['mod+.'], label: 'Fold / unfold all entries', group: 'Journal', when: onJournal, run: () => runCommand('journal.toggleFoldAll'), inInputs: true, about: 'journal' },
@@ -68,7 +71,7 @@ export const BINDINGS: Binding[] = [
   { keys: ['mod+shift+?'], label: 'App shortcuts (shortcuts/<app> entries)', group: 'General', run: () => toggleAppKeys(), inInputs: true },
 ]
 
-/** Shortcuts handled by the editor itself, listed in the help overlay. */
+/** Shortcuts handled by an entry's editor itself, listed in the help overlay. */
 export const EDITOR_KEYS: [string, string][] = [
   ['Enter', 'New node below (split at caret)'],
   ['Shift+Enter', 'Line break'],
@@ -79,6 +82,18 @@ export const EDITOR_KEYS: [string, string][] = [
   ['Ctrl+click', 'Open link / tag / date in a new tab'],
   ['Shift+click a title', 'Fold / unfold that entry'],
   ['Shift+click', 'Multi-select (tags pane)'],
+]
+
+/** The day's notes editor's own keys (components/DayNote/editor.ts), listed in the help overlay. */
+export const NOTE_KEYS: [string, string][] = [
+  ['Ctrl+F', 'Find and replace in the notes'],
+  ['Ctrl+D', 'Select the next occurrence'],
+  ['Ctrl+click / Alt+drag', 'Another caret / a column of them'],
+  ['Ctrl+Shift+↑ / ↓', 'Move the line up / down'],
+  ['Ctrl+Shift+D', 'Duplicate the line'],
+  ['Ctrl+Shift+K', 'Delete the line'],
+  ['Ctrl+L', 'Select the line'],
+  ['Tab / Shift+Tab', 'Indent / outdent'],
 ]
 
 const KEY_NAMES: Record<string, string> = { BracketLeft: '[', BracketRight: ']' }

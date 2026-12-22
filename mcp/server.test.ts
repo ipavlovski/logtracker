@@ -39,7 +39,7 @@ async function call<T>(name: string, args: Record<string, unknown> = {}): Promis
 
 describe('mcp server', () => {
   it('lists its tools', async () => {
-    expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(['list_categories', 'list_tags', 'move_tag'])
+    expect((await client.listTools()).tools.map((t) => t.name).sort()).toEqual(['append_day_notes', 'get_day_notes', 'list_categories', 'list_tags', 'move_tag'])
   })
 
   it('lists the tags and the categories with their counts', async () => {
@@ -54,6 +54,13 @@ describe('mcp server', () => {
   it('renames a tag on every entry, merging', async () => {
     expect(await call('move_tag', { from: 'build/well/casing', to: 'Build:Well:Drilling' })).toEqual({ ok: true, from: 'build/well/casing', to: 'build/well/drilling' })
     expect(await call('list_tags')).toEqual([{ path: 'build/well/drilling', entries: 2 }])
+  })
+
+  it("reads and adds to a day's raw notes", async () => {
+    expect(await call('get_day_notes', { date: '2026-10-03' })).toBe('')
+    await call('append_day_notes', { date: '2026-10-03', text: 'pump arrived' })
+    expect(await call('append_day_notes', { date: '2026-10-03', text: 'called the driller' })).toEqual({ ok: true, date: '2026-10-03', length: 31 })
+    expect(await call('get_day_notes', { date: '2026-10-03' })).toBe('pump arrived\ncalled the driller')
   })
 
   it('reports app errors as tool errors', async () => {

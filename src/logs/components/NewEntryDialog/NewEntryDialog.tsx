@@ -14,13 +14,16 @@ export function NewEntryDialog() {
   return defaults ? <Dialog defaults={defaults} /> : null
 }
 
-/** Ctrl+Shift+N: new entry with date, title, category and tags (pre-filled from the cursor) and first note. */
+/**
+ * Ctrl+Shift+N: new entry with date, title, category and tags (pre-filled from the cursor) and first note.
+ * Ctrl+Shift+E in a day's notes: the same for the text being filed, which leaves the notes once the entry exists.
+ */
 function Dialog({ defaults }: { defaults: NewEntryDefaults }) {
   const [date, setDate] = useState(defaults.date)
-  const [title, setTitle] = useState('')
+  const [title, setTitle] = useState(defaults.title ?? '')
   const [category, setCategory] = useState(defaults.category ?? null)
   const [tags, setTags] = useState(defaults.tags)
-  const [content, setContent] = useState('')
+  const [content, setContent] = useState(defaults.content ?? '')
   const close = () => openNewEntry(null)
 
   const submit = () => {
@@ -33,12 +36,13 @@ function Dialog({ defaults }: { defaults: NewEntryDefaults }) {
       title: title.trim(),
       content,
       afterEntryId: date === defaults.date ? defaults.afterEntryId : undefined,
-      focus: 'node',
-    })
+      // Filing goes on in the notes: the new entry is only shown.
+      focus: defaults.filing ? 'flash' : 'node',
+    }).then((entry) => entry && defaults.onCreated?.({ category: entry.category, tags: entry.tags }))
   }
 
   return (
-    <Modal title="New entry" onClose={close}>
+    <Modal title={defaults.filing ? 'File as entry' : 'New entry'} onClose={close}>
       <form
         className={styles.form}
         onSubmit={(e) => {
@@ -75,13 +79,14 @@ function Dialog({ defaults }: { defaults: NewEntryDefaults }) {
         <label>
           <span>Note</span>
           <AutoTextarea className={styles.note} value={content} onChange={(e) => setContent(e.target.value)} placeholder="optional" />
+          {defaults.filing && <small className={styles.hint}>This text leaves the day’s notes when the entry is made.</small>}
         </label>
         <ModalActions>
           <button type="button" onClick={close}>
             Cancel
           </button>
           <button type="submit" data-primary>
-            Create <kbd>Ctrl+Enter</kbd>
+            {defaults.filing ? 'File' : 'Create'} <kbd>Ctrl+Enter</kbd>
           </button>
         </ModalActions>
       </form>

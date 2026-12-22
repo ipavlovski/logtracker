@@ -97,3 +97,11 @@
   color: var(--date);
   flex: none;
 }
+
+/* A match in a day's raw notes, where an entry has its title. */
+.notes {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}

@@ -11,6 +11,7 @@ import { entries, images, nodes } from '../../db/logs/content-schema.ts'
 import { entryPositionAfter, setEntryTags, tagsFor } from './content.ts'
 import { logEvent } from './events.ts'
 import { touchDates } from './journalFiles.ts'
+import { bumpRevision } from './revision.ts'
 import { bad } from './validate.ts'
 
 // Pages captured by the Chrome extension (extension/). A page becomes an entry of today's journal: its title links
@@ -18,11 +19,6 @@ import { bad } from './validate.ts'
 // two captures the same page (the entry's link key, `<handler>:<key>`), what is read from it (fields) and which
 // tags it gets (reddit/<subreddit>, marketplace). Capturing a page again adds the new screenshot to its entry, in
 // a node of its own; so does a screenshot sent as a comment.
-
-// Bumped by every capture from the extension, so the open app notices and reloads (its own edits reload it already).
-let captured = 0
-const started = Date.now()
-export const captureRevision = () => `${started}.${captured}`
 
 function parseUrl(url: string): URL {
   let u: URL
@@ -135,7 +131,7 @@ export function capture(req: CaptureRequest): CaptureResult {
   const tags = handler.tags(u, req.site)
   // A page captured before its site had a handler is the same page: it takes the handler.
   const existing = findByKey([linkKey]) ?? (handler.id === 'page' ? undefined : findByKey([`page:${url}`, `page:${req.url}`]))
-  captured++
+  bumpRevision()
   if (existing) {
     // The entry's title stays: it may have been edited since.
     db.transaction(() => {
@@ -175,7 +171,7 @@ function captureComment(req: CaptureRequest): CaptureResult {
     addShotNode(entry.id, req, now)
     db.update(entries).set({ updatedAt: now }).where(eq(entries.id, entry.id)).run()
   })
-  captured++
+  bumpRevision()
   touchDates(entry.date)
   return { handler: handler.id, entryId: entry.id, date: entry.date, title: entry.title, created: false, comment: true }
 }

@@ -7,7 +7,7 @@ import { Comms } from './components/Comms/Comms.tsx'
 import { Dashboard } from './components/Dashboard/Dashboard.tsx'
 import { Digital } from './components/Digital/Digital.tsx'
 import { Finance } from './components/Finance/Finance.tsx'
-import { Logs } from './logs/Logs.tsx'
+import { Logs, LogsTools } from './logs/Logs.tsx'
 import { Settings } from './components/Settings/Settings.tsx'
 import { Shortcuts } from './components/Shortcuts/Shortcuts.tsx'
 import { Tasks } from './components/Tasks/Tasks.tsx'
@@ -19,7 +19,8 @@ import { updatesStore } from './state/updates.ts'
 import styles from './App.module.css'
 
 // One window, one tab at a time: a top bar (which is also the window's title bar in the desktop app) with the
-// logo, which opens the Dashboard, and the other tabs in a row; the open tab fills the rest.
+// logo, which opens the Dashboard, and the other tabs in a row; the open tab fills the rest. The Logs tab adds its
+// search and buttons to the bar.
 
 // Shorter names for the top bar; the full title is the button's tooltip.
 const TAB_LABELS: Partial<Record<TabId, string>> = { comms: 'Comms', digital: 'Digital' }
@@ -81,7 +82,7 @@ export function App() {
         <button className={`${styles.brand} ${tab === 'dashboard' ? styles.active : ''}`} aria-current={tab === 'dashboard' ? 'page' : undefined} onClick={() => openTab('dashboard')} title="Dashboard (Ctrl+1)">
           logtracker
         </button>
-        <nav className={styles.tabs} role="tablist">
+        <nav className={`${styles.tabs} ${tab === 'logs' ? styles.packed : ''}`} role="tablist">
           {TABS.map((t, i) =>
             t === 'dashboard' ? null : (
               <button key={t} role="tab" aria-selected={t === tab} className={t === tab ? styles.active : ''} onClick={() => openTab(t)} title={`${TAB_TITLES[t]} (Ctrl+${(i + 1) % 10})`}>
@@ -91,6 +92,7 @@ export function App() {
             ),
           )}
         </nav>
+        {tab === 'logs' && <LogsTools />}
         <SettingsButton />
       </header>
       <main className={styles.main}>

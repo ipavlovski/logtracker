@@ -22,6 +22,7 @@ export const LEGACY_FORMATS = ['logseq-rewrite-export']
 // 5: videos and AI chats moved out to youtube-lib and ai-lib (0017_split_ai_youtube).
 // 6: bookmarks and the image board became plain entries with nodes; no entry types (0018_entries_only).
 // 7: the fabrication category is called fab (0019_fab_category).
+// (day_notes, the days' raw notes, came without a bump: an export without the table has none.)
 export const FORMAT_VERSION = 7
 
 // Insert order: parents before the rows that reference them.
@@ -32,6 +33,7 @@ export const CONTENT_TABLES = {
   nodes: content.nodes,
   entry_tags: content.entryTags,
   images: content.images,
+  day_notes: content.dayNotes,
 }
 /** The content tables of formats 1–3, in their insert order (upgrades run in it). */
 export const V3_CONTENT_TABLES = [
