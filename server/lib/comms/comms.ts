@@ -119,10 +119,12 @@ export interface MessageQuery {
   direction?: 'out' | 'in'
   channel?: Channel
   q?: string
+  /** One person only: the counterpart, exactly. */
+  who?: string
 }
 
 /** The newest `limit` messages that match, and whether there are more. */
-export function listMessages({ from, to, direction, channel, q }: MessageQuery, limit = 500): { messages: MessageDTO[]; more: boolean } {
+export function listMessages({ from, to, direction, channel, q, who }: MessageQuery, limit = 500): { messages: MessageDTO[]; more: boolean } {
   const text = q ? `%${q}%` : undefined
   const rows = db
     .select()
@@ -133,6 +135,7 @@ export function listMessages({ from, to, direction, channel, q }: MessageQuery, 
         lt(messages.at, to),
         direction ? eq(messages.direction, direction) : undefined,
         channel ? eq(messages.channel, channel) : undefined,
+        who ? eq(messages.counterpart, who) : undefined,
         text ? or(like(messages.counterpart, text), like(messages.subject, text), like(messages.snippet, text)) : undefined,
       ),
     )
@@ -140,6 +143,22 @@ export function listMessages({ from, to, direction, channel, q }: MessageQuery, 
     .limit(limit + 1)
     .all()
   return { messages: tagged('message', rows.slice(0, limit)).map(toDTO), more: rows.length > limit }
+}
+
+export interface Person {
+  counterpart: string
+  out: number
+  in: number
+  /** When the last one was (epoch ms). */
+  last: number
+}
+
+/** Who was written to, called or heard from in [from, to): the most exchanged with first. */
+export function listPeople(from: number, to: number, limit = 200): Person[] {
+  return db.all<Person>(
+    sql`SELECT counterpart, sum(direction = 'out') AS "out", sum(direction = 'in') AS "in", max(at) AS last
+        FROM messages WHERE at >= ${from} AND at < ${to} AND counterpart <> '' GROUP BY counterpart ORDER BY count(*) DESC, last DESC LIMIT ${limit}`,
+  )
 }
 
 /** A message or call logged by hand. */

@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
-import { and, asc, desc, eq, gte, inArray, lte, ne } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm'
 import { today } from '../../../shared/dates.ts'
 import { newId } from '../../../shared/id.ts'
-import type { AccountDTO, Cadence, CsvMapping, CsvPreview, MonthSummary, ScheduledPaymentDTO, TransactionDTO } from '../../../shared/types.ts'
+import type { AccountDTO, Budgets, Cadence, CsvMapping, CsvPreview, MonthSummary, ScheduledPaymentDTO, TransactionDTO } from '../../../shared/types.ts'
 import { db } from '../../db/client.ts'
 import { accounts, scheduledPayments, transactions } from '../../db/schema.ts'
 import type { Tagged } from '../../../shared/taxonomy.ts'
@@ -50,11 +50,11 @@ export function listTransactions(from: string, to: string): TransactionDTO[] {
   ).map(toTx)
 }
 
-export type TransactionBody = Omit<TransactionDTO, 'id' | 'source' | 'tags' | 'area'> & Partial<Tagged>
+export type TransactionBody = Omit<TransactionDTO, 'id' | 'source' | 'tags' | 'area' | 'transfer'> & Partial<Tagged> & { transfer?: boolean }
 
 export function createTransaction(b: TransactionBody, source: TransactionDTO['source'] = 'manual'): TransactionDTO {
   const [cols, tags] = untagged(b)
-  const row = { id: newId(), ...cols, source, importHash: null, createdAt: Date.now() }
+  const row = { id: newId(), transfer: false, ...cols, source, importHash: null, createdAt: Date.now() }
   db.insert(transactions).values(row).run()
   tagNew('transaction', row.id, tags)
   return toTx(taggedOne('transaction', row))
@@ -197,7 +197,7 @@ export function importStatement(text: string, accountId: string | null, mapping?
     r.lines.forEach((l, i) => {
       if (have[i]) return
       db.insert(transactions)
-        .values({ id: newId(), accountId, date: l.date, amount: l.amount, payee: l.payee, category: guess(l.payee), notes: '', source: 'csv', importHash: hashes[i]!, createdAt: now })
+        .values({ id: newId(), accountId, date: l.date, amount: l.amount, payee: l.payee, category: guess(l.payee), notes: '', transfer: false, source: 'csv', importHash: hashes[i]!, createdAt: now })
         .run()
       added++
     })
@@ -212,7 +212,7 @@ export function monthSummary(month: string): MonthSummary {
   const rows = db
     .select({ amount: transactions.amount, category: transactions.category })
     .from(transactions)
-    .where(and(gte(transactions.date, `${month}-01`), lte(transactions.date, `${month}-31`)))
+    .where(and(gte(transactions.date, `${month}-01`), lte(transactions.date, `${month}-31`), eq(transactions.transfer, false)))
     .all()
   const byCategory = new Map<string, number>()
   let income = 0
@@ -225,6 +225,31 @@ export function monthSummary(month: string): MonthSummary {
     }
   }
   return { month, income, spent, byCategory: [...byCategory].map(([category, amount]) => ({ category, amount })).sort((a, b) => b.amount - a.amount) }
+}
+
+/** Money out and in for each of the `count` months up to `to` (YYYY-MM), oldest first; transfers left out. */
+export function monthTotals(to: string, count = 12): { month: string; income: number; spent: number }[] {
+  const [y, m] = to.split('-').map(Number) as [number, number]
+  const months = Array.from({ length: count }, (_, i) => {
+    const d = new Date(y, m - 1 - (count - 1 - i), 1)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+  })
+  const rows = db.all<{ month: string; income: number; spent: number }>(
+    sql`SELECT substr(date, 1, 7) AS month, coalesce(sum(CASE WHEN amount > 0 THEN amount END), 0) AS income, coalesce(-sum(CASE WHEN amount < 0 THEN amount END), 0) AS spent
+        FROM transactions WHERE date >= ${`${months[0]}-01`} AND date <= ${`${to}-31`} AND transfer = 0 GROUP BY 1`,
+  )
+  const by = new Map(rows.map((r) => [r.month, r]))
+  return months.map((month) => by.get(month) ?? { month, income: 0, spent: 0 })
+}
+
+/** What each category may cost a month. */
+export const getBudgets = (): Budgets => getSetting<Budgets>('finance.budgets', {})
+
+export function setBudgets(b: Budgets): Budgets {
+  const clean: Budgets = {}
+  for (const [k, v] of Object.entries(b)) if (k.trim() && Number.isInteger(v) && v > 0) clean[k.trim()] = v
+  setSetting('finance.budgets', clean)
+  return clean
 }
 
 // ── scheduled payments ─────────────────────────────────────────────────────

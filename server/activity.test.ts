@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { bin, BIN_MS, dayBounds, daySessions, partOfDay, sessions, union, type ActivitySpansDTO } from '../shared/activity.ts'
+import { bin, BIN_MS, dayBounds, daySessions, partOfDay, rollup, sessions, union, type ActivitySpansDTO } from '../shared/activity.ts'
 import { activitySpans } from './db/schema.ts'
 import { openTrackerDb, type TrackerDb } from './db/open.ts'
 import { ActivityRecorder, POLL_MS, spansBetween } from './lib/activity.ts'
@@ -143,6 +143,25 @@ describe('recorder', () => {
     expect(r.input).toEqual([{ startAt: at(9), endAt: at(11) }])
     expect(r.tracked).toEqual([{ startAt: at(8), endAt: at(12) }])
     expect(r.recording).toBe(false)
+  })
+})
+
+describe('time per tag', () => {
+  it('adds up input time by the tag of each slot, the rest untagged', () => {
+    const DAY = 24 * 60 * MIN
+    const spans = [
+      { startAt: DAY0 + 60 * MIN, endAt: DAY0 + 72 * MIN }, // 12 min over slots 12, 13 and 2 min of 14
+      { startAt: DAY1 + 30 * MIN, endAt: DAY1 + 35 * MIN },
+      { startAt: DAY1 + 3 * DAY, endAt: DAY1 + 3 * DAY + MIN }, // past the range
+    ]
+    const slots = new Map([
+      [DAY0 + 60 * MIN, 'work'],
+      [DAY0 + 65 * MIN, 'work/app'],
+      [DAY1 + 30 * MIN, 'work'],
+      [DAY1 + 90 * MIN, 'idle'], // tagged, nothing typed
+    ])
+    expect(rollup(spans, slots, DAY0, DAY1 + DAY)).toEqual({ activeMs: 17 * MIN, byTag: [['work', 10 * MIN], ['work/app', 5 * MIN]], untaggedMs: 2 * MIN, activeDays: 2 })
+    expect(rollup([], slots, DAY0, DAY1)).toEqual({ activeMs: 0, byTag: [], untaggedMs: 0, activeDays: 0 })
   })
 })
 

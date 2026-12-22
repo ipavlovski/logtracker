@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
-import { bin, BIN_MS, dayBounds, daySessions, partOfDay, SESSION_PAD_MS, union, type ActivitySpansDTO, type Session, type Span } from '../../../shared/activity.ts'
+import { bin, BIN_MS, dayBounds, daySessions, partOfDay, rollup, SESSION_PAD_MS, union, type ActivitySpansDTO, type Session, type Span } from '../../../shared/activity.ts'
 import { formatJournalDate, shiftDate, today, weekday } from '../../../shared/dates.ts'
 import { api, unwrap } from '../../api.ts'
 import { useFetch, useTicker } from '../../hooks/useFetch.ts'
@@ -122,6 +122,7 @@ export function Activity() {
       ) : (
         <>
           {day && <DayView day={day} />}
+          <Totals date={date} tick={isToday ? tick : 0} />
           <Overview days={days} onDate={setDate} />
         </>
       )}
@@ -400,6 +401,58 @@ function Stat({ label, value }: { label: string; value: string }) {
       <span>{label}</span>
       <b>{value}</b>
     </div>
+  )
+}
+
+/** Where the week's or the month's time went: input time per tag over the 7 or 30 days up to the day shown. */
+function Totals({ date, tick }: { date: string; tick: number }) {
+  const [span, setSpan] = useState<7 | 30>(() => (localStorage.getItem('activity.totals') === '30' ? 30 : 7))
+  const rev = useRevision()
+  const from = dayBounds(shiftDate(date, 1 - span))[0]
+  const to = dayBounds(date)[1]
+  const spans = useFetch<ActivitySpansDTO>(`activity-totals|${from}|${to}|${tick}`, (signal) => unwrap(api.activity.spans.$get({ query: { from: String(from), to: String(to) } }, { init: { signal } })))
+  const slots = useFetch(`activity-total-tags|${from}|${to}|${rev}`, (signal) => unwrap(api.taxonomy.activity.$get({ query: { from: String(from), to: String(to) } }, { init: { signal } })))
+  const r = useMemo(() => (spans.data && slots.data ? rollup(spans.data.input, new Map(slots.data.slots.map((s) => [s.at, s.tag])), from, to) : null), [spans.data, slots.data, from, to])
+  const pick = (n: 7 | 30) => (localStorage.setItem('activity.totals', String(n)), setSpan(n))
+  return (
+    <section className={styles.totals}>
+      <h3>
+        By tag, last
+        {([7, 30] as const).map((n) => (
+          <button key={n} className={span === n ? styles.on : ''} onClick={() => pick(n)}>
+            {n} days
+          </button>
+        ))}
+        {r && r.activeMs > 0 && (
+          <span className={styles.muted}>
+            {duration(r.activeMs)} active · {duration(r.activeMs / Math.max(1, r.activeDays))} a day over {r.activeDays} day{r.activeDays === 1 ? '' : 's'}
+          </span>
+        )}
+      </h3>
+      {r && !r.activeMs && <p className={styles.muted}>Nothing recorded in these days.</p>}
+      {r && r.activeMs > 0 && (
+        <ul>
+          {r.byTag.map(([tag, ms]) => (
+            <TotalRow key={tag} tag={tag} ms={ms} of={r.activeMs} />
+          ))}
+          {r.untaggedMs > 0 && <TotalRow tag={null} ms={r.untaggedMs} of={r.activeMs} />}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function TotalRow({ tag, ms, of }: { tag: string | null; ms: number; of: number }) {
+  const color = useTagColor()(tag)
+  return (
+    <li>
+      <span>{tag ? <TagLabel tag={tag} /> : <i className={styles.muted}>untagged</i>}</span>
+      <span className={styles.totalBar}>
+        <span style={{ width: `${(ms / of) * 100}%`, background: color }} />
+      </span>
+      <b>{duration(ms)}</b>
+      <span className={styles.muted}>{Math.round((ms / of) * 100)}%</span>
+    </li>
   )
 }
 

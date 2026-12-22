@@ -24,6 +24,7 @@ interface UiState {
   shortcuts: boolean
   /** The theme picker (Ctrl+Shift+T). */
   themes: boolean
+  palette: boolean
   /** Shown bottom centre, oldest first. */
   toasts: Toast[]
 }
@@ -37,7 +38,7 @@ export interface Toast {
   action?: { label: string; run: () => void }
 }
 
-export const uiStore = createStore<UiState>({ settings: false, shortcuts: false, themes: false, toasts: [] })
+export const uiStore = createStore<UiState>({ settings: false, shortcuts: false, themes: false, palette: false, toasts: [] })
 
 export function openSettings(open: boolean) {
   uiStore.set((s) => ({ ...s, settings: open }))
@@ -45,6 +46,10 @@ export function openSettings(open: boolean) {
 
 export function openThemes(open: boolean) {
   uiStore.set((s) => ({ ...s, themes: open }))
+}
+
+export function openPalette(open: boolean) {
+  uiStore.set((s) => ({ ...s, palette: open }))
 }
 
 export function openShortcuts(open: boolean) {

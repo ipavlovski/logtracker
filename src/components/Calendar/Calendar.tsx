@@ -4,7 +4,8 @@ import type { EventBody, EventDTO, OccurrenceDTO, Recurrence } from '../../../sh
 import { api, unwrap } from '../../api.ts'
 import { useFetch } from '../../hooks/useFetch.ts'
 import { matchesTag, tagsOf, useTagColor } from '../../state/taxonomy.ts'
-import { notify } from '../../state/ui.ts'
+import { inform, notify, openTab } from '../../state/ui.ts'
+import { useRevision } from '../../state/bus.ts'
 import { TagCell, TagSelect, TagsField } from '../Taxonomy/Taxonomy.tsx'
 import { Modal, ModalActions } from '../Modal/Modal.tsx'
 import tab from '../Tab/Tab.module.css'
@@ -13,7 +14,8 @@ import styles from './Calendar.module.css'
 
 // The Calendar tab: a month of events (recurring ones expanded by the server), the picked day's agenda next to it,
 // and an editor for adding, changing and deleting events. Double-click a day to add an event on it. Events are filed
-// under tags: coloured by their first, and the month can show one tag's events only.
+// under tags: coloured by their first, and the month can show one tag's events only. Tasks show on the day they are
+// due. Events come in from and go out to other calendars as .ics files; an event can remind (reminders.ts).
 
 const midnight = (date: string) => new Date(date + 'T00:00:00').getTime()
 const time = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
@@ -54,6 +56,24 @@ export function Calendar() {
   const to = midnight(shiftDate(days.at(-1)!, 1))
   const occ = useFetch(`occ|${from}|${bump}`, (signal) => unwrap(api.events.occurrences.$get({ query: { from: String(from), to: String(to) } }, { init: { signal } })))
   const all = useFetch(`events|${bump}`, (signal) => unwrap(api.events.$get({}, { init: { signal } })))
+  // Open tasks with a due date, on their day.
+  const rev = useRevision()
+  const tasks = useFetch(`cal-tasks|${rev}`, (signal) => unwrap(api.tasks.$get({ query: {} }, { init: { signal } })))
+  const dueByDay = useMemo(() => {
+    const m = new Map<string, { id: string; text: string }[]>()
+    for (const t of tasks.data?.tasks ?? []) if (t.due && !t.done) m.set(t.due, [...(m.get(t.due) ?? []), t])
+    return m
+  }, [tasks.data])
+  const importFile = async (file: File | undefined) => {
+    if (!file) return
+    try {
+      const r = await unwrap(api.events.import.$post({ form: { file } }))
+      inform(`${file.name}: ${r.added} event(s) added${r.updated ? `, ${r.updated} brought up to date` : ''}${r.skipped ? `, ${r.skipped} could not be read` : ''}`)
+      setBump((n) => n + 1)
+    } catch (err) {
+      notify((err as Error).message)
+    }
+  }
 
   const byDay = useMemo(() => {
     const m = new Map<string, OccurrenceDTO[]>()
@@ -91,6 +111,13 @@ export function Calendar() {
         </div>
         <span className={tab.spacer} />
         <TagSelect value={only} onChange={setOnly} choices={tagsOf(all.data?.events ?? [])} withUntagged label="Show the events under a tag" />
+        <label className={styles.file} title="Add the events of a calendar file (.ics) from Google Calendar, Outlook…">
+          Import…
+          <input type="file" accept=".ics,text/calendar" hidden onChange={(e) => (void importFile(e.target.files?.[0]), (e.target.value = ''))} />
+        </label>
+        <a className={styles.file} href="/api/events/export" download="logtracker.ics" title="Every event as a calendar file (.ics)">
+          Export
+        </a>
         <button className={tab.primary} onClick={() => setEditing({ date: picked })}>
           + event
         </button>
@@ -118,14 +145,31 @@ export function Calendar() {
                   </span>
                 ))}
                 {(byDay.get(d)?.length ?? 0) > 3 && <span className={styles.more}>+{byDay.get(d)!.length - 3} more</span>}
+                {(dueByDay.get(d) ?? []).slice(0, 2).map((t) => (
+                  <span key={t.id} className={`${styles.chip} ${styles.due} ${d < today() ? styles.overdue : ''}`} title={`Due: ${t.text}`}>
+                    ☐ {t.text}
+                  </span>
+                ))}
               </button>
             ))}
           </div>
         </div>
         <section className={tab.card}>
           <h3>{formatJournalDate(picked)}</h3>
+          {(dueByDay.get(picked) ?? []).length > 0 && (
+            <ul className={styles.agenda}>
+              {dueByDay.get(picked)!.map((t) => (
+                <li key={t.id}>
+                  <button className={styles.item} onClick={() => openTab('tasks')} title="Open Tasks">
+                    <span className={styles.when}>due</span>
+                    <span>{t.text}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {!(byDay.get(picked) ?? []).length ? (
-            <p className={tab.empty}>Nothing on this day. Double-click a day to add an event.</p>
+            (dueByDay.get(picked) ?? []).length ? null : <p className={tab.empty}>Nothing on this day. Double-click a day to add an event.</p>
           ) : (
             <ul className={styles.agenda}>
               {byDay.get(picked)!.map((o) => (
@@ -135,6 +179,12 @@ export function Calendar() {
                     <span>
                       {o.title}
                       {o.recurring && <span className={tab.muted}> ↻</span>}
+                      {o.remindMin != null && (
+                        <span className={tab.muted} title={o.remindMin ? `Reminds ${remindLabel(o.remindMin)} before` : 'Reminds when it starts'}>
+                          {' '}
+                          🔔
+                        </span>
+                      )}
                       {o.location && <span className={tab.muted}> · {o.location}</span>}
                     </span>
                   </button>
@@ -149,6 +199,11 @@ export function Calendar() {
     </div>
   )
 }
+
+/** Reminders offered: minutes before the start. */
+const REMINDERS = [0, 5, 10, 30, 60, 120, 1440, 2880, 10080]
+const remindLabel = (min: number) => (min >= 1440 ? `${min / 1440} day${min === 1440 ? '' : 's'}` : min >= 60 ? `${min / 60} hour${min === 60 ? '' : 's'}` : `${min} minutes`)
+const UNIT: Record<Recurrence, string> = { none: '', daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const localInput = (t: number) => {
@@ -168,6 +223,8 @@ function EventEditor({ initial, onClose, onSaved }: { initial: EventDTO | { date
   const [notes, setNotes] = useState(existing?.notes ?? '')
   const [recurrence, setRecurrence] = useState<Recurrence>(existing?.recurrence ?? 'none')
   const [until, setUntil] = useState(existing?.until ?? '')
+  const [every, setEvery] = useState(existing?.every ?? 1)
+  const [remindMin, setRemindMin] = useState<number | null>(existing?.remindMin ?? null)
   const [tags, setTags] = useState(existing?.tags ?? [])
   const [area, setArea] = useState(existing?.area ?? null)
   const [busy, setBusy] = useState(false)
@@ -179,7 +236,7 @@ function EventEditor({ initial, onClose, onSaved }: { initial: EventDTO | { date
       startAt = midnight(start.slice(0, 10))
       endAt = midnight(shiftDate(end.slice(0, 10), 1))
     }
-    const body: EventBody = { title, startAt, endAt, allDay, location, notes, recurrence, until: recurrence !== 'none' && until ? until : null, tags, area }
+    const body: EventBody = { title, startAt, endAt, allDay, location, notes, recurrence, every: recurrence === 'none' ? 1 : Math.max(1, Math.round(every) || 1), until: recurrence !== 'none' && until ? until : null, remindMin, tags, area }
     setBusy(true)
     try {
       if (existing) await unwrap(api.events[':id'].$patch({ param: { id: existing.id }, json: body }))
@@ -225,14 +282,37 @@ function EventEditor({ initial, onClose, onSaved }: { initial: EventDTO | { date
             <option value="daily">daily</option>
             <option value="weekly">weekly</option>
             <option value="monthly">monthly</option>
+            <option value="yearly">yearly</option>
           </select>
         </label>
         {recurrence !== 'none' && (
-          <label>
-            Until
-            <input type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
-          </label>
+          <>
+            <label>
+              Every
+              <span>
+                <input type="number" min={1} max={999} value={every} onChange={(e) => setEvery(Number(e.target.value))} style={{ width: '4.5em' }} /> {UNIT[recurrence]}
+                {every > 1 ? 's' : ''}
+              </span>
+            </label>
+            <label>
+              Until
+              <input type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
+            </label>
+          </>
         )}
+        <label>
+          Remind
+          <select value={remindMin ?? ''} onChange={(e) => setRemindMin(e.target.value === '' ? null : Number(e.target.value))}>
+            <option value="">never</option>
+            {[...new Set([...REMINDERS, ...(remindMin != null ? [remindMin] : [])])]
+              .sort((a, b) => a - b)
+              .map((m) => (
+                <option key={m} value={m}>
+                  {m ? `${remindLabel(m)} before` : 'when it starts'}
+                </option>
+              ))}
+          </select>
+        </label>
         <label className={tab.wide}>
           Tags
           <TagsField tags={tags} onTags={setTags} area={area} onArea={setArea} />

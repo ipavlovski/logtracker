@@ -146,3 +146,99 @@ button.open:hover {
 .mapping select {
   max-width: 15em;
 }
+
+/* A category with a budget: what was spent of it, on a track. */
+.track {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.track .bar {
+  display: block;
+  opacity: 1;
+}
+
+.bar.within {
+  background: var(--success);
+}
+
+.bar.over {
+  background: var(--danger);
+}
+
+.moved {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.budgets {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.budgetList {
+  display: grid;
+  gap: 6px;
+  min-width: 320px;
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.budgetList label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Twelve months as columns: money out, and money in as a thinner one beside it. */
+.year {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 3px;
+  margin-top: 10px;
+}
+
+.year button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  font-size: 10px;
+  color: var(--text-faint);
+  border-radius: var(--radius);
+}
+
+.year button:hover,
+.year button.on {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.cols {
+  height: 56px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+}
+
+.cols .out,
+.cols .in {
+  width: 7px;
+  min-height: 1px;
+  border-radius: 2px 2px 0 0;
+  background: var(--danger);
+  opacity: 0.75;
+}
+
+.cols .in {
+  width: 4px;
+  background: var(--success);
+}

@@ -185,7 +185,8 @@ const TABLES: Partial<Record<ItemKind, { table: string; id: string; title: strin
   web: { table: 'web_visits', id: 'id', title: "case when title <> '' then title else url end", at: 'at' },
   youtube: { table: 'yt_watches', id: 'id', title: 'title', at: 'at' },
   ai: { table: 'ai_chats', id: 'id', title: 'title', at: 'started_at' },
-  trip: { table: 'gps_trips', id: 'id', title: "'Trip'", at: 'start_at' },
+  trip: { table: 'gps_trips', id: 'id', title: "case when note <> '' then note else 'Trip' end", at: 'start_at' },
+  place: { table: 'gps_places', id: 'id', title: "coalesce(name, 'Unnamed place')", at: 'created_at' },
 }
 
 const dayStart = (date: string) => new Date(`${date}T00:00:00`).getTime()

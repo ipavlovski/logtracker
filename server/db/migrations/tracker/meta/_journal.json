@@ -71,6 +71,27 @@
       "when": 1797958071164,
       "tag": "0009_scheduled_anchor_day",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797959076179,
+      "tag": "0010_map_corrections",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797959425025,
+      "tag": "0011_event_repeats_reminders",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797959534500,
+      "tag": "0012_transfers",
+      "breakpoints": true
     }
   ]
 }

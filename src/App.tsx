@@ -12,13 +12,15 @@ import { Logs, LogsTools } from './logs/Logs.tsx'
 import { Settings } from './components/Settings/Settings.tsx'
 import { Shortcuts } from './components/Shortcuts/Shortcuts.tsx'
 import { Tasks } from './components/Tasks/Tasks.tsx'
+import { Palette } from './components/Palette/Palette.tsx'
 import { ThemePicker } from './components/ThemePicker/ThemePicker.tsx'
 import { Updates } from './components/Updates/Updates.tsx'
 import { SETTINGS_ICON, TAB_ICONS } from './icons.tsx'
 import { useStore } from './state/store.ts'
 import { TabActiveContext } from './state/tabActive.ts'
 import { inTextField, redo, undo } from './state/history.ts'
-import { dismissToast, openSettings, openShortcuts, openThemes, openTab, prefsStore, TAB_TITLES, TABS, uiStore, type TabId } from './state/ui.ts'
+import { useReminders } from './reminders.ts'
+import { dismissToast, openPalette, openSettings, openShortcuts, openThemes, openTab, prefsStore, TAB_TITLES, TABS, uiStore, type TabId } from './state/ui.ts'
 import { updatesStore } from './state/updates.ts'
 import { useAppliedTheme } from './themes/state.ts'
 import styles from './App.module.css'
@@ -54,10 +56,16 @@ export function App() {
   const [opened, setOpened] = useState<TabId[]>([tab])
   if (!opened.includes(tab)) setOpened([...opened, tab])
 
-  // Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y undo and redo in the open tab; Ctrl+1…9, 0 switch tabs; Ctrl+, opens Settings; Ctrl+/ lists the shortcuts; Ctrl+Shift+T picks a theme (keep
+  useReminders()
+  // Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y undo and redo in the open tab; Ctrl+1…9, 0 switch tabs; Ctrl+, opens Settings; Ctrl+/ lists the shortcuts; Ctrl+Shift+T picks a theme; Ctrl+Shift+P opens the command palette (keep
   // Shortcuts.tsx in step).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyP') {
+        e.preventDefault()
+        openPalette(!uiStore.get().palette)
+        return
+      }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyT') {
         e.preventDefault()
         openThemes(!uiStore.get().themes)
@@ -126,6 +134,7 @@ export function App() {
       <Settings />
       <Shortcuts />
       <ThemePicker />
+      <Palette />
       <Updates />
       <UpdatePrompt />
       <Toasts />

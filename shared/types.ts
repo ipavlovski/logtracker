@@ -26,6 +26,27 @@ export interface GpsPlaceDTO {
   lat: number
   lon: number
   name: string | null
+  /** What time spent here is for: a stay at a tagged place is accounted for by it. */
+  tags: string[]
+  area: string | null
+}
+
+/** A place with how much it was visited (the places list). */
+export interface GpsPlaceInfo extends GpsPlaceDTO {
+  /** Days with a stay here, and the time stayed in all. */
+  days: number
+  stayedMs: number
+  lastDate: string | null
+}
+
+/** What a stretch of a day is corrected to: a stay at a place, travel, or no data. */
+export type GpsCorrection = 'stay' | 'move' | 'gap'
+
+/** How much of a day is accounted for (covered by a tagged or noted block, or spent at a tagged place). */
+export interface GpsAccountedDay {
+  date: string
+  totalMs: number
+  accountedMs: number
 }
 
 export interface GpsSegmentDTO {
@@ -38,13 +59,19 @@ export interface GpsSegmentDTO {
   distanceM: number
   /** Movements: simplified [lon, lat, seconds since day start]. */
   path: [number, number, number][]
+  /** Set by hand (a correction), not read from the GPS. */
+  corrected?: boolean
+  /** Accounted for: in a block with tags or a note, or a stay at a tagged place. */
+  accounted: boolean
 }
 
-/** Rows of the timetable grouped by hand; a segment belongs to the trip its midpoint falls in. */
+/** Rows of the timetable grouped by hand (one row or several); a segment belongs to the block its midpoint falls in. */
 export interface GpsTripDTO {
   id: string
   start: number
   end: number
+  /** What it was for, in words. */
+  note: string
   /** What it is tagged with and filed under (shared/taxonomy.ts). */
   tags: string[]
   area: string | null
@@ -53,6 +80,9 @@ export interface GpsTripDTO {
 export interface GpsDayDTO {
   date: string
   dayStart: number
+  dayEnd: number
+  /** Time accounted for, of dayEnd - dayStart. */
+  accountedMs: number
   homebaseId: string | null
   homebaseOverride: boolean
   pointCount: number
@@ -235,7 +265,7 @@ export interface ProgressItem {
 
 // ── Calendar ────────────────────────────────────────────────────────────────
 
-export type Recurrence = 'none' | 'daily' | 'weekly' | 'monthly'
+export type Recurrence = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly'
 
 export interface EventDTO {
   id: string
@@ -247,8 +277,12 @@ export interface EventDTO {
   location: string
   notes: string
   recurrence: Recurrence
+  /** Every nth day, week, month or year (1: each one). */
+  every: number
   /** Last day a recurring event repeats (YYYY-MM-DD); null runs on. */
   until: string | null
+  /** A reminder this many minutes before each start (0: at the start); null for none. */
+  remindMin: number | null
   /** What it is tagged with and filed under (shared/taxonomy.ts). */
   tags: string[]
   area: string | null
@@ -263,6 +297,7 @@ export interface OccurrenceDTO {
   allDay: boolean
   location: string
   recurring: boolean
+  remindMin: number | null
   tags: string[]
   area: string | null
 }
@@ -286,6 +321,8 @@ export interface TransactionDTO {
   payee: string
   category: string
   notes: string
+  /** Money moved between your own accounts: left out of what was spent and earned. */
+  transfer: boolean
   source: 'manual' | 'csv' | 'scheduled'
   /** What it is tagged with and filed under (shared/taxonomy.ts). */
   tags: string[]
@@ -337,6 +374,9 @@ export interface CsvPreview {
   skipped: number
 }
 
+/** What a category may cost a month, in cents, by category name. */
+export type Budgets = Record<string, number>
+
 export interface MonthSummary {
   month: string // YYYY-MM
   income: number
@@ -370,4 +410,18 @@ export interface CommsImportResult {
   added: number
   duplicates: number
   errors: string[]
+}
+
+// ── Search across the tabs (the command palette) ────────────────────────────
+
+export interface SearchResult {
+  /** An entry of the Logs, or what a tab holds (the kinds of shared/taxonomy.ts). */
+  kind: 'entry' | 'task' | 'note' | 'checklist' | 'event' | 'transaction' | 'message' | 'web' | 'youtube' | 'ai' | 'trip' | 'place'
+  id: string
+  title: string
+  sub: string
+  /** When, epoch ms (noon of its day, for what has only a day). */
+  at: number | null
+  /** Its day, for what is kept by day. */
+  date: string | null
 }

@@ -30,13 +30,16 @@ const NOUNS: [RegExp, string, toast?: boolean][] = [
   [/^\/finance\/scheduled\/[^/]+\/paid/, 'payment'],
   [/^\/finance\/scheduled/, 'scheduled payment', true],
   [/^\/finance\/accounts/, 'account', true],
+  [/^\/finance\/budgets/, 'budgets'],
   [/^\/comms\/messages/, 'message', true],
   [/^\/comms\/identity/, 'names and addresses'],
   [/^\/checklists\/marks/, 'tick'],
   [/^\/checklists/, 'checklist', true],
-  [/^\/gps\/day\/[^/]+\/trips/, 'trip', true],
+  [/^\/gps\/day\/[^/]+\/trips/, 'block', true],
+  [/^\/gps\/day\/[^/]+\/corrections/, 'correction'],
+  [/^\/gps\/places\/[^/]+\/merge/, 'merged place'],
   [/^\/gps\/day\/[^/]+\/homebase/, 'homebase'],
-  [/^\/gps\/places/, 'place name'],
+  [/^\/gps\/places/, 'place', true],
   [/^\/logs\/boards\/[^/]+\/items\/remove/, 'images', true],
   [/^\/logs\/boards\/[^/]+\/items/, 'images'],
   [/^\/logs\/boards/, 'board', true],
@@ -56,6 +59,8 @@ export function stepLabel(method: string, path: string): { label: string; toast:
   const noun = found?.[1] ?? path.split('/').filter(Boolean)[0] ?? 'change'
   if (/^\/logs\/tags\//.test(path)) return { label: `${path.split('/')[3]![0]!.toUpperCase()}${path.split('/')[3]!.slice(1)} tag`, toast: true }
   if (path === '/logs/bulk-delete') return { label: 'Delete entries', toast: true }
+  if (/^\/gps\/places\/[^/]+\/merge$/.test(path)) return { label: 'Merge places', toast: true }
+  if (/^\/gps\/day\/[^/]+\/corrections/.test(path)) return { label: path.endsWith('/remove') ? 'Remove correction' : 'Correct the day', toast: false }
   if (/^\/logs\/boards\/[^/]+\/items\/remove$/.test(path)) return { label: 'Delete images', toast: true }
   if (/^\/logs\/boards\/[^/]+\/items$/.test(path) && method === 'PATCH') return { label: 'Move images', toast: false }
   if (noun === 'tick' || noun === 'homebase' || noun === 'place name' || noun.endsWith(' tag') || noun === 'payment' || path === '/taxonomy/items') return { label: `${noun[0]!.toUpperCase()}${noun.slice(1)}`, toast: false }

@@ -208,16 +208,71 @@ describe('GPS files', () => {
     expect(day.trips).toEqual([])
     const [out, , back] = day.segments.slice(1, 4) // A->B, B, B->A: the morning errand
     const { json: one } = await req<GpsDayDTO>('POST', `/api/gps/day/${DATE}/trips`, { start: out!.start, end: day.segments[2]!.end })
-    expect(one.trips).toEqual([{ id: expect.any(String), start: out!.start, end: day.segments[2]!.end, tags: [], area: null }])
+    expect(one.trips).toEqual([{ id: expect.any(String), note: '', start: out!.start, end: day.segments[2]!.end, tags: [], area: null }])
     await req('PUT', '/api/taxonomy/items', { kind: 'trip', ids: [one.trips[0]!.id], set: ['errands'] })
     // Overlapping the first one: one trip over both, keeping its tags.
     const { json: merged } = await req<GpsDayDTO>('POST', `/api/gps/day/${DATE}/trips`, { start: day.segments[2]!.start, end: back!.end })
-    expect(merged.trips).toEqual([{ id: expect.any(String), start: out!.start, end: back!.end, tags: ['errands'], area: null }])
+    expect(merged.trips).toEqual([{ id: expect.any(String), note: '', start: out!.start, end: back!.end, tags: ['errands'], area: null }])
     const { json: later } = await req<GpsDayDTO>('PUT', `/api/gps/day/${DATE}/homebase`, { placeId: null })
     expect(later.trips).toEqual(merged.trips)
     expect((await req('POST', `/api/gps/day/${DATE}/trips`, { start: back!.end, end: out!.start })).status).toBe(400)
     const { json: none } = await req<GpsDayDTO>('DELETE', `/api/gps/day/${DATE}/trips/${merged.trips[0]!.id}`)
     expect(none.trips).toEqual([])
     expect((await req('DELETE', `/api/gps/day/${DATE}/trips/${merged.trips[0]!.id}`)).status).toBe(404)
+  })
+
+  it('accounts for a day: a tagged place, a block with a note, a correction, a merged place', async () => {
+    const day = async () => (await req<GpsDayDTO>('GET', `/api/gps/day/${DATE}`)).json
+    const first = await day()
+    expect(first.accountedMs).toBe(0)
+    expect(first.segments.every((s) => !s.accounted)).toBe(true)
+    const home = first.homebaseId!
+    const shop = first.segments[2]!.placeId!
+
+    // Home is tagged once: every stay there is accounted for.
+    await req('PUT', '/api/taxonomy/items', { kind: 'place', ids: [home], set: ['home'] })
+    const tagged = await day()
+    expect(tagged.segments.map((s) => s.accounted)).toEqual([true, false, false, false, true, false, true])
+    expect(tagged.places.find((p) => p.id === home)!.tags).toEqual(['home'])
+
+    // The errand (out, the shop, back) is one block with a note; the walk is a block of one row with a tag.
+    const errand = (await req<GpsDayDTO>('POST', `/api/gps/day/${DATE}/trips`, { start: first.segments[1]!.start, end: first.segments[3]!.end })).json.trips[0]!
+    expect((await req<GpsDayDTO>('PATCH', `/api/gps/day/${DATE}/trips/${errand.id}`, { note: 'groceries' })).json.trips[0]).toMatchObject({ note: 'groceries' })
+    const walk = (await req<GpsDayDTO>('POST', `/api/gps/day/${DATE}/trips`, { start: first.segments[5]!.start, end: first.segments[5]!.end })).json.trips[1]!
+    expect((await day()).segments[5]!.accounted).toBe(false) // a block that says nothing does not account for it
+    await req('PUT', '/api/taxonomy/items', { kind: 'trip', ids: [walk.id], set: ['health/walk'] })
+    const done = await day()
+    expect(done.segments.every((s) => s.accounted)).toBe(true)
+    expect(done.accountedMs).toBe(done.dayEnd - done.dayStart)
+    const year = (await req<{ days: { date: string; totalMs: number; accountedMs: number }[] }>('GET', '/api/gps/accounted?from=2026-01-01&to=2026-12-31')).json.days
+    expect(year).toEqual([{ date: DATE, totalMs: 86_400_000, accountedMs: 86_400_000 }])
+    expect((await req<{ date: string | null }>('GET', `/api/gps/accounted/next?date=2026-01-01`)).json.date).toBeNull()
+
+    // The stop at the shop was really travel all the way (the GPS made a stay of a traffic jam): corrected, and back.
+    const jam = (await req<GpsDayDTO>('POST', `/api/gps/day/${DATE}/corrections`, { start: first.segments[2]!.start, end: first.segments[2]!.end, kind: 'move', placeId: null })).json
+    expect(jam.segments[2]).toMatchObject({ corrected: true, placeId: null })
+    expect(jam.segments.map((s) => s.kind)).toEqual(['A', 'A->B', 'B->B', 'B->A', 'A', 'A->A', 'A'])
+    // Saying the whole errand was spent at home joins it to the stays on either side.
+    const atHome = (await req<GpsDayDTO>('POST', `/api/gps/day/${DATE}/corrections`, { start: first.segments[1]!.start, end: first.segments[3]!.end, kind: 'stay', placeId: home })).json
+    expect(atHome.segments.map((s) => s.kind)).toEqual(['A', 'A->A', 'A'])
+    expect(atHome.segments[0]).toMatchObject({ corrected: true, end: first.segments[4]!.end })
+    // Corrections survive the day being read again from its file, and come off on request.
+    await req('PUT', `/api/gps/day/${DATE}/homebase`, { placeId: null })
+    expect((await day()).segments).toHaveLength(3)
+    const back = (await req<GpsDayDTO>('POST', `/api/gps/day/${DATE}/corrections/remove`, { start: first.dayStart, end: first.dayEnd })).json
+    expect(back.segments.map((s) => s.kind)).toEqual(['A', 'A->B', 'B', 'B->A', 'A', 'A->A', 'A'])
+    expect((await req('POST', `/api/gps/day/${DATE}/corrections`, { start: 1, end: 2, kind: 'stay', placeId: null })).status).toBe(400)
+
+    // The shop and home are "one place": merged, the shop's stays are home's, also when the day is read again.
+    const places = (await req<{ places: { id: string; days: number; tags: string[] }[] }>('GET', '/api/gps/places')).json.places
+    expect(places.map((p) => [p.id, p.days])).toEqual([[home, 1], [shop, 1]])
+    expect((await req('DELETE', `/api/gps/places/${shop}`)).status).toBe(400) // there are stays at it
+    await req('POST', `/api/gps/places/${shop}/merge`, { into: home })
+    expect((await day()).segments[2]).toMatchObject({ placeId: home })
+    expect((await req<{ places: unknown[] }>('GET', '/api/gps/places')).json.places).toHaveLength(1)
+    await req('PUT', `/api/gps/day/${DATE}/homebase`, { placeId: null })
+    const merged = await day()
+    expect(new Set(merged.segments.map((s) => s.placeId).filter(Boolean))).toEqual(new Set([home]))
+    expect(merged.segments.every((s) => s.accounted || s.kind !== 'A')).toBe(true)
   })
 })

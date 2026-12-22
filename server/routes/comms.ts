@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { validator } from 'hono/validator'
 import { CHANNELS, type Channel } from '../../shared/types.ts'
-import { deleteMessage, importFile, listMessages, logMessage } from '../lib/comms/comms.ts'
+import { deleteMessage, importFile, listMessages, listPeople, logMessage } from '../lib/comms/comms.ts'
 import { getIdentity, setIdentity } from '../lib/settings.ts'
 import { bad, num, obj, optNum, optStr, optStrArr, str, taggedBody } from '../lib/validate.ts'
 
@@ -15,8 +15,8 @@ const channel = (v: unknown): Channel | undefined => {
 }
 
 export const commsRoutes = new Hono()
-  // The newest `limit` messages in [from, to) (epoch ms), and whether there are more; direction (out | in), channel
-  // and q narrow it down.
+  // The newest `limit` messages in [from, to) (epoch ms), and whether there are more; direction (out | in), channel,
+  // q and with (one person) narrow it down.
   .get('/comms/messages', (c) => {
     const from = Number(c.req.query('from'))
     const to = Number(c.req.query('to'))
@@ -25,7 +25,14 @@ export const commsRoutes = new Hono()
     const direction = c.req.query('direction')
     if (direction && direction !== 'out' && direction !== 'in') bad('direction is out or in')
     const limit = Math.min(5000, Math.max(1, Number(c.req.query('limit')) || 500))
-    return c.json(listMessages({ from, to, direction: direction as 'out' | 'in' | undefined, channel: channel(c.req.query('channel')), q: c.req.query('q') || undefined }, limit))
+    return c.json(listMessages({ from, to, direction: direction as 'out' | 'in' | undefined, channel: channel(c.req.query('channel')), q: c.req.query('q') || undefined, who: c.req.query('with') || undefined }, limit))
+  })
+  // Who was written to, called or heard from in [from, to), the most exchanged with first.
+  .get('/comms/people', (c) => {
+    const from = Number(c.req.query('from'))
+    const to = Number(c.req.query('to'))
+    if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) bad('from and to must be epoch ms, from < to')
+    return c.json({ people: listPeople(from, to) })
   })
   .post(
     '/comms/messages',

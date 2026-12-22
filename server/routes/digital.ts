@@ -4,7 +4,7 @@ import { isIsoDate } from '../../shared/dates.ts'
 import { claudeWebConnected } from '../lib/ai/claudeWeb.ts'
 import { importUpload, listChats, promptDays, scanLocal } from '../lib/ai/importer.ts'
 import { describeSources } from '@logtracker/ai-sources/sources.ts'
-import { countPerDay, historyFiles, LIST_LIMIT, listVisits, scanChrome } from '../lib/digital/chrome.ts'
+import { countPerDay, historyFiles, LIST_LIMIT, listVisits, scanChrome, topChannels, topSites } from '../lib/digital/chrome.ts'
 import { fillChannels, importTakeout, listWatches } from '../lib/digital/youtube.ts'
 import { bad } from '../lib/validate.ts'
 
@@ -41,6 +41,11 @@ export const digitalRoutes = new Hono()
     const r = range((k) => c.req.query(k))
     return c.json(listVisits(r.from, r.to, r.q))
   })
+  // The sites visited most in the range (visits per host).
+  .get('/digital/chrome/sites', (c) => {
+    const r = range((k) => c.req.query(k))
+    return c.json({ top: topSites(r.from, r.to) })
+  })
   .get('/digital/chrome/profiles', (c) => c.json({ profiles: historyFiles() }))
   .get('/digital/chrome/days', (c) => {
     const since = sinceDate((k) => c.req.query(k))
@@ -57,6 +62,11 @@ export const digitalRoutes = new Hono()
   .get('/digital/youtube/watches', (c) => {
     const r = range((k) => c.req.query(k))
     return c.json(listWatches(r.from, r.to, r.q))
+  })
+  // The channels watched most in the range.
+  .get('/digital/youtube/channels', (c) => {
+    const r = range((k) => c.req.query(k))
+    return c.json({ top: topChannels(r.from, r.to) })
   })
   .get('/digital/youtube/days', (c) => {
     const since = sinceDate((k) => c.req.query(k))

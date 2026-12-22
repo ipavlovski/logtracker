@@ -1,10 +1,11 @@
 import { Hono } from 'hono'
 import { validator } from 'hono/validator'
 import { isIsoDate } from '../../shared/dates.ts'
+import type { GpsCorrection } from '../../shared/types.ts'
 import { disconnect, forget, GoogleAuthError, handleCallback, loginUrl, setClient } from '../lib/gdrive/auth.ts'
 import { DriveError } from '../lib/gdrive/drive.ts'
 import { importNew, importRange, setFolder, status, updateSettings } from '../lib/gps/drive.ts'
-import { addTrip, deleteTrip, getDay, listDays, renamePlace, scanGps, setHomebase, travelDays } from '../lib/gps/scan.ts'
+import { accountedDays, addOverride, addTrip, deletePlace, deleteTrip, getDay, listDays, listPlaces, mergePlace, nextOpenDay, noteTrip, removeOverrides, renamePlace, scanGps, setHomebase, travelDays } from '../lib/gps/scan.ts'
 import { bad, notFound, num, obj, optBool, str } from '../lib/validate.ts'
 
 const dateParam = (date: string) => (isIsoDate(date) ? date : bad('invalid date'))
@@ -35,6 +36,28 @@ export const gpsRoutes = new Hono()
     const to = c.req.query('to') ?? ''
     if (!isIsoDate(from) || !isIsoDate(to) || to < from) bad('from and to must be YYYY-MM-DD, from <= to')
     return c.json({ days: travelDays(from, to) })
+  })
+  // How much of each day in [from, to] is accounted for (the Map's year view).
+  .get('/gps/accounted', (c) => {
+    const from = c.req.query('from') ?? ''
+    const to = c.req.query('to') ?? ''
+    if (!isIsoDate(from) || !isIsoDate(to) || to < from) bad('from and to must be YYYY-MM-DD, from <= to')
+    return c.json({ days: accountedDays(from, to) })
+  })
+  // The nearest day after `date` (before it, with back=1) that is not fully accounted for.
+  .get('/gps/accounted/next', (c) => c.json({ date: nextOpenDay(dateParam(c.req.query('date') ?? ''), c.req.query('back') === '1') }))
+  .get('/gps/places', (c) => c.json({ places: listPlaces() }))
+  .post(
+    '/gps/places/:id/merge',
+    validator('json', (v) => ({ into: str(obj(v), 'into') })),
+    (c) => {
+      mergePlace(c.req.param('id'), c.req.valid('json').into)
+      return c.json({ ok: true })
+    },
+  )
+  .delete('/gps/places/:id', (c) => {
+    deletePlace(c.req.param('id'))
+    return c.json({ ok: true })
   })
   .get('/gps/day/:date', (c) => c.json(getDay(dateParam(c.req.param('date'))) ?? notFound('GPS day')))
   .patch(
@@ -77,6 +100,43 @@ export const gpsRoutes = new Hono()
       const date = dateParam(c.req.param('date'))
       const { start, end } = c.req.valid('json')
       addTrip(date, start, end)
+      return c.json(getDay(date)!)
+    },
+  )
+  .patch(
+    '/gps/day/:date/trips/:id',
+    validator('json', (v) => ({ note: str(obj(v), 'note').trim().slice(0, 500) })),
+    (c) => {
+      const date = dateParam(c.req.param('date'))
+      noteTrip(date, c.req.param('id'), c.req.valid('json').note)
+      return c.json(getDay(date)!)
+    },
+  )
+  // Corrections: what a stretch of the day really was (a stay at a place, travel, or no data).
+  .post(
+    '/gps/day/:date/corrections',
+    validator('json', (v): { start: number; end: number; kind: GpsCorrection; placeId: string | null } => {
+      const o = obj(v)
+      const start = num(o, 'start')
+      const end = num(o, 'end')
+      if (!(start < end)) bad('start must be before end')
+      if (o.kind !== 'stay' && o.kind !== 'move' && o.kind !== 'gap') bad('kind is stay, move or gap')
+      if (o.placeId != null && typeof o.placeId !== 'string') bad('placeId must be a string or null')
+      return { start, end, kind: o.kind, placeId: (o.placeId as string | null | undefined) ?? null }
+    }),
+    (c) => {
+      const date = dateParam(c.req.param('date'))
+      addOverride(date, c.req.valid('json'))
+      return c.json(getDay(date)!)
+    },
+  )
+  .post(
+    '/gps/day/:date/corrections/remove',
+    validator('json', (v) => ({ start: num(obj(v), 'start'), end: num(obj(v), 'end') })),
+    (c) => {
+      const date = dateParam(c.req.param('date'))
+      const b = c.req.valid('json')
+      removeOverrides(date, b.start, b.end)
       return c.json(getDay(date)!)
     },
   )

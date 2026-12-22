@@ -89,6 +89,36 @@ export function daySessions(spans: Span[], from: number, to: number, pad = SESSI
 /** How far past a day's ends its sessions are looked for. */
 export const SESSION_PAD_MS = 6 * 3_600_000
 
+export interface Rollup {
+  activeMs: number
+  /** Input time per tag, most first. */
+  byTag: [tag: string, ms: number][]
+  /** Input time in slots no tag was given. */
+  untaggedMs: number
+  /** Days with any input. */
+  activeDays: number
+}
+
+/** Where the input time of [from, to) went: per tag, by the tag of each 5-minute slot (`slots`: slot start → tag). */
+export function rollup(input: Span[], slots: Map<number, string>, from: number, to: number): Rollup {
+  const bins = bin(union(input, from, to), from, to)
+  const byTag = new Map<string, number>()
+  const days = new Set<string>()
+  let activeMs = 0
+  let untaggedMs = 0
+  bins.forEach((ms, i) => {
+    if (!ms) return
+    const at = from + i * BIN_MS
+    activeMs += ms
+    const d = new Date(at)
+    days.add(`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`)
+    const tag = slots.get(at)
+    if (tag) byTag.set(tag, (byTag.get(tag) ?? 0) + ms)
+    else untaggedMs += ms
+  })
+  return { activeMs, byTag: [...byTag].sort((a, b) => b[1] - a[1]), untaggedMs, activeDays: days.size }
+}
+
 export type PartOfDay = 'Night' | 'Morning' | 'Afternoon' | 'Evening'
 
 /** Local part of the day a session belongs to, by its midpoint. */

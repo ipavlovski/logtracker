@@ -1,34 +1,43 @@
-import { and, asc, eq, gt, gte, isNull, lt, ne, or } from 'drizzle-orm'
+import { and, asc, eq, gt, gte, inArray, isNull, lt, ne, or } from 'drizzle-orm'
 import { toIsoDate } from '../../shared/dates.ts'
 import { newId } from '../../shared/id.ts'
 import type { EventBody, EventDTO, OccurrenceDTO, Recurrence } from '../../shared/types.ts'
+import { parseCalendar, writeCalendar, type FileEvent } from './calendarFile.ts'
 import { db } from '../db/client.ts'
 import { events } from '../db/schema.ts'
 import type { Tagged } from '../../shared/taxonomy.ts'
 import { dropItems, retag, tagged, taggedOne, tagNew, untagged } from './taxonomy.ts'
 import { notFound } from './validate.ts'
 
-// Calendar events. A recurring event is stored once and expanded into its occurrences when a range is read: daily,
-// weekly or monthly from its start (a monthly one on the 31st skips months without one), up to `until` if set.
+// Calendar events. A recurring event is stored once and expanded into its occurrences when a range is read: every
+// nth day, week, month or year from its start (a monthly one on the 31st skips months without one, a yearly one on
+// Feb 29th the years without), up to `until` if set. Events come from and go to other calendars as .ics files
+// (calendarFile.ts).
 
 type Row = typeof events.$inferSelect
 
-const toDTO = ({ createdAt: _c, updatedAt: _u, ...r }: Row & Tagged): EventDTO => r
+const toDTO = ({ createdAt: _c, updatedAt: _u, uid: _i, ...r }: Row & Tagged): EventDTO => r
 
 /** Steps a local time by `n` periods of the recurrence, keeping the wall-clock time across DST. */
 function step(t: number, recurrence: Recurrence, n: number): number {
   const d = new Date(t)
   if (recurrence === 'daily') d.setDate(d.getDate() + n)
   else if (recurrence === 'weekly') d.setDate(d.getDate() + 7 * n)
-  else if (recurrence === 'monthly') {
+  else if (recurrence === 'monthly' || recurrence === 'yearly') {
     const day = d.getDate()
     d.setDate(1)
-    d.setMonth(d.getMonth() + n)
-    // A month without that day (Feb 30th): no occurrence.
+    d.setMonth(d.getMonth() + (recurrence === 'yearly' ? 12 * n : n))
+    // A month without that day (Feb 30th; Feb 29th in most years): no occurrence.
     if (new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() < day) return NaN
     d.setDate(day)
   }
   return d.getTime()
+}
+
+/** How many periods of the recurrence fit before `t`, at least: where to start looking, instead of at the first. */
+function periodsBefore(e: EventDTO, t: number): number {
+  const days = { daily: 1, weekly: 7, monthly: 31, yearly: 366, none: 1 }[e.recurrence] * Math.max(1, e.every)
+  return Math.max(0, Math.floor((t - e.endAt) / (days * 86_400_000)) - 1)
 }
 
 // Enough for a few years of daily repeats in one view.
@@ -46,12 +55,14 @@ export function occurrences(e: EventDTO, from: number, to: number): OccurrenceDT
     d.setDate(d.getDate() + days)
     return d.getTime()
   }
-  const occ = (startAt: number): OccurrenceDTO => ({ eventId: e.id, title: e.title, startAt, endAt: endOf(startAt), allDay: e.allDay, location: e.location, recurring: e.recurrence !== 'none', tags: e.tags, area: e.area })
+  const occ = (startAt: number): OccurrenceDTO => ({ eventId: e.id, title: e.title, startAt, endAt: endOf(startAt), allDay: e.allDay, location: e.location, recurring: e.recurrence !== 'none', remindMin: e.remindMin, tags: e.tags, area: e.area })
   if (e.recurrence === 'none') return e.startAt < to && e.endAt > from ? [occ(e.startAt)] : []
   const until = e.until ? new Date(e.until + 'T00:00:00').getTime() + 86_400_000 : Infinity
   const out: OccurrenceDTO[] = []
-  for (let i = 0; out.length < MAX_OCCURRENCES; i++) {
-    const start = step(e.startAt, e.recurrence, i)
+  const every = Math.max(1, e.every)
+  // Tried, not found: a yearly Feb 29th has most of its years empty.
+  for (let i = periodsBefore(e, from), tried = 0; out.length < MAX_OCCURRENCES && tried < 20_000; i++, tried++) {
+    const start = step(e.startAt, e.recurrence, i * every)
     if (Number.isNaN(start)) continue
     if (start >= to || start >= until) break
     if (endOf(start) > from) out.push(occ(start))
@@ -78,10 +89,10 @@ export function occurrencesBetween(from: number, to: number): OccurrenceDTO[] {
 
 const row = (id: string) => db.select().from(events).where(eq(events.id, id)).get() ?? notFound('event')
 
-export function createEvent(b: EventBody): EventDTO {
+export function createEvent(b: EventBody, uid: string | null = null): EventDTO {
   const now = Date.now()
   const [cols, tags] = untagged(b)
-  const r = { id: newId(), ...cols, createdAt: now, updatedAt: now }
+  const r = { id: newId(), ...cols, uid, createdAt: now, updatedAt: now }
   db.insert(events).values(r).run()
   tagNew('event', r.id, tags)
   return toDTO(taggedOne('event', r))
@@ -111,3 +122,35 @@ export function upcoming(limit: number, now = Date.now()): OccurrenceDTO[] {
 
 /** Local day of an occurrence's start, for grouping. */
 export const dayOf = (o: OccurrenceDTO) => toIsoDate(new Date(o.startAt))
+
+// ── calendar files ─────────────────────────────────────────────────────────
+
+/** Every event as an .ics file other calendars read. */
+export function exportCalendar(): string {
+  const rows = db.select().from(events).orderBy(asc(events.startAt)).all()
+  return writeCalendar(rows.map((r): FileEvent => ({ uid: r.uid ?? `${r.id}@logtracker`, title: r.title, startAt: r.startAt, endAt: r.endAt, allDay: r.allDay, location: r.location, notes: r.notes, recurrence: r.recurrence, every: r.every, until: r.until, remindMin: r.remindMin })))
+}
+
+/** Adds the events of an .ics file; one imported before (the same UID) is brought up to date instead. */
+export function importCalendar(text: string): { added: number; updated: number; skipped: number } {
+  const { events: found, skipped } = parseCalendar(text)
+  const uids = found.map((e) => e.uid).filter((u): u is string => !!u)
+  const have = new Map<string, string>()
+  for (let i = 0; i < uids.length; i += 500) for (const r of db.select({ id: events.id, uid: events.uid }).from(events).where(inArray(events.uid, uids.slice(i, i + 500))).all()) have.set(r.uid!, r.id)
+  let added = 0
+  let updated = 0
+  db.transaction(() => {
+    for (const { uid, ...e } of found) {
+      const id = uid ? have.get(uid) : undefined
+      if (id) {
+        db.update(events).set({ ...e, updatedAt: Date.now() }).where(eq(events.id, id)).run()
+        updated++
+      } else {
+        const made = createEvent({ ...e, tags: [], area: null }, uid)
+        if (uid) have.set(uid, made.id)
+        added++
+      }
+    }
+  })
+  return { added, updated, skipped }
+}

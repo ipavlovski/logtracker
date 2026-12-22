@@ -62,3 +62,78 @@
 .del:hover {
   color: var(--danger);
 }
+
+/* A name in the list: opens the conversation with that person. */
+.person {
+  border: none;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.person:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.people button {
+  font-size: 12px;
+}
+
+/* One person's messages, oldest first: theirs on the left, yours on the right. */
+.thread {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(640px, 80vw);
+  max-height: 70vh;
+  overflow: auto;
+  padding-right: 6px;
+}
+
+.threadDay {
+  align-self: center;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.older {
+  align-self: center;
+  font-size: 12px;
+}
+
+.bubble {
+  align-self: flex-start;
+  max-width: 78%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.bubble.mine {
+  align-self: flex-end;
+  background: var(--selection);
+}
+
+.bubble small {
+  font-size: 10px;
+  color: var(--text-faint);
+}

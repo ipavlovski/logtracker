@@ -14,6 +14,8 @@ export const gpsPlaces = sqliteTable('gps_places', {
   lat: real('lat').notNull(),
   lon: real('lon').notNull(),
   name: text('name'),
+  // Merged into another place: kept, so a stay here is still taken for that place when a day is read again.
+  mergedInto: text('merged_into'),
   createdAt: integer('created_at').notNull(),
 })
 
@@ -61,9 +63,29 @@ export const gpsTrips = sqliteTable(
       .references(() => gpsDays.date, { onDelete: 'cascade' }),
     startAt: integer('start_at').notNull(),
     endAt: integer('end_at').notNull(),
+    // What it was for, in words.
+    note: text('note').notNull().default(''),
     createdAt: integer('created_at').notNull(),
   },
   (t) => [index('gps_trips_date_idx').on(t.date)],
+)
+
+// Corrections made by hand to a day's timetable: what [start, end) really was. Laid over the classified segments
+// when the day is read, so they survive the day being classified again.
+export const gpsOverrides = sqliteTable(
+  'gps_overrides',
+  {
+    id: text('id').primaryKey(),
+    date: text('date')
+      .notNull()
+      .references(() => gpsDays.date, { onDelete: 'cascade' }),
+    startAt: integer('start_at').notNull(),
+    endAt: integer('end_at').notNull(),
+    kind: text('kind', { enum: ['stay', 'move', 'gap'] }).notNull(),
+    placeId: text('place_id'), // a stay's place
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('gps_overrides_date_idx').on(t.date)],
 )
 
 // ── Activity (server/lib/activity.ts) ───────────────────────────────────────────────────────────────────────
@@ -189,12 +211,15 @@ export const events = sqliteTable(
     allDay: integer('all_day', { mode: 'boolean' }).notNull().default(false),
     location: text('location').notNull().default(''),
     notes: text('notes').notNull().default(''),
-    recurrence: text('recurrence', { enum: ['none', 'daily', 'weekly', 'monthly'] }).notNull().default('none'),
+    recurrence: text('recurrence', { enum: ['none', 'daily', 'weekly', 'monthly', 'yearly'] }).notNull().default('none'),
+    every: integer('every').notNull().default(1), // every nth day, week, month or year
     until: text('until'), // last day a recurring event repeats
+    remindMin: integer('remind_min'), // a reminder this many minutes before each start; null for none
+    uid: text('uid'), // the UID it has in the calendar file it was imported from
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
   },
-  (t) => [index('events_start_idx').on(t.startAt)],
+  (t) => [index('events_start_idx').on(t.startAt), uniqueIndex('events_uid_idx').on(t.uid)],
 )
 
 // ── Finance ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -216,6 +241,8 @@ export const transactions = sqliteTable(
     payee: text('payee').notNull().default(''),
     category: text('category').notNull().default(''),
     notes: text('notes').notNull().default(''),
+    // Money moved between one's own accounts: neither spent nor earned, so left out of the totals.
+    transfer: integer('transfer', { mode: 'boolean' }).notNull().default(false),
     source: text('source', { enum: ['manual', 'csv', 'scheduled'] }).notNull(),
     // Statement lines: account + date + amount + description, so importing an overlapping statement adds nothing twice.
     importHash: text('import_hash'),

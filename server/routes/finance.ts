@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { validator } from 'hono/validator'
-import type { Cadence, CsvMapping, ScheduledPaymentDTO, TransactionDTO } from '../../shared/types.ts'
+import type { Budgets, Cadence, CsvMapping, ScheduledPaymentDTO, TransactionDTO } from '../../shared/types.ts'
 import {
   createAccount,
   createScheduled,
@@ -12,6 +12,9 @@ import {
   listAccounts,
   listScheduled,
   listTransactions,
+  monthTotals,
+  getBudgets,
+  setBudgets,
   markPaid,
   monthSummary,
   previewStatement,
@@ -90,9 +93,9 @@ export const financeRoutes = new Hono()
   })
   .post(
     '/finance/transactions',
-    validator('json', (v): { accountId?: string | null; date: string; amount: number; payee?: string; category?: string; notes?: string; tags?: string[]; area?: string | null } => {
+    validator('json', (v): { accountId?: string | null; date: string; amount: number; payee?: string; category?: string; notes?: string; transfer?: boolean; tags?: string[]; area?: string | null } => {
       const o = obj(v)
-      return defined({ accountId: accountId(o), date: date(o, 'date'), amount: cents(o, 'amount'), payee: optStr(o, 'payee'), category: optStr(o, 'category'), notes: optStr(o, 'notes'), ...taggedBody(o) })
+      return defined({ accountId: accountId(o), date: date(o, 'date'), amount: cents(o, 'amount'), payee: optStr(o, 'payee'), category: optStr(o, 'category'), notes: optStr(o, 'notes'), transfer: optBool(o, 'transfer'), ...taggedBody(o) })
     }),
     (c) => {
       const b = c.req.valid('json')
@@ -103,7 +106,7 @@ export const financeRoutes = new Hono()
     '/finance/transactions/:id',
     validator('json', (v): Partial<Omit<TransactionDTO, 'id' | 'source'>> => {
       const o = obj(v)
-      return defined({ accountId: accountId(o), date: optDate(o, 'date'), amount: optCents(o, 'amount'), payee: optStr(o, 'payee'), category: optStr(o, 'category'), notes: optStr(o, 'notes'), ...taggedBody(o) })
+      return defined({ accountId: accountId(o), date: optDate(o, 'date'), amount: optCents(o, 'amount'), payee: optStr(o, 'payee'), category: optStr(o, 'category'), notes: optStr(o, 'notes'), transfer: optBool(o, 'transfer'), ...taggedBody(o) })
     }),
     (c) => c.json(updateTransaction(c.req.param('id'), c.req.valid('json'))),
   )
@@ -116,6 +119,23 @@ export const financeRoutes = new Hono()
     if (!/^\d{4}-\d{2}$/.test(month)) bad('month must be YYYY-MM')
     return c.json(monthSummary(month))
   })
+  // Money out and in per month, for the 12 months up to `to` (YYYY-MM).
+  .get('/finance/months', (c) => {
+    const to = c.req.query('to') ?? ''
+    if (!/^\d{4}-\d{2}$/.test(to)) bad('to must be YYYY-MM')
+    return c.json({ months: monthTotals(to) })
+  })
+  // What each category may cost a month (cents).
+  .get('/finance/budgets', (c) => c.json({ budgets: getBudgets() }))
+  .put(
+    '/finance/budgets',
+    validator('json', (v): { budgets: Budgets } => {
+      const b = obj(obj(v).budgets)
+      for (const [k, n] of Object.entries(b)) if (typeof n !== 'number' || !Number.isInteger(n) || n < 0) bad(`${k}: a budget is a whole number of cents`)
+      return { budgets: b as Budgets }
+    }),
+    (c) => c.json({ budgets: setBudgets(c.req.valid('json').budgets) }),
+  )
   // What a bank statement would add (nothing is saved).
   .post('/finance/import/preview', statementForm, async (c) => {
     const { file, accountId, mapping: m } = c.req.valid('form')

@@ -167,6 +167,7 @@
 
 ### COMMUNICATIONS
 - email, sms, calls, whatsapp messages
+- a person's whole exchange as a conversation; who the range was with
 - focus on 'outgoing': emails written, sms conversations, calls made
 - imports: SMS Backup & Restore xml (sms + calls), WhatsApp chat export txt, mbox (Gmail Takeout)
 - to do: live sources (Gmail API, phone sync) instead of exports
@@ -175,21 +176,29 @@
 - chrome history: timestamp, title, url (read from Chrome's History db directly)
 - youtube history: timestamp, channel-title, video-title, url (Chrome visits + Takeout watch history)
 - ai history: timestamp, ai/model, title, url (the transcript in ai-lib: ai.localhost/?chat=<chat id>)
+- top sites and channels of the day, week or month; click one to list only it
 
 ### ACTIVITY
 - keyboard/mouse activity in 5-minute slots, grouped into sessions (recorded by the desktop app)
+- slots tagged; time per tag over a day, 7 days or 30 days
 
 ### MAP
 - a day of GPS (GPSLogger files, Google Drive sync) as a timetable of stays and trips
 - A=homebase, B=place, A->B, B->B, B->A, A->A
+- every block of time accounted for: a tag or note on the block, or a tag on its place; a year view of what is still open
+- corrections (really a stay / a trip / no data) kept as time ranges; places named, tagged, merged, deleted
+- to do: trips over several days, splitting a row in two
 
 ### CALENDAR
-- event scheduling: month view, agenda, repeats (daily/weekly/monthly); coloured and filtered by project
+- event scheduling: month view, agenda, repeats (every n days/weeks/months/years); coloured and filtered by tag
+- reminders (desktop notifications), .ics import and export, tasks on their due day
+- to do: week and day views, dragging, changing one occurrence of a repeat
 
 ### FINANCE
 - expenditure tracker
 - pull in bank statements (CSV), expenditure logs (by hand), scheduled payments
-- to do: more statement formats (OFX/QFX), budgets per category, recurring-payment detection from statements
+- transfers between own accounts left out of totals; budgets per category; twelve-month view
+- to do: more statement formats (OFX/QFX), recurring-payment detection from statements
 
 
 ## IMPLEMENTATION

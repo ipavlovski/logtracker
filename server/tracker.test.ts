@@ -112,6 +112,74 @@ describe('calendar', () => {
   })
 })
 
+describe('calendar repeats, reminders and files', () => {
+  it('repeats every nth week and every year, Feb 29th only in leap years', async () => {
+    const occ = async (from: string, to: string, title: string) =>
+      (await req<{ occurrences: OccurrenceDTO[] }>('GET', `/api/events/occurrences?from=${local(from)}&to=${local(to)}`)).occurrences.filter((o) => o.title === title).map((o) => toIsoDate(new Date(o.startAt)))
+    await req('POST', '/api/events', { title: 'Bins', startAt: local('2027-01-04', 7), endAt: local('2027-01-04', 8), recurrence: 'weekly', every: 2, remindMin: 30 })
+    expect(await occ('2027-01-01', '2027-02-08', 'Bins')).toEqual(['2027-01-04', '2027-01-18', '2027-02-01'])
+    // Far on, the count still starts from the first one.
+    expect(await occ('2029-01-01', '2029-01-22', 'Bins')).toEqual(['2029-01-01', '2029-01-15'])
+    await req('POST', '/api/events', { title: 'Leap day', startAt: local('2028-02-29'), endAt: local('2028-03-01'), allDay: true, recurrence: 'yearly' })
+    expect([await occ('2028-01-01', '2028-12-31', 'Leap day'), await occ('2029-01-01', '2029-12-31', 'Leap day'), await occ('2032-01-01', '2032-12-31', 'Leap day')]).toEqual([['2028-02-29'], [], ['2032-02-29']])
+    expect((await req<{ occurrences: OccurrenceDTO[] }>('GET', `/api/events/occurrences?from=${local('2027-01-04')}&to=${local('2027-01-05')}`)).occurrences.find((o) => o.title === 'Bins')).toMatchObject({ remindMin: 30, recurring: true })
+    await expect(req('POST', '/api/events', { title: 'x', startAt: 1, endAt: 2, every: 0 })).rejects.toThrow('400')
+  })
+
+  it('writes a calendar file other calendars read, and reads one back without doubling', async () => {
+    const res = await app.request('/api/events/export')
+    expect(res.headers.get('content-type')).toContain('text/calendar')
+    const ics = await res.text()
+    expect(ics).toContain('SUMMARY:Bins')
+    expect(ics).toMatch(/RRULE:FREQ=WEEKLY;INTERVAL=2\r\n/)
+    expect(ics).toContain('TRIGGER:-PT30M')
+    expect(ics).toMatch(/DTSTART;VALUE=DATE:20280229\r\nDTEND;VALUE=DATE:20280301/)
+    expect(ics.split('\r\n').every((l) => Buffer.byteLength(l) <= 75)).toBe(true)
+
+    const file = [
+      'BEGIN:VCALENDAR',
+      'BEGIN:VEVENT',
+      'UID:abc-1@example.com',
+      'DTSTART;TZID=America/Toronto:20270310T140000',
+      'DTEND;TZID=America/Toronto:20270310T153000',
+      'SUMMARY:Dentist\\, cleaning',
+      'LOCATION:12 Main St',
+      'DESCRIPTION:Bring the form\\nand the card with a long line that is folded here and goes on a',
+      ' nd on',
+      'RRULE:FREQ=MONTHLY;INTERVAL=6;COUNT=3',
+      'BEGIN:VALARM',
+      'TRIGGER:-P1D',
+      'ACTION:DISPLAY',
+      'END:VALARM',
+      'END:VEVENT',
+      'BEGIN:VEVENT',
+      'UID:abc-2@example.com',
+      'DTSTART;VALUE=DATE:20270704',
+      'SUMMARY:Holiday',
+      'END:VEVENT',
+      'BEGIN:VEVENT',
+      'SUMMARY:No start',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n')
+    expect(await upload('/api/events/import', 'cal.ics', file)).toEqual({ added: 2, updated: 0, skipped: 1 })
+    expect(await upload('/api/events/import', 'cal.ics', file.replace('12 Main St', '14 Main St'))).toEqual({ added: 0, updated: 2, skipped: 1 })
+    const events = (await req<{ events: EventDTO[] }>('GET', '/api/events')).events
+    expect(events.find((e) => e.title === 'Dentist, cleaning')).toMatchObject({
+      startAt: local('2027-03-10', 14),
+      endAt: local('2027-03-10', 15, 30),
+      location: '14 Main St',
+      notes: 'Bring the form\nand the card with a long line that is folded here and goes on and on',
+      recurrence: 'monthly',
+      every: 6,
+      until: '2028-03-10',
+      remindMin: 1440,
+    })
+    expect(events.find((e) => e.title === 'Holiday')).toMatchObject({ allDay: true, startAt: local('2027-07-04'), endAt: local('2027-07-05') })
+    await expect(upload('/api/events/import', 'x.ics', 'hello')).rejects.toThrow(/Not a calendar file/)
+  })
+})
+
 describe('finance', () => {
   const statement = 'Date,Description,Amount\n2026-10-02,GROCER,-45.10\n2026-10-03,PAYROLL,1500.00\n2026-10-03,GROCER,-45.10\n'
 
@@ -169,6 +237,26 @@ describe('finance', () => {
     expect(none.rows.map((r) => r.duplicate)).toEqual([true, true])
     await expect(upload('/api/finance/import/preview', 'card.csv', csv, { mapping: '{"date":0,"description":1}' })).rejects.toThrow('400')
   })
+  it('leaves transfers between accounts out of the totals, and keeps budgets', async () => {
+    const out = await req<TransactionDTO>('POST', '/api/finance/transactions', { date: '2031-05-10', amount: -50000, payee: 'To savings', transfer: true })
+    await req('POST', '/api/finance/transactions', { date: '2031-05-11', amount: -1200, payee: 'Cafe', category: 'food' })
+    await req('POST', '/api/finance/transactions', { date: '2031-03-02', amount: 9000, payee: 'Refund' })
+    expect(out.transfer).toBe(true)
+    const { months } = await req<{ months: { month: string; income: number; spent: number }[] }>('GET', '/api/finance/months?to=2031-05')
+    expect(months).toHaveLength(12)
+    expect(months[0]!.month).toBe('2030-06')
+    expect(months.slice(-3)).toEqual([
+      { month: '2031-03', income: 9000, spent: 0 },
+      { month: '2031-04', income: 0, spent: 0 },
+      { month: '2031-05', income: 0, spent: 1200 },
+    ])
+    await req('PATCH', `/api/finance/transactions/${out.id}`, { transfer: false })
+    expect((await req<{ months: { spent: number }[] }>('GET', '/api/finance/months?to=2031-05')).months.at(-1)!.spent).toBe(51200)
+
+    expect(await req('PUT', '/api/finance/budgets', { budgets: { food: 40000, ' rent ': 150000, none: 0 } })).toEqual({ budgets: { food: 40000, rent: 150000 } })
+    expect(await req('GET', '/api/finance/budgets')).toEqual({ budgets: { food: 40000, rent: 150000 } })
+    await expect(req('PUT', '/api/finance/budgets', { budgets: { food: 1.5 } })).rejects.toThrow('400')
+  })
 })
 
 describe('communications', () => {
@@ -198,6 +286,17 @@ describe('communications', () => {
 
     const page = await req<{ messages: MessageDTO[]; more: boolean }>('GET', `/api/comms/messages?from=1750000000000&to=${Date.now() + 86_400_000}&limit=2`)
     expect([page.messages.length, page.more]).toEqual([2, true])
+
+    // One person's conversation, and who the range's messages were with.
+    const all = (await req<{ messages: MessageDTO[] }>('GET', `/api/comms/messages?from=1750000000000&to=${Date.now() + 86_400_000}`)).messages
+    const who = all[0]!.counterpart
+    const thread = (await req<{ messages: MessageDTO[] }>('GET', `/api/comms/messages?from=1750000000000&to=${Date.now() + 86_400_000}&with=${encodeURIComponent(who)}`)).messages
+    expect(thread.length).toBe(all.filter((m) => m.counterpart === who).length)
+    expect(thread.every((m) => m.counterpart === who)).toBe(true)
+    const people = (await req<{ people: { counterpart: string; out: number; in: number; last: number }[] }>('GET', `/api/comms/people?from=1750000000000&to=${Date.now() + 86_400_000}`)).people
+    expect(people.reduce((n, p) => n + p.out + p.in, 0)).toBe(all.length)
+    expect(people.find((p) => p.counterpart === who)).toMatchObject({ last: Math.max(...thread.map((m) => m.at)) })
+    expect(people.map((p) => p.out + p.in)).toEqual(people.map((p) => p.out + p.in).sort((a, b) => b - a))
   })
 
   it('rehashes messages imported under the old hashes, once, dropping what a renamed contact brought in twice', async () => {
@@ -215,6 +314,25 @@ describe('communications', () => {
     // The backup they came from adds nothing now.
     const xml = '<smses><sms address="+15550111" contact_name="Joanna" date="1762000000000" type="2" body="same text" /><sms address="+15550111" contact_name="Joanna" date="1762000000000" type="2" body="other text" /></smses>'
     expect(await upload('/api/comms/import', 'old.xml', xml)).toMatchObject({ added: 0, duplicates: 2 })
+  })
+})
+
+describe('search across the tabs', () => {
+  it('finds what any tab holds by every word, newest first per kind', async () => {
+    await req('POST', '/api/tasks', { text: 'Order the zebrawood veneer' })
+    await req('POST', '/api/events', { title: 'Veneer delivery', startAt: local('2026-12-01', 9), endAt: local('2026-12-01', 10), location: 'Zebrawood Ltd' })
+    await req('POST', '/api/finance/transactions', { date: '2026-12-02', amount: -18000, payee: 'Zebrawood Ltd', notes: 'veneer' })
+    const find = async (q: string) => (await req<{ results: { kind: string; title: string; sub: string; date: string | null }[] }>('GET', `/api/search?q=${encodeURIComponent(q)}`)).results
+    expect((await find('zebrawood veneer')).map((r) => [r.kind, r.title])).toEqual([
+      ['task', 'Order the zebrawood veneer'],
+      ['event', 'Veneer delivery'],
+      ['transaction', 'Zebrawood Ltd'],
+    ])
+    expect((await find('ZEBRAWOOD ltd')).map((r) => r.kind)).toEqual(['event', 'transaction'])
+    expect((await find('zebrawood ltd')).find((r) => r.kind === 'transaction')).toMatchObject({ sub: '-180.00', date: '2026-12-02' })
+    // One letter is not a search; signs that mean something to LIKE are taken as they are.
+    expect(await find('z')).toEqual([])
+    expect(await find('100%_')).toEqual([])
   })
 })
 
@@ -259,6 +377,13 @@ describe('digital activity', () => {
     const takeout = [{ header: 'YouTube', title: 'Watched Never Gonna Give You Up', titleUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', subtitles: [{ name: 'Rick Astley' }], time: new Date(Date.parse('2026-10-22T10:02:30Z')).toISOString() }]
     expect(await upload('/api/digital/youtube/import', 'watch-history.json', JSON.stringify(takeout))).toEqual({ added: 0, errors: [] })
     expect((await req<{ watches: YtWatchDTO[] }>('GET', `/api/digital/youtube/watches?${range}`)).watches.map((w) => w.channel)).toEqual(['Rick Astley'])
+
+    // Where the range went: visits per site, videos per channel.
+    const sites = (await req<{ top: { name: string; count: number }[] }>('GET', `/api/digital/chrome/sites?${range}`)).top
+    expect(sites.reduce((n, t) => n + t.count, 0)).toBeGreaterThanOrEqual(visits.length)
+    expect(sites.map((t) => t.name)).toContain('www.youtube.com')
+    expect(sites.every((t) => !t.name.includes('/'))).toBe(true)
+    expect((await req<{ top: unknown[] }>('GET', `/api/digital/youtube/channels?${range}`)).top).toEqual([{ name: 'Rick Astley', count: 1 }])
 
     // Counted per local day by the database.
     const day = toIsoDate(new Date(Date.parse('2026-10-22T10:00:00Z')))

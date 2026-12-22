@@ -40,7 +40,7 @@ export function Digital() {
   const showPrompts = useStore(viewStore, (s) => s.prompts)
   // The day shared with the other day tabs, so a day picked on the Dashboard (or in Activity) is the one shown.
   const [day, setDay] = useDay()
-  const [span, setSpan] = useState<1 | 7>(1)
+  const [span, setSpan] = useState<1 | 7 | 30>(1)
   const [q, setQ] = useState('')
   const query = useDebounced(q, 250)
   const [bump, setBump] = useState(0)
@@ -99,6 +99,9 @@ export function Digital() {
           <button className={span === 7 ? tab.on : ''} onClick={() => setSpan(span === 7 ? 1 : 7)} title="The 7 days up to this day">
             week
           </button>
+          <button className={span === 30 ? tab.on : ''} onClick={() => setSpan(span === 30 ? 1 : 30)} title="The 30 days up to this day">
+            month
+          </button>
         </div>
         {view === 'ai' && (
           <button className={showPrompts ? tab.on : ''} onClick={() => viewStore.set((s) => ({ ...s, prompts: !s.prompts }))} title="Each chat's prompts under it">
@@ -125,6 +128,7 @@ export function Digital() {
             )}
           </div>
         )}
+        {view !== 'ai' && <Top view={view} from={range.from} to={range.to} bump={bump} picked={q} onPick={(name) => setQ(q === name ? '' : name)} />}
         {view === 'chrome' && <ChromeTable range={range} bump={bump} />}
         {view === 'youtube' && <YoutubeTable range={range} bump={bump} />}
         {view === 'ai' && <AiTable range={range} bump={bump} prompts={showPrompts} />}
@@ -139,6 +143,34 @@ function reportText(r: ImportReport): string {
 }
 
 type Range = { from: string; to: string; q?: string }
+
+/** Where the range's time went: the sites visited or channels watched most, with how often. A click lists only that one. */
+function Top({ view, from, to, bump, picked, onPick }: { view: 'chrome' | 'youtube'; from: string; to: string; bump: number; picked: string; onPick: (name: string) => void }) {
+  const rev = useRevision()
+  const [all, setAll] = useState(false)
+  const { data } = useFetch(`top|${view}|${from}|${to}|${bump}|${rev}`, (signal) =>
+    unwrap(view === 'chrome' ? api.digital.chrome.sites.$get({ query: { from, to } }, { init: { signal } }) : api.digital.youtube.channels.$get({ query: { from, to } }, { init: { signal } })),
+  )
+  if (!data?.top.length) return null
+  const max = data.top[0]!.count
+  const list = all ? data.top : data.top.slice(0, 12)
+  return (
+    <div className={styles.top}>
+      {list.map((t) => (
+        <button key={t.name} className={picked === t.name ? styles.picked : ''} onClick={() => onPick(t.name)} title={`${t.count} ${view === 'chrome' ? 'visit(s)' : 'video(s)'}: click to list only ${t.name}`}>
+          <span className={styles.fill} style={{ width: `${(t.count / max) * 100}%` }} />
+          <span className={styles.name}>{t.name}</span>
+          <b>{t.count}</b>
+        </button>
+      ))}
+      {data.top.length > 12 && (
+        <button className={styles.moreTop} onClick={() => setAll(!all)}>
+          {all ? 'fewer' : `+${data.top.length - 12} more`}
+        </button>
+      )}
+    </div>
+  )
+}
 
 /** Rows grouped under day headings, newest first. */
 function ByDay<T extends { at: number }>({ rows, cols, render, empty, more }: { rows: T[] | undefined; cols: string[]; render: (r: T) => ReactNode; empty: string; more?: boolean }) {

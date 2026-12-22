@@ -320,3 +320,79 @@ export function totals(segments: Pick<Segment, 'kind' | 'start' | 'end'>[]): Rec
   for (const s of segments) t[s.kind] += s.end - s.start
   return t
 }
+
+// ── corrections & accounting ───────────────────────────────────────────────
+
+/** What a stretch of a day was, said by hand. */
+export interface Override {
+  start: number
+  end: number
+  kind: 'stay' | 'move' | 'gap'
+  placeId: string | null
+}
+
+export type LaidSegment = Segment & { corrected?: boolean }
+
+/**
+ * The classified segments with the corrections laid over them, later ones over earlier ones: whatever was in a
+ * correction's stretch is cut away for it. A corrected stay is A or B by its place; corrected travel runs between
+ * whatever is on either side of it.
+ */
+export function layOver(segments: Segment[], overrides: Override[], homebaseId: string | null): LaidSegment[] {
+  let out: LaidSegment[] = segments
+  for (const o of overrides) {
+    if (o.end <= o.start) continue
+    const next: LaidSegment[] = []
+    for (const s of out) {
+      if (s.end <= o.start || s.start >= o.end) {
+        next.push(s)
+        continue
+      }
+      // What is left of it on either side, with its share of the distance.
+      const part = (start: number, end: number): LaidSegment => ({ ...s, start, end, distanceM: Math.round((s.distanceM * (end - start)) / (s.end - s.start)) })
+      if (s.start < o.start) next.push(part(s.start, o.start))
+      if (s.end > o.end) next.push(part(o.end, s.end))
+    }
+    next.push({ kind: 'gap', start: o.start, end: o.end, placeId: o.kind === 'stay' ? o.placeId : null, fromPlaceId: null, toPlaceId: null, distanceM: 0, path: [], corrected: true, ...(o.kind === 'move' ? { kind: 'B->B' as GpsKind } : {}) })
+    out = next.sort((a, b) => a.start - b.start)
+  }
+  const label = (placeId: string | null) => (placeId && placeId === homebaseId ? 'A' : 'B')
+  const laid = out.map((s, i): LaidSegment => {
+    if (!s.corrected) return s
+    if (s.placeId) return { ...s, kind: label(s.placeId) }
+    if (s.kind === 'gap') return s
+    const before = out[i - 1]
+    const after = out[i + 1]
+    const from = before ? (before.placeId ?? before.toPlaceId) : null
+    const to = after ? (after.placeId ?? after.fromPlaceId) : null
+    return { ...s, kind: `${label(from)}->${label(to)}` as GpsKind, fromPlaceId: from, toPlaceId: to }
+  })
+  // Stays at one place that now touch are one stay.
+  const merged: LaidSegment[] = []
+  for (const s of laid) {
+    const prev = merged.at(-1)
+    if (prev && s.placeId && prev.placeId === s.placeId && prev.end === s.start) merged[merged.length - 1] = { ...prev, end: s.end, corrected: prev.corrected || s.corrected }
+    else if (prev && s.kind === 'gap' && prev.kind === 'gap' && !s.placeId && !prev.placeId && prev.end === s.start) merged[merged.length - 1] = { ...prev, end: s.end, corrected: prev.corrected || s.corrected }
+    else merged.push(s)
+  }
+  return merged
+}
+
+/** A block of the day made by hand, as far as accounting goes. */
+export interface Block {
+  start: number
+  end: number
+  /** It says what the time was for: it has a tag, a category or a note. */
+  says: boolean
+}
+
+/**
+ * Whether each segment is accounted for: its midpoint falls in a block that says what it was for, or it is a stay at
+ * a place that says so itself (home, the office: tagged once, in the places list).
+ */
+export function accountedFor(segments: Pick<Segment, 'start' | 'end' | 'placeId'>[], blocks: Block[], saidPlaces: Set<string>): boolean[] {
+  return segments.map((s) => {
+    const mid = (s.start + s.end) / 2
+    return blocks.some((b) => b.says && mid >= b.start && mid <= b.end) || (!!s.placeId && saidPlaces.has(s.placeId))
+  })
+}

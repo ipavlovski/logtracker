@@ -18,6 +18,7 @@ const GROUPS: Group[] = [
       ['Ctrl+Shift+Z  Ctrl+Y', 'Redo'],
       ['Ctrl+,', 'Settings'],
       ['Ctrl+Shift+T', 'Pick a theme'],
+      ['Ctrl+Shift+P', 'Command palette: go to a tab, run a command, search everything'],
       ['Ctrl+/', 'This list'],
       ['Esc', 'Close a dialog'],
     ],

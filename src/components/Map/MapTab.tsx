@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState, type CSSProperties } from 'react'
 import { formatJournalDate } from '../../../shared/dates.ts'
-import type { GpsDayDTO, GpsKind, GpsTripDTO } from '../../../shared/types.ts'
+import type { GpsCorrection, GpsDayDTO, GpsKind, GpsPlaceInfo, GpsTripDTO } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
 import { useFetch, useTicker } from '../../hooks/useFetch.ts'
 import { useRevision } from '../../state/bus.ts'
@@ -11,17 +11,29 @@ import { useThemeKind } from '../../themes/state.ts'
 import { TagCell } from '../Taxonomy/Taxonomy.tsx'
 import { clock, duration, isMove, isStay, KIND_CODE, KIND_LABEL, KIND_ORDER, kindColor, km, placeNamer, type Theme } from './kinds.ts'
 import { MapSync } from './MapSync.tsx'
+import { AccountedYear, Places } from './Accounted.tsx'
 import { MapView } from './MapView.tsx'
 import styles from './Map.module.css'
 
 /** The Map tab: a day's GPS as stays and trips, on a map and as a timetable. The day is shared with the Activity tab.
- *  Trips (rows grouped by hand) can be tagged: select one to tag it. */
+ *  The aim is a day accounted for: every row either in a block (rows grouped by hand, one or several) that has a tag
+ *  or a note, or a stay at a place that is tagged itself (home, the office). Rows not accounted for carry a mark; the
+ *  header jumps to the nearest day that has some, and the year view shows every day's share. What the GPS got wrong
+ *  is corrected by selecting rows and saying what they were. */
 export function MapTab() {
   const [date, goTo] = useDay()
   const theme = useThemeKind()
   const rev = useRevision()
   const [bump, setBump] = useState(0)
   const [syncOpen, setSyncOpen] = useState(false)
+  const [yearOpen, setYearOpen] = useState(false)
+  const [placesOpen, setPlacesOpen] = useState(false)
+  const changed = useCallback(() => setBump((b) => b + 1), [])
+  const jump = (back: boolean) =>
+    unwrap(api.gps.accounted.next.$get({ query: { date, ...(back ? { back: '1' } : {}) } })).then(
+      (r) => (r.date ? goTo(r.date) : notify(back ? 'Every earlier day is accounted for.' : 'Every later day is accounted for.')),
+      (err: Error) => notify(err.message),
+    )
   // Imports from Google Drive run in the background (and from the sync window): refetch when one finishes.
   const tick = useTicker(syncOpen ? 3000 : 60_000)
   const { data: drive } = useFetch(`gpsdrive|${tick}`, (signal) => unwrap(api.gps.drive.status.$get({}, { init: { signal } })))
@@ -69,6 +81,18 @@ export function MapTab() {
               ›
             </button>
           )}
+          <button onClick={() => void jump(true)} title="The nearest earlier day with something not accounted for">
+            ‹ open
+          </button>
+          <button onClick={() => void jump(false)} title="The nearest later day with something not accounted for">
+            open ›
+          </button>
+          <button className={yearOpen ? styles.on : ''} onClick={() => setYearOpen((v) => !v)} title="How much of each day of the year is accounted for">
+            Year
+          </button>
+          <button onClick={() => setPlacesOpen(true)} title="Every place: name, tag, merge">
+            Places
+          </button>
           <button onClick={scan} title="Process new or changed files in data/gps/">
             Scan
           </button>
@@ -78,8 +102,10 @@ export function MapTab() {
         </div>
       </header>
       {syncOpen && <MapSync onClose={() => setSyncOpen(false)} />}
+      {placesOpen && <Places onClose={() => setPlacesOpen(false)} onChanged={changed} goTo={goTo} />}
+      {yearOpen && <AccountedYear date={date} goTo={goTo} stamp={`${rev}|${bump}|${synced}`} />}
       {shown ? (
-        <Day key={shown.date} day={shown} theme={theme} onChange={() => setBump((b) => b + 1)} />
+        <Day key={shown.date} day={shown} theme={theme} onChange={changed} />
       ) : loading && !error ? (
         <div className={styles.placeholder} />
       ) : (
@@ -127,6 +153,19 @@ function Day({ day, theme, onChange }: { day: GpsDayDTO; theme: Theme; onChange:
   const setHomebase = (placeId: string | null) =>
     unwrap(api.gps.day[':date'].homebase.$put({ param: { date: day.date }, json: { placeId } })).then(onChange, (err: Error) => notify(err.message))
 
+  // Every place, for saying where a stretch was spent.
+  const { data: all } = useFetch(`gps-places|${day.date}`, (signal) => unwrap(api.gps.places.$get({}, { init: { signal } })))
+  const placeLabel = (p: GpsPlaceInfo) => p.name ?? (p.id === day.homebaseId ? 'Home' : day.places.some((x) => x.id === p.id) ? name(p.id) : `${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}`)
+  const correct = (kind: GpsCorrection, placeId: string | null = null) =>
+    unwrap(api.gps.day[':date'].corrections.$post({ param: { date: day.date }, json: { start: day.segments[lo]!.start, end: day.segments[hi]!.end, kind, placeId } })).then(() => (setSel(null), onChange()), (err: Error) => notify(err.message))
+  const uncorrect = () =>
+    unwrap(api.gps.day[':date'].corrections.remove.$post({ param: { date: day.date }, json: { start: day.segments[lo]!.start, end: day.segments[hi]!.end } })).then(() => (setSel(null), onChange()), (err: Error) => notify(err.message))
+  const setNote = (t: GpsTripDTO, note: string) =>
+    note.trim() !== t.note && unwrap(api.gps.day[':date'].trips[':id'].$patch({ param: { date: day.date, id: t.id }, json: { note } })).then(onChange, (err: Error) => notify(err.message))
+  const placeOf = (id: string | null) => day.places.find((p) => p.id === id)
+  const share = Math.floor((day.accountedMs / Math.max(1, day.dayEnd - day.dayStart)) * 100)
+  const open = day.segments.filter((s) => !s.accounted).length
+
   const addTrip = () =>
     unwrap(api.gps.day[':date'].trips.$post({ param: { date: day.date }, json: { start: day.segments[lo]!.start, end: day.segments[hi]!.end } })).then(onChange, (err: Error) =>
       notify(err.message),
@@ -164,11 +203,9 @@ function Day({ day, theme, onChange }: { day: GpsDayDTO; theme: Theme; onChange:
           <span className={styles.muted}>
             · moving {duration(moving)}, {km(travelled)}
           </span>
-          {selTrip && (
-            <span className={styles.tripTags}>
-              · trip {clock(selTrip.start)}–{clock(selTrip.end)} <TagCell always kind="trip" id={selTrip.id} tags={selTrip.tags} area={selTrip.area} onChanged={onChange} />
-            </span>
-          )}
+          <span className={open ? styles.openShare : styles.muted} title={open ? `${open} row(s) not accounted for: put them in a block (select, then +) and tag or note it, or tag the place` : 'Every row is in a tagged or noted block, or at a tagged place'}>
+            · <b>{share}%</b> accounted for
+          </span>
           {day.homebaseOverride && (
             <button className={styles.link} onClick={() => setHomebase(null)} title="Use the place slept at as the homebase again">
               reset homebase
@@ -179,6 +216,62 @@ function Day({ day, theme, onChange }: { day: GpsDayDTO; theme: Theme; onChange:
 
       <MapView day={day} theme={theme} name={name} hovered={hovered} selected={selected} onHover={onHover} onSelect={onSelect} />
 
+      {sel && (
+        <div className={styles.selBar}>
+          <span className={styles.muted}>
+            {clock(day.segments[lo]!.start)}–{clock(day.segments[hi]!.end)} · {duration(day.segments[hi]!.end - day.segments[lo]!.start)}
+          </span>
+          {selTrip ? (
+            <>
+              <TagCell always kind="trip" id={selTrip.id} tags={selTrip.tags} area={selTrip.area} onChanged={onChange} />
+              <input
+                key={`${selTrip.id}|${selTrip.note}`}
+                className={styles.noteInput}
+                defaultValue={selTrip.note}
+                placeholder="What was it for?"
+                aria-label="Note"
+                onBlur={(e) => void setNote(selTrip, e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+              />
+              <button onClick={() => removeTrip(selTrip.id)} title="Ungroup these rows (the tags and the note go with the block)">
+                remove block
+              </button>
+            </>
+          ) : (
+            <button onClick={addTrip} title="Group the selected rows into a block, to tag it or note what it was for">
+              + block
+            </button>
+          )}
+          <span className={styles.spacer} />
+          <select
+            value=""
+            aria-label="Correct the selected rows"
+            title="What the selected rows really were, when the GPS got it wrong or had no signal"
+            onChange={(e) => {
+              const v = e.target.value
+              if (v === 'move' || v === 'gap') void correct(v)
+              else if (v) void correct('stay', v)
+            }}
+          >
+            <option value="">This was really…</option>
+            <optgroup label="A stay at">
+              {(all?.places ?? []).slice(0, 60).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {placeLabel(p)}
+                </option>
+              ))}
+            </optgroup>
+            <option value="move">Travelling</option>
+            <option value="gap">Unknown (no data)</option>
+          </select>
+          {day.segments.slice(lo, hi + 1).some((s) => s.corrected) && (
+            <button onClick={uncorrect} title="Back to what the GPS said">
+              remove correction
+            </button>
+          )}
+        </div>
+      )}
+
       <table className={styles.table}>
         <thead>
           <tr>
@@ -187,6 +280,7 @@ function Day({ day, theme, onChange }: { day: GpsDayDTO; theme: Theme; onChange:
             <th>Time</th>
             <th>Duration</th>
             <th>Where</th>
+            <th>For</th>
           </tr>
         </thead>
         <tbody>
@@ -223,8 +317,8 @@ function Day({ day, theme, onChange }: { day: GpsDayDTO; theme: Theme; onChange:
                   </button>
                 ) : (
                   i === lo &&
-                  hi > lo && (
-                    <button className={styles.tripButton} onClick={(e) => (e.stopPropagation(), addTrip())} title="Group the selected rows into a trip" aria-label="Add trip">
+                  !tripOf[i] && (
+                    <button className={styles.tripButton} onClick={(e) => (e.stopPropagation(), addTrip())} title="Make a block of the selected row(s), to tag it or note what it was for" aria-label="Add block">
                       +
                     </button>
                   )
@@ -232,6 +326,12 @@ function Day({ day, theme, onChange }: { day: GpsDayDTO; theme: Theme; onChange:
               </td>
               <td>
                 <Chip kind={s.kind} theme={theme} /> {KIND_CODE[s.kind]}
+                {s.corrected && (
+                  <span className={styles.muted} title="Set by hand, not read from the GPS">
+                    {' '}
+                    ✎
+                  </span>
+                )}
               </td>
               <td className={styles.time}>
                 {clock(s.start)}–{clock(s.end)}
@@ -279,6 +379,27 @@ function Day({ day, theme, onChange }: { day: GpsDayDTO; theme: Theme; onChange:
                   </>
                 ) : (
                   <span className={styles.muted}>no GPS fixes</span>
+                )}
+              </td>
+              <td className={styles.forCol} onClick={(e) => e.stopPropagation()}>
+                {tripOf[i] ? (
+                  tripOf[i - 1] !== tripOf[i] ? (
+                    <>
+                      <TagCell kind="trip" id={tripOf[i]!.id} tags={tripOf[i]!.tags} area={tripOf[i]!.area} onChanged={onChange} always />
+                      {tripOf[i]!.note && <span className={styles.note}>{tripOf[i]!.note}</span>}
+                    </>
+                  ) : (
+                    <span className={styles.muted}>″</span>
+                  )
+                ) : isStay(s.kind) && s.placeId ? (
+                  <span title="Tag the place: every stay here is then accounted for">
+                    <TagCell kind="place" id={s.placeId} tags={placeOf(s.placeId)?.tags ?? []} area={placeOf(s.placeId)?.area ?? null} onChanged={onChange} />
+                  </span>
+                ) : null}
+                {!s.accounted && (
+                  <span className={styles.openMark} title="Not accounted for: select the row and press + to make a block of it, then tag it or note what it was for">
+                    ?
+                  </span>
                 )}
               </td>
             </tr>

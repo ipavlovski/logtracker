@@ -22,6 +22,7 @@ const TAB: Record<ItemKind, TabId> = {
   youtube: 'digital',
   ai: 'digital',
   trip: 'map',
+  place: 'map',
   activity: 'activity',
 }
 /** Tabs that show one day, picked with the app's day (state/day.ts). */

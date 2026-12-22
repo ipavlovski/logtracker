@@ -2,10 +2,11 @@ import { Hono } from 'hono'
 import { validator } from 'hono/validator'
 import { isIsoDate } from '../../shared/dates.ts'
 import type { EventBody, Recurrence } from '../../shared/types.ts'
-import { createEvent, deleteEvent, listEvents, occurrencesBetween, upcoming, updateEvent } from '../lib/calendar.ts'
+import { createEvent, deleteEvent, exportCalendar, importCalendar, listEvents, occurrencesBetween, upcoming, updateEvent } from '../lib/calendar.ts'
 import { bad, defined, num, obj, optBool, optStr, str, taggedBody, type Obj } from '../lib/validate.ts'
 
-const RECURRENCES: Recurrence[] = ['none', 'daily', 'weekly', 'monthly']
+const RECURRENCES: Recurrence[] = ['none', 'daily', 'weekly', 'monthly', 'yearly']
+const MAX_FILE = 20 * 1024 * 1024
 const DAY_MS = 86_400_000
 
 function recurrence(o: Obj): Recurrence | undefined {
@@ -22,6 +23,20 @@ function until(o: Obj): string | null | undefined {
   return v
 }
 
+function every(o: Obj): number | undefined {
+  if (o.every === undefined) return undefined
+  const n = num(o, 'every')
+  if (!Number.isInteger(n) || n < 1 || n > 999) bad('every is a whole number from 1')
+  return n
+}
+
+function remindMin(o: Obj): number | null | undefined {
+  const v = o.remindMin
+  if (v === undefined || v === null) return v
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 60 * 24 * 60) bad('remindMin is a number of minutes, or null')
+  return v
+}
+
 function body(o: Obj, partial: boolean): Partial<EventBody> {
   const b = defined({
     title: o.title === undefined && partial ? undefined : str(o, 'title').trim() || bad('An event needs a title'),
@@ -31,7 +46,9 @@ function body(o: Obj, partial: boolean): Partial<EventBody> {
     location: optStr(o, 'location'),
     notes: optStr(o, 'notes'),
     recurrence: recurrence(o),
+    every: every(o),
     until: until(o),
+    remindMin: remindMin(o),
     ...taggedBody(o),
   })
   if (b.startAt !== undefined && b.endAt !== undefined && b.endAt < b.startAt) bad('An event ends after it starts')
@@ -51,13 +68,30 @@ export const calendarRoutes = new Hono()
   .get('/events/upcoming', (c) => c.json({ occurrences: upcoming(Math.min(50, Number(c.req.query('limit')) || 5)) }))
   .post(
     '/events',
-    validator('json', (v) => ({ allDay: false, location: '', notes: '', recurrence: 'none', until: null, tags: [], area: null, ...body(obj(v), false) }) as EventBody),
+    validator('json', (v) => ({ allDay: false, location: '', notes: '', recurrence: 'none', every: 1, until: null, remindMin: null, tags: [], area: null, ...body(obj(v), false) }) as EventBody),
     (c) => c.json(createEvent(c.req.valid('json'))),
   )
   .patch(
     '/events/:id',
     validator('json', (v) => body(obj(v), true)),
     (c) => c.json(updateEvent(c.req.param('id'), c.req.valid('json'))),
+  )
+  // Every event as a calendar file (.ics).
+  .get('/events/export', (c) => c.body(exportCalendar(), 200, { 'content-type': 'text/calendar; charset=utf-8', 'content-disposition': 'attachment; filename="logtracker.ics"' }))
+  // The events of a calendar file; one imported before is brought up to date.
+  .post(
+    '/events/import',
+    validator('form', (v) => {
+      const file = v.file
+      if (!(file instanceof File)) bad('file is required')
+      if (file.size > MAX_FILE) bad('file too large')
+      return { file }
+    }),
+    async (c) => {
+      const text = await c.req.valid('form').file.text()
+      if (!/BEGIN:VCALENDAR/i.test(text)) bad('Not a calendar file (.ics)')
+      return c.json(importCalendar(text))
+    },
   )
   .delete('/events/:id', (c) => {
     deleteEvent(c.req.param('id'))

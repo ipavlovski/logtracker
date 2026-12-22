@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { formatJournalDate, today } from '../../../shared/dates.ts'
-import type { AccountDTO, Cadence, CsvMapping, CsvPreview, ScheduledPaymentDTO, TransactionDTO } from '../../../shared/types.ts'
+import type { AccountDTO, Cadence, CsvMapping, CsvPreview, ScheduledPaymentDTO, TransactionDTO, Budgets } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
 import { useFetch } from '../../hooks/useFetch.ts'
 import { inform, notify } from '../../state/ui.ts'
@@ -50,6 +50,10 @@ export function Finance() {
   const scheduled = useFetch(`fin-sched|${bump}`, (signal) => unwrap(api.finance.scheduled.$get({}, { init: { signal } })))
   const accounts = useFetch(`fin-acc|${bump}`, (signal) => unwrap(api.finance.accounts.$get({}, { init: { signal } })))
   const accountList = accounts.data?.accounts ?? []
+  const year = useFetch(`fin-months|${key}`, (signal) => unwrap(api.finance.months.$get({ query: { to: month } }, { init: { signal } })))
+  const budgetsData = useFetch(`fin-budgets|${bump}`, (signal) => unwrap(api.finance.budgets.$get({}, { init: { signal } })))
+  const budgets = budgetsData.data?.budgets ?? {}
+  const [budgeting, setBudgeting] = useState(false)
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
     return (txs.data?.transactions ?? []).filter(
@@ -129,21 +133,36 @@ export function Finance() {
                 In <b className={tab.pos}>{money(summary.income)}</b>
               </span>
             </div>
+            {summary.moved > 0 && <p className={styles.moved}>{money(summary.moved)} moved between your accounts is not counted.</p>}
             <ul className={styles.cats}>
-              {summary.byCategory.map((c) => (
-                <li key={c.category}>
+              {withBudgets(summary.byCategory, narrowed ? {} : budgets).map((c) => (
+                <li key={c.category} title={c.budget ? `${money(c.amount)} of ${money(c.budget)} a month` : undefined}>
                   <span>{c.category}</span>
-                  <span className={styles.bar} style={{ width: `${(c.amount / Math.max(1, summary.spent)) * 100}%` }} />
-                  <b>{money(c.amount)}</b>
+                  {c.budget ? (
+                    <span className={styles.track}>
+                      <span className={`${styles.bar} ${c.amount > c.budget ? styles.over : styles.within}`} style={{ width: `${Math.min(1, c.amount / c.budget) * 100}%` }} />
+                    </span>
+                  ) : (
+                    <span className={styles.bar} style={{ width: `${(c.amount / Math.max(1, summary.spent)) * 100}%` }} />
+                  )}
+                  <b>
+                    {money(c.amount)}
+                    {c.budget ? <span className={tab.muted}> / {money(c.budget)}</span> : null}
+                  </b>
                 </li>
               ))}
             </ul>
+            <button className={styles.budgets} onClick={() => setBudgeting(true)}>
+              Budgets…
+            </button>
           </section>
+          {year.data && year.data.months.some((m) => m.spent || m.income) && <YearStrip months={year.data.months} current={month} onPick={setMonth} />}
           <ByTag transactions={shown} />
           <Scheduled list={scheduled.data?.scheduled ?? []} accounts={accountList} onChanged={reload} />
           <Accounts list={accountList} onChanged={reload} />
         </div>
       </div>
+      {budgeting && <BudgetsDialog budgets={budgets} categories={categories} onClose={() => setBudgeting(false)} onSaved={reload} />}
       {editing && <TxEditor tx={editing} accounts={accountList} onClose={() => setEditing(null)} onSaved={reload} />}
       <datalist id="finance-categories">
         {categories.map((c) => (
@@ -155,19 +174,115 @@ export function Finance() {
   )
 }
 
-/** Money out and in, and the money out per category, largest first. */
+/** Money out and in, and the money out per category, largest first. Money moved between one's own accounts is neither. */
 function summarize(transactions: TransactionDTO[]) {
   const byCategory = new Map<string, number>()
   let income = 0
   let spent = 0
+  // A transfer shows as two rows when both accounts are imported (out of one, into the other), as one otherwise.
+  let movedOut = 0
+  let movedIn = 0
   for (const t of transactions) {
-    if (t.amount >= 0) income += t.amount
+    if (t.transfer) t.amount < 0 ? (movedOut -= t.amount) : (movedIn += t.amount)
+    else if (t.amount >= 0) income += t.amount
     else {
       spent -= t.amount
       byCategory.set(t.category || 'uncategorized', (byCategory.get(t.category || 'uncategorized') ?? 0) - t.amount)
     }
   }
-  return { income, spent, byCategory: [...byCategory].map(([category, amount]) => ({ category, amount })).sort((a, b) => b.amount - a.amount) }
+  return { income, spent, moved: Math.max(movedOut, movedIn), byCategory: [...byCategory].map(([category, amount]) => ({ category, amount })).sort((a, b) => b.amount - a.amount) }
+}
+
+/** The categories with what each may cost a month; a budgeted one nothing was spent on is listed too. */
+function withBudgets(byCategory: { category: string; amount: number }[], budgets: Budgets): { category: string; amount: number; budget?: number }[] {
+  const seen = new Set(byCategory.map((c) => c.category))
+  return [...byCategory.map((c) => ({ ...c, budget: budgets[c.category] })), ...Object.keys(budgets).filter((c) => !seen.has(c)).sort().map((category) => ({ category, amount: 0, budget: budgets[category] }))]
+}
+
+/** Twelve months of money out (and in, as a tick): click one to open it. */
+function YearStrip({ months, current, onPick }: { months: { month: string; income: number; spent: number }[]; current: string; onPick: (month: string) => void }) {
+  const top = Math.max(1, ...months.map((m) => Math.max(m.spent, m.income)))
+  const spent = months.reduce((n, m) => n + m.spent, 0)
+  const income = months.reduce((n, m) => n + m.income, 0)
+  return (
+    <section className={tab.card}>
+      <h3>Twelve months</h3>
+      <div className={styles.totals}>
+        <span>
+          Out <b className={tab.neg}>{money(spent)}</b>
+        </span>
+        <span>
+          In <b className={tab.pos}>{money(income)}</b>
+        </span>
+        <span className={tab.muted}>{money(Math.round(spent / months.length))} a month</span>
+      </div>
+      <div className={styles.year}>
+        {months.map((m) => (
+          <button
+            key={m.month}
+            className={m.month === current ? styles.on : undefined}
+            onClick={() => onPick(m.month)}
+            title={`${new Date(m.month + '-01T12:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}: out ${money(m.spent)}, in ${money(m.income)}`}
+          >
+            <span className={styles.cols}>
+              <span className={styles.out} style={{ height: `${(m.spent / top) * 100}%` }} />
+              <span className={styles.in} style={{ height: `${(m.income / top) * 100}%` }} />
+            </span>
+            <span>{new Date(m.month + '-01T12:00:00').toLocaleDateString(undefined, { month: 'narrow' })}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+/** What each category may cost a month. An empty amount is no budget. */
+function BudgetsDialog({ budgets, categories, onClose, onSaved }: { budgets: Budgets; categories: string[]; onClose: () => void; onSaved: () => void }) {
+  const [draft, setDraft] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(budgets).map(([k, v]) => [k, typed(v)])))
+  const [extra, setExtra] = useState('')
+  const names = [...new Set([...Object.keys(draft), ...categories])].sort()
+  const save = () => {
+    const out: Budgets = {}
+    for (const [k, v] of Object.entries(draft)) {
+      if (!v.trim()) continue
+      const cents = toCents(v)
+      if (cents == null) return notify(`${k}: the amount isn’t a number`)
+      if (cents > 0) out[k] = Math.abs(cents)
+    }
+    unwrap(api.finance.budgets.$put({ json: { budgets: out } })).then(() => {
+      onSaved()
+      onClose()
+    }, fail)
+  }
+  const add = () => {
+    const name = extra.trim()
+    if (name && !(name in draft)) setDraft({ ...draft, [name]: '' })
+    setExtra('')
+  }
+  return (
+    <Modal title="Budgets, a month" onClose={onClose}>
+      <div className={styles.budgetList}>
+        {names.map((c) => (
+          <label key={c}>
+            <span>{c}</span>
+            <input value={draft[c] ?? ''} onChange={(e) => setDraft({ ...draft, [c]: e.target.value })} size={9} inputMode="decimal" placeholder="none" />
+          </label>
+        ))}
+        <label>
+          <input value={extra} onChange={(e) => setExtra(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} placeholder="Another category" list="finance-categories" />
+          <button onClick={add} disabled={!extra.trim()}>
+            Add
+          </button>
+        </label>
+      </div>
+      <ModalActions>
+        <button onClick={onClose}>Cancel</button>
+        <button data-primary onClick={save}>
+          Save
+        </button>
+      </ModalActions>
+    </Modal>
+  )
 }
 
 function AccountSelect({ accounts, value, onChange }: { accounts: AccountDTO[]; value: string; onChange: (id: string) => void }) {
@@ -196,10 +311,11 @@ function TxEditor({ tx, accounts, onClose, onSaved }: { tx: TransactionDTO; acco
   const [notes, setNotes] = useState(tx.notes)
   const [tags, setTags] = useState(tx.tags)
   const [area, setArea] = useState(tx.area)
+  const [transfer, setTransfer] = useState(tx.transfer)
   const save = () => {
     const cents = toCents(amount)
     if (cents == null) return notify('The amount isn’t a number')
-    unwrap(api.finance.transactions[':id'].$patch({ param: { id: tx.id }, json: { date, payee, category, notes, amount: income ? Math.abs(cents) : -Math.abs(cents), accountId: accountId || null, tags, area } })).then(() => {
+    unwrap(api.finance.transactions[':id'].$patch({ param: { id: tx.id }, json: { date, payee, category, notes, amount: income ? Math.abs(cents) : -Math.abs(cents), accountId: accountId || null, transfer, tags, area } })).then(() => {
       onSaved()
       onClose()
     }, fail)
@@ -222,6 +338,11 @@ function TxEditor({ tx, accounts, onClose, onSaved }: { tx: TransactionDTO; acco
         <label>
           <span>
             <input type="checkbox" checked={income} onChange={(e) => setIncome(e.target.checked)} /> money in
+          </span>
+        </label>
+        <label title="Money moved between your own accounts (paying off the card, moving to savings): not counted as spent or earned">
+          <span>
+            <input type="checkbox" checked={transfer} onChange={(e) => setTransfer(e.target.checked)} /> a transfer between my accounts
           </span>
         </label>
         <label>
@@ -325,6 +446,12 @@ function TxRow({ tx, onChanged, onEdit }: { tx: TransactionDTO; onChanged: () =>
           {tx.payee || <span className={tab.muted}>—</span>}
         </button>
         {tx.source !== 'manual' && <span className={tab.muted}> · {tx.source}</span>}
+        {tx.transfer && (
+          <span className={tab.muted} title="A transfer between your accounts: not counted as spent or earned">
+            {' '}
+            · ⇄ transfer
+          </span>
+        )}
       </td>
       <td>
         <input className={styles.cat} value={category} onChange={(e) => setCategory(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} placeholder="—" list="finance-categories" />
@@ -332,7 +459,7 @@ function TxRow({ tx, onChanged, onEdit }: { tx: TransactionDTO; onChanged: () =>
       <td>
         <TagCell kind="transaction" id={tx.id} tags={tx.tags} area={tx.area} onChanged={onChanged} />
       </td>
-      <td className={`${tab.num} ${tx.amount < 0 ? tab.neg : tab.pos}`}>{money(tx.amount)}</td>
+      <td className={`${tab.num} ${tx.transfer ? tab.muted : tx.amount < 0 ? tab.neg : tab.pos}`}>{money(tx.amount)}</td>
       <td className={tab.row}>
         <button onClick={() => unwrap(api.finance.transactions[':id'].$delete({ param: { id: tx.id } })).then(onChanged, fail)} aria-label="Delete">
           ×

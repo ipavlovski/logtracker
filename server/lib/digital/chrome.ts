@@ -115,6 +115,25 @@ export function listVisits(from: number, to: number, q?: string, limit = LIST_LI
   return { visits: collapseRepeats(tagged('web', rows.slice(0, limit))), more: rows.length > limit }
 }
 
+export interface TopCount {
+  name: string
+  count: number
+}
+
+/** The sites visited most in [from, to): visits per host, counted by the database. */
+export function topSites(from: number, to: number, limit = 40): TopCount[] {
+  return db.all<TopCount>(
+    sql`WITH v AS (SELECT substr(url, instr(url, '://') + 3) AS rest FROM web_visits WHERE at >= ${from} AND at < ${to} AND instr(url, '://') > 0)
+        SELECT CASE WHEN instr(rest, '/') > 0 THEN substr(rest, 1, instr(rest, '/') - 1) ELSE rest END AS name, count(*) AS count
+        FROM v GROUP BY 1 HAVING name <> '' ORDER BY count DESC, name LIMIT ${limit}`,
+  )
+}
+
+/** The channels watched most in [from, to). */
+export function topChannels(from: number, to: number, limit = 40): TopCount[] {
+  return db.all<TopCount>(sql`SELECT channel AS name, count(*) AS count FROM yt_watches WHERE at >= ${from} AND at < ${to} AND channel IS NOT NULL AND channel <> '' GROUP BY 1 ORDER BY count DESC, name LIMIT ${limit}`)
+}
+
 /** How many rows a list in the Digital tab reads at most (it says so when there are more). */
 export const LIST_LIMIT = 5000
 

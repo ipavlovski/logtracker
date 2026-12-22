@@ -14,6 +14,7 @@ import { logsAssets, logsRoutes } from './logs/app.ts'
 import { taxonomyRoutes } from './routes/taxonomy.ts'
 import { taskRoutes } from './routes/tasks.ts'
 import { themeRoutes } from './routes/themes.ts'
+import { searchRoutes } from './routes/search.ts'
 import { recordSteps, undoRoutes } from './routes/undo.ts'
 
 export const app = new Hono()
@@ -40,6 +41,7 @@ const routes = app
   .route('/api', financeRoutes)
   .route('/api', commsRoutes)
   .route('/api', digitalRoutes)
+  .route('/api', searchRoutes)
   .route('/api', backupRoutes)
   .route('/api', themeRoutes)
   .route('/api', undoRoutes)
