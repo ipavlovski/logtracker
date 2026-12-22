@@ -129,7 +129,6 @@ function ProjectsGroup() {
     }, fail)
   }
   const del = (p: ProjectDTO) =>
-    confirm(`Delete ${p.title}? Its tasks and progress notes are deleted too; whatever else was tagged with it is untagged. Archiving hides it and keeps everything.`) &&
     unwrap(api.projects[':id'].$delete({ param: { id: p.id } })).then(() => emitChange(), fail)
   const active = projects.filter((p) => !p.archived)
   const shown = projects.filter((p) => showArchived || !p.archived)

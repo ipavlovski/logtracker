@@ -5,6 +5,7 @@ import { and, asc, between, eq, gt, inArray, lt } from 'drizzle-orm'
 import type { GpsDayDTO, GpsKind, GpsPlaceDTO, TravelDay } from '../../../shared/types.ts'
 import { DATA_DIR, db } from '../../db/client.ts'
 import { gpsDays, gpsPlaces, gpsSegments, gpsTrips } from '../../db/schema.ts'
+import { noUndo } from '../undo.ts'
 import { bad, notFound } from '../validate.ts'
 import { withZip } from '../zip.ts'
 import { classifyDay, totals } from './classify.ts'
@@ -92,7 +93,7 @@ export function scanGps() {
         continue
       }
       try {
-        processDay(src)
+        noUndo(() => processDay(src)) // a scan is not the user's change
         result.processed++
       } catch (err) {
         result.errors.push(`${path.basename(src.file)}: ${(err as Error).message}`)

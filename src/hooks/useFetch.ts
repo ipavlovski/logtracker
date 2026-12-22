@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useHistoryTick } from '../state/history.ts'
 import { useTabActive } from '../state/tabActive.ts'
 
 interface FetchState<T> {
@@ -7,9 +8,10 @@ interface FetchState<T> {
   loading: boolean
 }
 
-/** Runs `fn` whenever `key` changes; aborts stale requests and keeps previous data while loading. */
+/** Runs `fn` whenever `key` changes, and after an undo or redo; aborts stale requests and keeps previous data while loading. */
 export function useFetch<T>(key: string | null, fn: (signal: AbortSignal) => Promise<T>): FetchState<T> {
   const [state, setState] = useState<FetchState<T>>({ data: undefined, error: undefined, loading: key != null })
+  const history = useHistoryTick()
 
   useEffect(() => {
     if (key == null) return
@@ -21,7 +23,7 @@ export function useFetch<T>(key: string | null, fn: (signal: AbortSignal) => Pro
     )
     return () => ctrl.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
+  }, [key, history])
 
   return state
 }

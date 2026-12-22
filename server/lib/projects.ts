@@ -3,8 +3,7 @@ import { BIN_MS } from '../../shared/activity.ts'
 import { newId } from '../../shared/id.ts'
 import type { ActivityProjectDTO, ProjectDTO, ProjectKind } from '../../shared/types.ts'
 import { db } from '../db/client.ts'
-import { activityProjects, aiChats, checklists, events, gpsTrips, messages, projects, tasks, transactions, webVisits, ytWatches } from '../db/schema.ts'
-import { deleteMediaOf } from './taskMedia.ts'
+import { activityProjects, aiChats, checklists, events, gpsTrips, messages, projects, transactions, webVisits, ytWatches } from '../db/schema.ts'
 import { notFound } from './validate.ts'
 
 // Projects: what activities are for. Tasks and progress notes belong to a project; everything else can be tagged
@@ -33,8 +32,7 @@ export function updateProject(id: string, patch: Partial<Pick<ProjectDTO, 'title
 /** Deletes a project with its tasks and progress notes; whatever else was tagged with it is untagged. */
 export function deleteProject(id: string) {
   projectRow(id)
-  // Its tasks go with it (cascade); their media files are deleted here.
-  deleteMediaOf(db.select({ id: tasks.id }).from(tasks).where(eq(tasks.projectId, id)).all().map((t) => t.id))
+  // Its tasks go with it (cascade); their media files stay until the next start, in case this is undone.
   db.delete(projects).where(eq(projects.id, id)).run()
 }
 

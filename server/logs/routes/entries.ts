@@ -8,8 +8,11 @@ import type { CreateEntryBody, EntryQuery, SelectionBody, UpdateEntryBody } from
 import { db } from '../../db/logs/client.ts'
 import { entries, entryTags, nodes, tags } from '../../db/logs/content-schema.ts'
 import { datesOf, entryPositionAfter, loadEntries, pruneTags, setEntryCategory, setEntryTags } from '../lib/content.ts'
+import { appendDayNote, removeFromDayNote } from '../lib/dayNotes.ts'
 import { logEvent } from '../lib/events.ts'
 import { touchDates } from '../lib/journalFiles.ts'
+import { bumpRevision } from '../lib/revision.ts'
+import { describeStep } from '../../lib/undo.ts'
 import { bad, date, defined, notFound, obj, optBool, optDate, optNum, optStr, optStrArr, optStrOrNull, str } from '../../lib/validate.ts'
 
 function parseCreate(v: unknown): CreateEntryBody {
@@ -23,6 +26,7 @@ function parseCreate(v: unknown): CreateEntryBody {
     tags: optStrArr(o, 'tags'),
     category: optStrOrNull(o, 'category'),
     afterEntryId: optStr(o, 'afterEntryId'),
+    filed: o.filed === undefined ? undefined : { date: date(obj(o.filed), 'date'), text: str(obj(o.filed), 'text') },
     nodes: list?.map((n) => {
       const no = obj(n)
       return defined({ id: optStr(no, 'id'), content: str(no, 'content') })
@@ -127,6 +131,17 @@ export const entryRoutes = new Hono()
     logEvent('entry', id, 'create', { date: b.date, title: b.title ?? '', tags: tagList, ...(b.category && { category: b.category }) })
     for (const n of nodeList) logEvent('node', n.id, 'create', { entryId: id, content: n.content })
     touchDates(b.date)
+    // Filed from a day's notes: the text left them (the window takes it out). Undoing the entry alone would lose it,
+    // so undo puts it back at the end of the notes, and redo takes it out again.
+    const filed = b.filed
+    if (filed)
+      describeStep({
+        label: 'File as entry',
+        companion: {
+          undo: () => (appendDayNote(filed.date, filed.text), bumpRevision()),
+          redo: () => (removeFromDayNote(filed.date, filed.text), bumpRevision()),
+        },
+      })
     return c.json(loadEntries([id])[0]!, 201)
   })
   .patch('/entries/:id', validator('json', parseUpdate), (c) => {

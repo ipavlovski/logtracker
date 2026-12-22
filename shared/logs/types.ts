@@ -124,6 +124,8 @@ export interface DayNoteDTO {
 }
 
 export interface CreateEntryBody {
+  /** The entry is filed from a day's notes: this text left them. Undoing the entry puts it back. */
+  filed?: { date: string; text: string }
   id?: string
   date: string
   title?: string

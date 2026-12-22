@@ -202,7 +202,7 @@ function EventEditor({ initial, onClose, onSaved }: { initial: EventDTO | { date
     }
   }
   const del = async () => {
-    if (!existing || !confirm(`Delete “${existing.title}”${existing.recurrence !== 'none' ? ' and all its repeats' : ''}?`)) return
+    if (!existing) return
     await unwrap(api.events[':id'].$delete({ param: { id: existing.id } })).then(onSaved, (err: Error) => notify(err.message))
     onClose()
   }

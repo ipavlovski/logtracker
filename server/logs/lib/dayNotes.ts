@@ -72,3 +72,11 @@ export function appendDayNote(date: string, text: string): DayNoteDTO {
   const { content } = getDayNote(date)
   return setDayNote(date, content.trim() ? `${content.replace(/\n*$/, '')}\n${clean(text)}` : clean(text))
 }
+
+/** Takes text out of a day's notes, where it last stands; nothing when it is not there as given. */
+export function removeFromDayNote(date: string, text: string) {
+  const { content } = getDayNote(date)
+  const at = content.lastIndexOf(clean(text))
+  if (at < 0 || !clean(text)) return
+  setDayNote(date, `${content.slice(0, at).replace(/\n+$/, '')}\n${content.slice(at + clean(text).length).replace(/^\n+/, '')}`.trim())
+}

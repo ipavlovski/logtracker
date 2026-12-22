@@ -63,7 +63,7 @@ describe('tasks and progress', () => {
     expect((await req<{ items: ProgressItem[] }>('GET', '/api/progress?from=2026-10-02&to=2026-10-02')).items).toEqual([])
   })
 
-  it('attaches pasted pictures and videos to a task, serves them with ranges, and deletes their files with it', async () => {
+  it('attaches pasted pictures and videos to a task, serves them with ranges, and sweeps their files once they are deleted', async () => {
     const p = await req<ProjectDTO>('POST', '/api/projects', { title: 'Shed' })
     const t = await req<TaskDTO>('POST', '/api/tasks', { projectId: p.id, text: 'see screenshot' })
     expect(t.media).toEqual([])
@@ -80,10 +80,14 @@ describe('tasks and progress', () => {
     expect([part.status, part.headers.get('content-range'), await part.text()]).toEqual([206, 'bytes 2-5/10', '2345'])
 
     const dir = path.join(process.env.LOGTRACKER_DATA_DIR!, 'media', 'tasks')
+    // Deleting takes the row; the file stays (an undo may want it) until the sweep at the next start.
     await req('DELETE', `/api/tasks/media/${png.id}`)
+    expect(readdirSync(dir).sort()).toEqual([`${clip.id}.mp4`, `${png.id}.png`].sort())
+    expect((await import('./lib/taskMedia.ts')).sweepMedia()).toBe(1)
     expect(readdirSync(dir)).toEqual([`${clip.id}.mp4`])
     // Deleting the project deletes its tasks and their files.
     await req('DELETE', `/api/projects/${p.id}`)
+    expect((await import('./lib/taskMedia.ts')).sweepMedia()).toBe(1)
     expect(readdirSync(dir)).toEqual([])
     expect((await app.request(`/api/tasks/media/${clip.id}`)).status).toBe(404)
   })

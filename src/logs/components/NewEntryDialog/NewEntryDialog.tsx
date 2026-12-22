@@ -36,6 +36,7 @@ function Dialog({ defaults }: { defaults: NewEntryDefaults }) {
       title: title.trim(),
       content,
       afterEntryId: date === defaults.date ? defaults.afterEntryId : undefined,
+      filed: defaults.filed,
       // Filing goes on in the notes: the new entry is only shown.
       focus: defaults.filing ? 'flash' : 'node',
     }).then((entry) => entry && defaults.onCreated?.({ category: entry.category, tags: entry.tags }))

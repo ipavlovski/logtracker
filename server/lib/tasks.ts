@@ -5,7 +5,7 @@ import type { ProgressItem, ProgressNoteDTO, TaskDTO } from '../../shared/types.
 import { db } from '../db/client.ts'
 import { progressNotes, tasks } from '../db/schema.ts'
 import { projectRow } from './projects.ts'
-import { deleteMediaOf, mediaByTask } from './taskMedia.ts'
+import { mediaByTask } from './taskMedia.ts'
 import { notFound } from './validate.ts'
 
 // Tasks: each tagged with a project, listed in the order they were added. A task is done once ticked (doneAt); Progress shows, per project and
@@ -51,7 +51,6 @@ export function updateTask(id: string, patch: { text?: string; done?: boolean; d
 
 export function deleteTask(id: string) {
   taskRow(id)
-  deleteMediaOf([id])
   db.delete(tasks).where(eq(tasks.id, id)).run()
 }
 

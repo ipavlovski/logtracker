@@ -1,5 +1,5 @@
 import { asc, eq, inArray } from 'drizzle-orm'
-import { mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { newId } from '../../shared/id.ts'
 import type { TaskMediaDTO } from '../../shared/types.ts'
@@ -81,14 +81,23 @@ export function mediaFile(id: string): { path: string; mime: string; size: numbe
   }
 }
 
+// Deleting media removes its row only: undo (server/lib/undo.ts) can bring the row back, and the file must still be
+// there then. Files no row points to are removed at the next start (sweepMedia).
+
 export function deleteMedia(id: string) {
-  const r = db.select().from(taskMedia).where(eq(taskMedia.id, id)).get() ?? notFound('media')
-  db.delete(taskMedia).where(eq(taskMedia.id, id)).run()
-  rmSync(path.join(MEDIA_DIR, r.file), { force: true })
+  const res = db.delete(taskMedia).where(eq(taskMedia.id, id)).run()
+  if (!res.changes) notFound('media')
 }
 
-/** Deletes the files of these tasks' media (their rows go with the tasks). */
-export function deleteMediaOf(taskIds: string[]) {
-  if (!taskIds.length) return
-  for (const r of db.select({ file: taskMedia.file }).from(taskMedia).where(inArray(taskMedia.taskId, taskIds)).all()) rmSync(path.join(MEDIA_DIR, r.file), { force: true })
+/** Removes the files left behind by deleted media and tasks. Called once at start, when nothing can be undone. */
+export function sweepMedia(): number {
+  if (!existsSync(MEDIA_DIR)) return 0
+  const kept = new Set(db.select({ file: taskMedia.file }).from(taskMedia).all().map((r) => r.file))
+  let removed = 0
+  for (const f of readdirSync(MEDIA_DIR)) {
+    if (kept.has(f)) continue
+    rmSync(path.join(MEDIA_DIR, f), { force: true })
+    removed++
+  }
+  return removed
 }

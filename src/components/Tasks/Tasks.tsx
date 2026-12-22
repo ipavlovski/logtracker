@@ -69,7 +69,6 @@ export function Tasks() {
   }
 
   const removeMedia = (m: TaskMediaDTO) => {
-    if (!confirm(`Remove ${m.name} from the task?`)) return
     setLocal((l) => l?.map((t) => (t.id === m.taskId ? { ...t, media: t.media.filter((x) => x.id !== m.id) } : t)) ?? null)
     unwrap(api.tasks.media[':mediaId'].$delete({ param: { mediaId: m.id } })).then(() => emitChange('tasks'), fail)
   }
@@ -201,7 +200,7 @@ function TaskCard({ task, projects, focus, onFocused, onAdd, onPatch, onRemove, 
     e.preventDefault()
     onAttach(task.id, clip.files)
   }
-  const del = () => (text || task.media.length ? confirm(`Delete “${text || 'this task'}”?`) : true) && onRemove(task, false)
+  const del = () => onRemove(task, false)
   const project = projects.find((p) => p.id === task.projectId)
 
   return (

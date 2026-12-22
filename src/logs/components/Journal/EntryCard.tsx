@@ -59,7 +59,7 @@ export const EntryCard = memo(function EntryCard({ entry, focus, find, flashId, 
           <button
             title="Delete entry"
             onClick={() =>
-              (isEmpty || confirm(`Delete "${entry.title || 'untitled entry'}" and its ${entry.nodes.length} node(s)?`)) && day.deleteEntry(entry.id)
+              day.deleteEntry(entry.id)
             }
           >
             ×

@@ -17,6 +17,7 @@ import { Updates } from './components/Updates/Updates.tsx'
 import { SETTINGS_ICON, TAB_ICONS } from './icons.tsx'
 import { useStore } from './state/store.ts'
 import { TabActiveContext } from './state/tabActive.ts'
+import { inTextField, redo, undo } from './state/history.ts'
 import { dismissToast, openSettings, openShortcuts, openThemes, openTab, prefsStore, TAB_TITLES, TABS, uiStore, type TabId } from './state/ui.ts'
 import { updatesStore } from './state/updates.ts'
 import { useAppliedTheme } from './themes/state.ts'
@@ -53,13 +54,19 @@ export function App() {
   const [opened, setOpened] = useState<TabId[]>([tab])
   if (!opened.includes(tab)) setOpened([...opened, tab])
 
-  // Ctrl+1…9, 0 switch tabs; Ctrl+, opens Settings; Ctrl+/ lists the shortcuts; Ctrl+Shift+T picks a theme (keep
+  // Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y undo and redo in the open tab; Ctrl+1…9, 0 switch tabs; Ctrl+, opens Settings; Ctrl+/ lists the shortcuts; Ctrl+Shift+T picks a theme (keep
   // Shortcuts.tsx in step).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyT') {
         e.preventDefault()
         openThemes(!uiStore.get().themes)
+        return
+      }
+      // Undo and redo for the open tab; a text field keeps its own.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyZ' || e.code === 'KeyY') && !inTextField(e.target) && !document.querySelector('[aria-modal="true"]')) {
+        e.preventDefault()
+        void (e.code === 'KeyY' || e.shiftKey ? redo() : undo())
         return
       }
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return

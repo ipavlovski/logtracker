@@ -157,7 +157,7 @@ export function ChecklistManager({ onClose, startNew }: { onClose: () => void; s
 
   const remove = () =>
     run(async () => {
-      if (!draft?.id || !confirm(`Delete “${draft.title}” and everything ticked on it? Archiving hides it and keeps its history.`)) return
+      if (!draft?.id) return
       await unwrap(api.checklists[':id'].$delete({ param: { id: draft.id } }))
       const all = await load()
       const next = all.find((c) => !c.archived) ?? all[0]

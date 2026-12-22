@@ -171,7 +171,7 @@ export const tasks = sqliteTable(
 )
 
 // Pictures and videos attached to a task (pasted into the Tasks tab). The file is media/tasks/<file> in the data
-// folder; server/lib/taskMedia.ts deletes it with its row.
+// folder; server/lib/taskMedia.ts removes it at the start after its row went.
 export const taskMedia = sqliteTable(
   'task_media',
   {

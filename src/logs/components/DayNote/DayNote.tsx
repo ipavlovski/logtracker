@@ -78,6 +78,7 @@ export function DayNote({ date }: { date: string }) {
       tags: last?.tags ?? [],
       ...splitFiled(text),
       filing: true,
+      filed: { date, text },
       onCreated: (made) => {
         lastFiled = { date, ...made }
         if (!session.removeFiled(range.from, range.to, text)) notify('The entry was made, but its text is no longer in the notes as it was: take it out by hand.')

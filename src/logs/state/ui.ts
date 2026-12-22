@@ -13,6 +13,8 @@ export interface NewEntryDefaults {
   content?: string
   /** The text comes out of the day's notes: the dialog says so, and `onCreated` takes it out once the entry exists. */
   filing?: boolean
+  /** With `filing`: the text taken from the notes of `date`, so that undoing the entry can put it back. */
+  filed?: { date: string; text: string }
   onCreated?: (made: { category: string | null; tags: string[] }) => void
 }
 

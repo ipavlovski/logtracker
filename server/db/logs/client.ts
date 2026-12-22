@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { applyPendingRestore } from '../backup.ts'
 import { DATA_DIR, DB_DIR, ROOT } from '../paths.ts'
+import { installUndo } from '../../lib/undo.ts'
 import { openContentDb, openEventsDb } from './open.ts'
 
 export { DATA_DIR, DB_DIR, ROOT }
@@ -16,6 +17,20 @@ applyPendingRestore(DATA_DIR)
 
 export const db = openContentDb(DB_DIR)
 export const eventsDb = openEventsDb(DB_DIR)
+// Changes made from the window can be undone (server/lib/undo.ts): entries, nodes, images, tags and categories. A
+// day's notes are not (their editor has its own history); each row's journal day is noted, for the markdown mirror.
+const dayOfEntry = (id: string) => `(SELECT date FROM entries WHERE id = ${id})`
+installUndo({
+  name: 'content',
+  sqlite: db.$client,
+  skip: ['day_notes'],
+  dateOf: {
+    entries: (r) => `${r}.date`,
+    nodes: (r) => dayOfEntry(`${r}.entry_id`),
+    entry_tags: (r) => dayOfEntry(`${r}.entry_id`),
+    images: (r) => `(SELECT e.date FROM nodes n JOIN entries e ON e.id = n.entry_id WHERE n.id = ${r}.node_id)`,
+  },
+})
 
 /** Closes both databases (before quitting, or before an update replaces the app). */
 export function closeDbs() {

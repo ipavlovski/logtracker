@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { useCallback, useMemo, useRef, useState, type CSSProperties, type MouseEvent, useEffect } from 'react'
 import { itemDone, itemTotal, listProgress, SOURCE_LABELS, type ChecklistDayDTO, type ChecklistDayItem } from '../../../shared/checklists.ts'
 import { formatJournalDate, shiftDate, today, weekday } from '../../../shared/dates.ts'
 import { api, unwrap } from '../../api.ts'
 import { useFetch, useTicker } from '../../hooks/useFetch.ts'
+import { useHistoryTick } from '../../state/history.ts'
 import { bumpChecklists, checklistsVersion, writeMark } from '../../state/checklists.ts'
 import { useProjects } from '../../state/projects.ts'
 import { useStore } from '../../state/store.ts'
@@ -49,6 +50,9 @@ function ChecklistsSection({ tick }: { tick: number }) {
   // Counts set here, until the page is reloaded: they stay put while a refetch is on its way.
   const [local, setLocal] = useState(() => new Map<string, number>())
   const [error, setError] = useState<string>()
+  // After an undo or redo the server's counts are the truth again.
+  const history = useHistoryTick()
+  useEffect(() => setLocal(new Map()), [history])
 
   const days = useFetch(`checklist-days|${from}|${end}|${version}|${tick}`, (signal) => unwrap(api.checklists.days.$get({ query: { from, to: end } }, { init: { signal } })))
   const all = useFetch(`checklists|${version}`, (signal) => unwrap(api.checklists.$get({}, { init: { signal } })))

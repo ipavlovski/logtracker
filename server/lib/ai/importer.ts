@@ -7,6 +7,7 @@ import type { AiChatDTO, AiPrompt, ChatSource, DayCount, ImportCounts, ImportRep
 import { db } from '../../db/client.ts'
 import { aiChats } from '../../db/schema.ts'
 import { runJob } from '../jobs/run.ts'
+import { noUndo } from '../undo.ts'
 import { isZip } from '../zip.ts'
 import { listAntigravity, parseAntigravity } from '@logtracker/ai-sources/antigravity.ts'
 import { oneLine, type ParsedChat } from '@logtracker/ai-sources/chat.ts'
@@ -56,7 +57,10 @@ export function aiLibUrl(id: string) {
   return `${AI_LIB_URL}/?chat=${encodeURIComponent(id)}`
 }
 
-export function upsertChat(p: ParsedChat, stamp: string | null = null): Outcome {
+/** Scans and imports are not the user's change, whatever undo step happens to be open. */
+export const upsertChat = (p: ParsedChat, stamp: string | null = null): Outcome => noUndo(() => upsertChatRow(p, stamp))
+
+function upsertChatRow(p: ParsedChat, stamp: string | null): Outcome {
   const prompts = p.messages.filter((m) => m.role === 'user')
   if (!prompts.length) return 'skipped'
   const id = `${p.source}:${p.externalId}`

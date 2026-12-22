@@ -18,6 +18,7 @@ export async function createEntry(opts: NewEntryDefaults & { title?: string; con
           ...(opts.category ? { category: opts.category } : {}),
           ...(opts.afterEntryId ? { afterEntryId: opts.afterEntryId } : {}),
           ...(opts.content ? { nodes: [{ content: opts.content }] } : {}),
+          ...(opts.filed ? { filed: opts.filed } : {}),
         },
       }),
     )

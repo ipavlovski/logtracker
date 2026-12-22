@@ -138,7 +138,7 @@ export function Comms() {
                         <ProjectTag value={m.projectId} onChange={(id) => assignProject('message', [m.id], id).then(reload, (err: Error) => notify(err.message))} />
                       </td>
                       <td>
-                        <button className={styles.del} onClick={() => confirm('Delete this?') && unwrap(api.comms.messages[':id'].$delete({ param: { id: m.id } })).then(reload)} aria-label="Delete">
+                        <button className={styles.del} onClick={() => unwrap(api.comms.messages[':id'].$delete({ param: { id: m.id } })).then(reload)} aria-label="Delete">
                           ×
                         </button>
                       </td>

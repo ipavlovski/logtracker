@@ -110,7 +110,7 @@ export function QueryView({ tabKey, query, find }: { tabKey: string; query: Quer
     )
   }
   const deleteSelection = () => {
-    if (!sel.size || !confirm(`Permanently delete ${sel.size} selected item(s)?`)) return
+    if (!sel.size) return
     unwrap(api['bulk-delete'].$post({ json: selection() })).then(
       () => {
         setSel(new Set())

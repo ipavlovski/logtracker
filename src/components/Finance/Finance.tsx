@@ -206,7 +206,7 @@ function TxRow({ tx, onChanged }: { tx: TransactionDTO; onChanged: () => void })
       </td>
       <td className={`${tab.num} ${tx.amount < 0 ? tab.neg : tab.pos}`}>{money(tx.amount)}</td>
       <td className={tab.row}>
-        <button onClick={() => confirm('Delete this transaction?') && unwrap(api.finance.transactions[':id'].$delete({ param: { id: tx.id } })).then(onChanged, fail)} aria-label="Delete">
+        <button onClick={() => unwrap(api.finance.transactions[':id'].$delete({ param: { id: tx.id } })).then(onChanged, fail)} aria-label="Delete">
           ×
         </button>
       </td>
@@ -281,7 +281,7 @@ function Scheduled({ list, accounts, onChanged }: { list: ScheduledPaymentDTO[];
               <button onClick={() => unwrap(api.finance.scheduled[':id'].paid.$post({ param: { id: s.id }, json: {} })).then(onChanged, fail)} title="Log it as paid today and move to the next due date">
                 paid
               </button>
-              <button onClick={() => confirm(`Stop tracking ${s.payee}?`) && unwrap(api.finance.scheduled[':id'].$delete({ param: { id: s.id } })).then(onChanged, fail)} aria-label="Delete">
+              <button onClick={() => unwrap(api.finance.scheduled[':id'].$delete({ param: { id: s.id } })).then(onChanged, fail)} aria-label="Delete">
                 ×
               </button>
             </span>
@@ -340,7 +340,7 @@ function Accounts({ list, onChanged }: { list: AccountDTO[]; onChanged: () => vo
             <span className={styles.payee}>{a.name}</span>
             <span className={tab.muted}>{a.currency}</span>
             <span className={tab.row}>
-              <button onClick={() => confirm(`Delete the account ${a.name}? Its transactions are kept.`) && unwrap(api.finance.accounts[':id'].$delete({ param: { id: a.id } })).then(onChanged, fail)} aria-label="Delete">
+              <button onClick={() => unwrap(api.finance.accounts[':id'].$delete({ param: { id: a.id } })).then(onChanged, fail)} aria-label="Delete">
                 ×
               </button>
             </span>

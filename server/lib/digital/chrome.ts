@@ -6,6 +6,7 @@ import { db } from '../../db/client.ts'
 import { webVisits } from '../../db/schema.ts'
 import { homes } from '@logtracker/ai-sources/sources.ts'
 import { runJob } from '../jobs/run.ts'
+import { noUndo } from '../undo.ts'
 import { getSetting, setSetting } from '../settings.ts'
 import { addChromeWatches } from './youtube.ts'
 
@@ -55,12 +56,15 @@ async function doScan(files: HistoryFile[]): Promise<ScanReport> {
       const after = getSetting<number>(lastKey(profile), 0)
       const visits = await runJob('readChromeVisits', file, after)
       if (!visits.length) continue
-      db.transaction(() => {
-        for (const v of visits)
-          report.added += db.insert(webVisits).values({ profile, chromeVisitId: v.visitId, at: v.at, title: v.title, url: v.url }).onConflictDoNothing().run().changes
-        setSetting(lastKey(profile), visits.at(-1)!.visitId)
+      // Not the user's change, whatever undo step happens to be open.
+      noUndo(() => {
+        db.transaction(() => {
+          for (const v of visits)
+            report.added += db.insert(webVisits).values({ profile, chromeVisitId: v.visitId, at: v.at, title: v.title, url: v.url }).onConflictDoNothing().run().changes
+          setSetting(lastKey(profile), visits.at(-1)!.visitId)
+        })
+        addChromeWatches(visits)
       })
-      addChromeWatches(visits)
     } catch (err) {
       report.errors.push(`${profile}: ${(err as Error).message}`)
     }

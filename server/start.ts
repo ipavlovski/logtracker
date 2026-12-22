@@ -16,6 +16,7 @@ import { fillChannels } from './lib/digital/youtube.ts'
 import { autoReady, importNew } from './lib/gps/drive.ts'
 import { scanGps } from './lib/gps/scan.ts'
 import { stopJobs } from './lib/jobs/run.ts'
+import { sweepMedia } from './lib/taskMedia.ts'
 import { allowDevOrigins } from './lib/guard.ts'
 import { openDatabases } from './routes/backups.ts'
 import { adoptPages } from './logs/lib/captures.ts'
@@ -73,6 +74,9 @@ export function startServer({ port, staticDir, idleSeconds, claudeWeb, secrets, 
   // Logs: the markdown mirror is derived from the database, rebuilt when it is missing (e.g. after a data import) or
   // older; bookmarks of a site that has a handler since (a Marketplace listing) become what the handler makes them.
   refreshMirror(() => [...logsDb.selectDistinct({ date: entries.date }).from(entries).all(), ...logsDb.select({ date: dayNotes.date }).from(dayNotes).all()].map((d) => d.date))
+  // Files of task media deleted in an earlier run: nothing can undo those deletes any more.
+  const swept = sweepMedia()
+  if (swept) console.log(`tasks: ${swept} file(s) of deleted media removed`)
   const adopted = adoptPages()
   if (adopted) console.log(`bookmarks: ${adopted} page(s) taken by their site's handler`)
 
