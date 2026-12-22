@@ -28,7 +28,6 @@
     "test": "vitest run",
     "test:all": "vitest run && pnpm -r --filter \"./apps/*\" --filter \"./packages/*\" test",
     "lint": "eslint .",
-    "format": "prettier --write",
     "typecheck": "tsc --noEmit",
     "typecheck:all": "tsc --noEmit && pnpm -r --filter \"./apps/*\" --filter \"./packages/*\" typecheck"
   },
@@ -70,7 +69,6 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.1",
     "maplibre-gl": "^5.24.0",
-    "prettier": "^3.10.3",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "tsx": "^4.23.15",

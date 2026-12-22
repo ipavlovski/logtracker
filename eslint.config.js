@@ -3,8 +3,8 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
-// The desktop app's lint (pnpm lint): correctness rules only. How the code is laid out is not linted (see
-// .prettierrc.json for the style). apps/ and packages/ have their own tooling.
+// The desktop app's lint (pnpm lint): correctness rules only. How the code is laid out is not linted.
+// apps/ and packages/ have their own tooling.
 export default tseslint.config(
   { ignores: ['node_modules', '.ds-sync', 'dist', 'dist-electron', 'release', 'release-dev', 'build', 'data', 'vendor', 'ds-bundle', 'apps', 'packages', 'docs', 'ops', 'extension/vendor', '**/*.min.js'] },
   js.configs.recommended,
