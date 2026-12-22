@@ -1,7 +1,9 @@
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { logger } from 'hono/logger'
+import { localOnly } from './lib/guard.ts'
 import { activityRoutes } from './routes/activity.ts'
+import { backupRoutes } from './routes/backups.ts'
 import { calendarRoutes } from './routes/calendar.ts'
 import { checklistRoutes } from './routes/checklists.ts'
 import { commsRoutes } from './routes/comms.ts'
@@ -13,6 +15,8 @@ import { projectRoutes } from './routes/projects.ts'
 import { taskRoutes } from './routes/tasks.ts'
 
 export const app = new Hono()
+// Before everything else: only this machine's own programs and pages get in (server/lib/guard.ts).
+app.use('*', localOnly)
 if (process.env.NODE_ENV !== 'test') app.use('/api/*', logger())
 
 app.onError((err, c) => {
@@ -31,6 +35,7 @@ const routes = app
   .route('/api', financeRoutes)
   .route('/api', commsRoutes)
   .route('/api', digitalRoutes)
+  .route('/api', backupRoutes)
   .route('/api/logs', logsRoutes)
 export type AppType = typeof routes
 

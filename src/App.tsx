@@ -6,6 +6,7 @@ import { Checklists } from './components/Checklists/Checklists.tsx'
 import { Comms } from './components/Comms/Comms.tsx'
 import { Dashboard } from './components/Dashboard/Dashboard.tsx'
 import { Digital } from './components/Digital/Digital.tsx'
+import { ErrorBoundary } from './components/ErrorBoundary/ErrorBoundary.tsx'
 import { Finance } from './components/Finance/Finance.tsx'
 import { Logs, LogsTools } from './logs/Logs.tsx'
 import { Settings } from './components/Settings/Settings.tsx'
@@ -96,9 +97,11 @@ export function App() {
         <SettingsButton />
       </header>
       <main className={styles.main}>
-        <Suspense fallback={null}>
-          <View key={tab} />
-        </Suspense>
+        <ErrorBoundary key={tab} name={TAB_TITLES[tab]}>
+          <Suspense fallback={null}>
+            <View />
+          </Suspense>
+        </ErrorBoundary>
       </main>
       <Settings />
       <Shortcuts />

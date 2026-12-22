@@ -1,0 +1,22 @@
+# Type-checks and tests every push and pull request: the desktop app and the workspace's apps and packages.
+# (The release workflow runs the desktop app's tests again on Windows before it builds the installer.)
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4 # the version is package.json's packageManager
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck:all
+      - run: pnpm test:all

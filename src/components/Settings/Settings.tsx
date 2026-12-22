@@ -1,8 +1,9 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import type { TrayPrefs } from '../../../shared/desktop.ts'
-import type { ProjectDTO } from '../../../shared/types.ts'
+import type { BackupDTO, ProjectDTO } from '../../../shared/types.ts'
 import { versionLabel } from '../../../shared/versions.ts'
 import { api, unwrap } from '../../api.ts'
+import { useFetch } from '../../hooks/useFetch.ts'
 import { emitChange } from '../../state/bus.ts'
 import { PALETTE, projectColor, useProjects } from '../../state/projects.ts'
 import { useStore } from '../../state/store.ts'
@@ -11,7 +12,8 @@ import { openUpdates, updatesStore } from '../../state/updates.ts'
 import { Modal } from '../Modal/Modal.tsx'
 import styles from './Settings.module.css'
 
-// The Settings window: projects, appearance, the tray app (start with Windows, recording), the data folder and updates.
+// The Settings window: projects, appearance, the tray app (start with Windows, recording), the data folder, backups
+// and updates.
 
 export function Settings() {
   const open = useStore(uiStore, (s) => s.settings)
@@ -33,6 +35,7 @@ function SettingsWindow() {
         <article className={styles.content}>
           <ProjectsGroup />
           {window.desktop && <DesktopGroups />}
+          <BackupsGroup />
           <Group title="Appearance">
             <Row label="Theme">
               <div className={styles.segmented} role="radiogroup" aria-label="Theme">
@@ -45,7 +48,7 @@ function SettingsWindow() {
             </Row>
           </Group>
           <Group title="Keyboard">
-            <p className={styles.note}>Ctrl+1 … Ctrl+9 switch tabs; Ctrl+, opens Settings; Ctrl+W closes the window to the tray.</p>
+            <p className={styles.note}>Ctrl+1 … Ctrl+9 and Ctrl+0 switch tabs; Ctrl+, opens Settings; Ctrl+/ lists every shortcut.</p>
           </Group>
         </article>
       </div>
@@ -148,6 +151,9 @@ function DesktopGroups() {
         <Row label="Data folder" hint={app?.dataDir}>
           <button onClick={() => void desktop.showDataFolder()}>Show</button>
         </Row>
+        <Row label="Log file" hint="What the app did in the background: imports, scans, errors.">
+          <button onClick={() => void desktop.showLogFile()}>Show</button>
+        </Row>
       </Group>
       <Group title="Updates">
         <Row label={app ? `Installed ${versionLabel(app.version)}${app.channel === 'dev' ? ' · LogtrackerDev' : ''}` : 'Installed version'} hint={pending ? 'An update is downloading or ready.' : undefined}>
@@ -163,6 +169,63 @@ function DesktopGroups() {
         </Row>
       </Group>
     </>
+  )
+}
+
+const REASON: Record<BackupDTO['reason'], string> = { manual: 'made by hand', daily: 'daily', 'before-update': 'before an update', 'before-restore': 'before a restore' }
+const megabytes = (bytes: number) => `${(bytes / 1_048_576).toFixed(bytes < 10_485_760 ? 1 : 0)} MB`
+const when = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+/** Backups of the databases: made daily and before each update's migrations; any can be put back (at a restart). */
+function BackupsGroup() {
+  const [bump, setBump] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [all, setAll] = useState(false)
+  const { data, error } = useFetch(`backups|${bump}`, (signal) => unwrap(api.backups.$get({}, { init: { signal } })))
+  const reload = () => setBump((n) => n + 1)
+  const fail = (err: Error) => notify(err.message)
+  const backUp = () => {
+    setBusy(true)
+    unwrap(api.backups.$post())
+      .then(reload, fail)
+      .finally(() => setBusy(false))
+  }
+  const restore = (b: BackupDTO) => {
+    if (!confirm(`Restore the backup of ${when(b.createdAt)}?\n\nEverything entered since then is replaced by the backup. The databases as they are now are kept as a "before a restore" backup, so this can be reversed.`)) return
+    unwrap(api.backups[':name'].restore.$post({ param: { name: b.name } })).then(() => (window.desktop ? void window.desktop.restart() : reload()), fail)
+  }
+  const cancel = () => unwrap(api.backups.restore.$delete()).then(reload, fail)
+  const backups = data?.backups ?? []
+  const shown = all ? backups : backups.slice(0, 5)
+
+  return (
+    <Group title="Backups">
+      <p className={styles.note}>
+        The databases are copied once a day and before an update changes them; the newest 14 of those are kept. Pasted images, videos and GPS files are not part of a backup.
+      </p>
+      {error && <p className={styles.note}>{error.message}</p>}
+      {data?.restoring && (
+        <Row label="A restore is waiting" hint={`${data.restoring} replaces the databases the next time the app starts.`}>
+          <button onClick={cancel}>Cancel</button>
+        </Row>
+      )}
+      {shown.map((b) => (
+        <Row key={b.name} label={when(b.createdAt)} hint={`${REASON[b.reason]} · ${megabytes(b.size)}`}>
+          <button onClick={() => restore(b)}>Restore…</button>
+        </Row>
+      ))}
+      {data && !backups.length && <p className={styles.note}>No backups yet.</p>}
+      <div className={styles.row}>
+        <div />
+        <span className={styles.projectTools}>
+          {backups.length > 5 && <button onClick={() => setAll((v) => !v)}>{all ? 'Show fewer' : `Show all ${backups.length}`}</button>}
+          {window.desktop && <button onClick={() => void window.desktop!.showDataFolder('backups')}>Open folder</button>}
+          <button onClick={backUp} disabled={busy}>
+            {busy ? 'Backing up…' : 'Back up now'}
+          </button>
+        </span>
+      </div>
+    </Group>
   )
 }
 

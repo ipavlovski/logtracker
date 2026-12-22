@@ -62,8 +62,12 @@ export interface DesktopApi {
   onUpdate(cb: (s: UpdateStatus) => void): () => void
   trayPrefs(): Promise<TrayPrefs>
   setTrayPrefs(prefs: Partial<TrayPrefs>): Promise<TrayPrefs>
-  /** Shows the data folder in Explorer. */
-  showDataFolder(): Promise<void>
+  /** Shows the data folder in Explorer, or its backups folder. */
+  showDataFolder(sub?: 'backups'): Promise<void>
+  /** Quits and starts the app again (a restored backup moves in at start). */
+  restart(): Promise<void>
+  /** Shows the app's log file in Explorer. */
+  showLogFile(): Promise<void>
   /** Opens claude.ai's sign-in for live chat sync; true once signed in, false if the window was closed first. */
   connectClaude(): Promise<boolean>
   /** Signs the app out of claude.ai. */

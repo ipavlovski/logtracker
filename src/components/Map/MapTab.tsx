@@ -117,10 +117,12 @@ function Day({ day, theme, onChange }: { day: GpsDayDTO; theme: Theme; onChange:
     else setSel({ anchor: i, focus: i })
   }
 
-  const rename = (placeId: string) => {
-    const next = prompt('Name this place', name(placeId))
-    if (next === null) return
-    unwrap(api.gps.places[':id'].$patch({ param: { id: placeId }, json: { name: next } })).then(onChange, (err: Error) => notify(err.message))
+  // The row whose place name is being edited in place (Enter or leaving the field saves, Esc cancels).
+  const [renaming, setRenaming] = useState<number | null>(null)
+  const rename = (placeId: string, next: string) => {
+    setRenaming(null)
+    if (next.trim() === name(placeId)) return
+    unwrap(api.gps.places[':id'].$patch({ param: { id: placeId }, json: { name: next.trim() } })).then(onChange, (err: Error) => notify(err.message))
   }
   const setHomebase = (placeId: string | null) =>
     unwrap(api.gps.day[':date'].homebase.$put({ param: { date: day.date }, json: { placeId } })).then(onChange, (err: Error) => notify(err.message))
@@ -238,9 +240,29 @@ function Day({ day, theme, onChange }: { day: GpsDayDTO; theme: Theme; onChange:
               <td>
                 {isStay(s.kind) && s.placeId ? (
                   <>
-                    <button className={styles.place} onClick={(e) => (e.stopPropagation(), rename(s.placeId!))} title="Name this place">
-                      {name(s.placeId)}
-                    </button>
+                    {renaming === i ? (
+                      <input
+                        className={styles.placeInput}
+                        autoFocus
+                        defaultValue={name(s.placeId)}
+                        aria-label="Place name"
+                        onFocus={(e) => e.target.select()}
+                        onClick={(e) => e.stopPropagation()}
+                        onBlur={(e) => rename(s.placeId!, e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') e.currentTarget.blur()
+                          if (e.key === 'Escape') {
+                            // Back to the name it had, in case leaving the field still reports a blur.
+                            e.currentTarget.value = name(s.placeId)
+                            setRenaming(null)
+                          }
+                        }}
+                      />
+                    ) : (
+                      <button className={styles.place} onClick={(e) => (e.stopPropagation(), setRenaming(i))} title="Name this place">
+                        {name(s.placeId)}
+                      </button>
+                    )}
                     {s.kind === 'B' && (
                       <button
                         className={`${styles.link} ${styles.rowAction}`}

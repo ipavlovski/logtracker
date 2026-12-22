@@ -3,16 +3,20 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import type { Context } from 'hono'
 import path from 'node:path'
 import { app } from './app.ts'
-import { closeDb, db } from './db/client.ts'
+import { createBackup, dailyBackupDue } from './db/backup.ts'
+import { closeDb, DATA_DIR, db } from './db/client.ts'
 import { closeDbs as closeLogsDbs, db as logsDb } from './db/logs/client.ts'
 import { dayNotes, entries } from './db/logs/content-schema.ts'
 import { startRecorder, stopRecorder, type ActivityRecorder } from './lib/activity.ts'
 import { scanLocal } from './lib/ai/importer.ts'
 import { setClaudeWeb, type ClaudeWebClient } from './lib/ai/claudeWeb.ts'
 import { scanChrome } from './lib/digital/chrome.ts'
+import { setSecretBox, type SecretBox } from './lib/gdrive/auth.ts'
 import { fillChannels } from './lib/digital/youtube.ts'
 import { autoReady, importNew } from './lib/gps/drive.ts'
 import { scanGps } from './lib/gps/scan.ts'
+import { allowDevOrigins } from './lib/guard.ts'
+import { openDatabases } from './routes/backups.ts'
 import { adoptPages } from './logs/lib/captures.ts'
 import { flushJournalFiles, refreshMirror } from './logs/lib/journalFiles.ts'
 
@@ -23,6 +27,8 @@ import { flushJournalFiles, refreshMirror } from './logs/lib/journalFiles.ts'
 const GPS_DRIVE_SYNC_MS = 30 * 60_000
 // Chrome history and AI chats: the digital activity tab should be close to current whenever it's opened.
 const DIGITAL_SYNC_MS = 15 * 60_000
+// How often to look whether the daily backup is due.
+const BACKUP_CHECK_MS = 60 * 60_000
 
 export interface StartOptions {
   port: number
@@ -32,6 +38,8 @@ export interface StartOptions {
   idleSeconds?: () => number
   /** The claude.ai session the desktop app signs in to; given, the AI scan syncs claude.ai chats. */
   claudeWeb?: ClaudeWebClient
+  /** Encrypts the Google Drive login on disk (the desktop app: Electron's safeStorage). */
+  secrets?: SecretBox
   /** Off for tests: no background imports. */
   background?: boolean
 }
@@ -46,8 +54,11 @@ export interface RunningServer {
 
 const warn = (what: string) => (err: Error) => console.warn(`${what}: ${err.message}`)
 
-export function startServer({ port, staticDir, idleSeconds, claudeWeb, background = true }: StartOptions): Promise<RunningServer> {
+export function startServer({ port, staticDir, idleSeconds, claudeWeb, secrets, background = true }: StartOptions): Promise<RunningServer> {
   setClaudeWeb(claudeWeb)
+  setSecretBox(secrets)
+  // Serving the built app, its page is the only one that may call the API; otherwise Vite's dev page may too.
+  allowDevOrigins(!staticDir)
   if (staticDir) {
     const root = path.relative(process.cwd(), staticDir)
     // Built files under static/ have content hashes in their names, so they never change. Everything else (the
@@ -91,6 +102,13 @@ export function startServer({ port, staticDir, idleSeconds, claudeWeb, backgroun
         .catch(warn('chrome history'))
       scanLocal().catch(warn('ai scan'))
     }
+    // A backup of the databases once a day (server/db/backup.ts); the app usually runs for days.
+    const backupTick = () => {
+      if (dailyBackupDue(DATA_DIR)) createBackup(DATA_DIR, openDatabases(), 'daily').then((b) => console.log(`backup: ${b.name}`), warn('backup'))
+    }
+    setTimeout(backupTick, 60_000).unref()
+    every(BACKUP_CHECK_MS, backupTick)
+
     // A moment after start, so the window comes up first.
     setTimeout(digitalTick, 10_000).unref()
     every(DIGITAL_SYNC_MS, digitalTick)

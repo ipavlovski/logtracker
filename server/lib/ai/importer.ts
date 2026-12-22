@@ -211,11 +211,11 @@ async function doScan(): Promise<ImportReport> {
   for (const root of antigravityRoots()) {
     try {
       const convs = listAntigravity(root)
-      const seen = storedStamps(convs.map((c) => `antigravity:${c.id}`))
+      const seen = storedStamps(convs.map((c) => `gemini-code:${c.id}`))
       for (const c of convs) {
         try {
           const stamp = `${stampOf(c.file)}:${c.title}`
-          if (seen.get(`antigravity:${c.id}`) === stamp) {
+          if (seen.get(`gemini-code:${c.id}`) === stamp) {
             tally(report, 'gemini-code', 'unchanged')
             continue
           }
@@ -252,10 +252,10 @@ async function syncClaudeWeb(report: ImportReport) {
     return fail(report, 'claude-chat', 'claude.ai', err)
   }
   if (!listed) return
-  const known = storedStamps(listed.list.map((c) => `claude:${c.uuid}`))
+  const known = storedStamps(listed.list.map((c) => `claude-chat:${c.uuid}`))
   for (const c of listed.list) {
     const stamp = `${LIVE_STAMP}v${CLAUDE_RENDER_VERSION}:${c.updatedAt}`
-    if (c.updatedAt && known.get(`claude:${c.uuid}`) === stamp) {
+    if (c.updatedAt && known.get(`claude-chat:${c.uuid}`) === stamp) {
       tally(report, 'claude-chat', 'unchanged')
       continue
     }

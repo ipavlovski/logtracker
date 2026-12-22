@@ -171,7 +171,8 @@ function EventEditor({ initial, onClose, onSaved }: { initial: EventDTO | { date
   const [title, setTitle] = useState(existing?.title ?? '')
   const [allDay, setAllDay] = useState(existing?.allDay ?? false)
   const [start, setStart] = useState(localInput(startDefault))
-  const [end, setEnd] = useState(localInput(existing ? existing.endAt : startDefault + 3_600_000))
+  // An all-day event ends at the midnight after its last day: shown as that last day (save adds the day back).
+  const [end, setEnd] = useState(localInput(existing ? existing.endAt - (existing.allDay ? 1 : 0) : startDefault + 3_600_000))
   const [location, setLocation] = useState(existing?.location ?? '')
   const [notes, setNotes] = useState(existing?.notes ?? '')
   const [recurrence, setRecurrence] = useState<Recurrence>(existing?.recurrence ?? 'none')

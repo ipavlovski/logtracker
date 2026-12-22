@@ -4,6 +4,7 @@ import { SOURCE_LABEL, type AiChatDTO, type ChatSource, type ImportReport } from
 import { api, unwrap } from '../../api.ts'
 import { useDebounced, useFetch } from '../../hooks/useFetch.ts'
 import { useRevision } from '../../state/bus.ts'
+import { openDay, useDay } from '../../state/day.ts'
 import { assignProject } from '../../state/projects.ts'
 import { persistedStore, useStore } from '../../state/store.ts'
 import { notify } from '../../state/ui.ts'
@@ -26,6 +27,12 @@ const viewStore = persistedStore<{ view: View; prompts: boolean }>('digital.v1',
   return { view: v === 'youtube' || v === 'ai' ? v : 'chrome', prompts: o?.prompts !== false }
 })
 
+/** Opens the tab on one of its lists and a day (a click on a Dashboard heatmap). */
+export function openDigital(view: View, date: string) {
+  viewStore.set((s) => ({ ...s, view }))
+  openDay(date, 'digital')
+}
+
 const clock = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 const midnight = (date: string) => new Date(date + 'T00:00:00').getTime()
 const fail = (err: Error) => notify(err.message)
@@ -33,7 +40,8 @@ const fail = (err: Error) => notify(err.message)
 export function Digital() {
   const view = useStore(viewStore, (s) => s.view)
   const showPrompts = useStore(viewStore, (s) => s.prompts)
-  const [day, setDay] = useState(today())
+  // The day shared with the other day tabs, so a day picked on the Dashboard (or in Activity) is the one shown.
+  const [day, setDay] = useDay()
   const [span, setSpan] = useState<1 | 7>(1)
   const [q, setQ] = useState('')
   const query = useDebounced(q, 250)

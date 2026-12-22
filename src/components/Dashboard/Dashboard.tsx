@@ -8,6 +8,7 @@ import { groupProgress, sortProjects } from '../../progress.ts'
 import { openDay } from '../../state/day.ts'
 import { projectColor, useProjects } from '../../state/projects.ts'
 import { openTab } from '../../state/ui.ts'
+import { openDigital } from '../Digital/Digital.tsx'
 import { Heatmap } from '../Heatmap/Heatmap.tsx'
 import { duration, km } from '../Map/kinds.ts'
 import styles from './Dashboard.module.css'
@@ -132,7 +133,6 @@ function Heatmaps({ end, tick }: { end: string; tick: number }) {
   const promptCounts = useMemo(() => countMap(prompts.data?.days), [prompts.data])
   const pageCounts = useMemo(() => countMap(pages.data?.days), [pages.data])
   const videoCounts = useMemo(() => countMap(videos.data?.days), [videos.data])
-  const toDigital = () => openTab('digital')
 
   return (
     <>
@@ -140,21 +140,21 @@ function Heatmaps({ end, tick }: { end: string; tick: number }) {
         {prompts.error ? (
           <p className={styles.error}>AI prompts: {prompts.error.message}</p>
         ) : (
-          <Heatmap title="AI prompts" tone="pink" counts={promptCounts} end={end} describe={(n) => plural(n, 'prompt')} onSelect={toDigital} hint="Hover a day; click for the AI history" />
+          <Heatmap title="AI prompts" tone="pink" counts={promptCounts} end={end} describe={(n) => plural(n, 'prompt')} onSelect={(date) => openDigital('ai', date)} hint="Hover a day; click for the AI history" />
         )}
       </section>
       <section className={styles.card}>
         {pages.error ? (
           <p className={styles.error}>Web pages: {pages.error.message}</p>
         ) : (
-          <Heatmap title="Web pages" tone="green" counts={pageCounts} end={end} describe={(n) => plural(n, 'page')} onSelect={toDigital} hint="Hover a day; click for the Chrome history" />
+          <Heatmap title="Web pages" tone="green" counts={pageCounts} end={end} describe={(n) => plural(n, 'page')} onSelect={(date) => openDigital('chrome', date)} hint="Hover a day; click for the Chrome history" />
         )}
       </section>
       <section className={styles.card}>
         {videos.error ? (
           <p className={styles.error}>YouTube: {videos.error.message}</p>
         ) : (
-          <Heatmap title="YouTube videos" tone="pink" counts={videoCounts} end={end} describe={(n) => plural(n, 'video')} onSelect={toDigital} hint="Hover a day; click for the YouTube history" />
+          <Heatmap title="YouTube videos" tone="pink" counts={videoCounts} end={end} describe={(n) => plural(n, 'video')} onSelect={(date) => openDigital('youtube', date)} hint="Hover a day; click for the YouTube history" />
         )}
       </section>
     </>

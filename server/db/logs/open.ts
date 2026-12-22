@@ -3,6 +3,7 @@ import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
+import { backupBeforeMigrating } from '../backup.ts'
 import { migrationsDir, ROOT } from '../paths.ts'
 import * as contentSchema from './content-schema.ts'
 import * as eventsSchema from './events-schema.ts'
@@ -21,13 +22,17 @@ function openSqlite(file: string) {
 }
 
 export function openContentDb(dbDir: string) {
-  const db = drizzle(openSqlite(path.join(dbDir, 'content.db')), { schema: contentSchema })
+  const sqlite = openSqlite(path.join(dbDir, 'content.db'))
+  backupBeforeMigrating(sqlite, 'content', dbDir)
+  const db = drizzle(sqlite, { schema: contentSchema })
   migrate(db, { migrationsFolder: migrationsDir('content') })
   return db
 }
 
 export function openEventsDb(dbDir: string) {
-  const db = drizzle(openSqlite(path.join(dbDir, 'events.db')), { schema: eventsSchema })
+  const sqlite = openSqlite(path.join(dbDir, 'events.db'))
+  backupBeforeMigrating(sqlite, 'events', dbDir)
+  const db = drizzle(sqlite, { schema: eventsSchema })
   migrate(db, { migrationsFolder: migrationsDir('events') })
   return db
 }

@@ -173,6 +173,19 @@ export interface ActivityProjectDTO {
   projectId: string
 }
 
+// ── Backups (server/db/backup.ts) ───────────────────────────────────────────
+
+export type BackupReason = 'manual' | 'daily' | 'before-update' | 'before-restore'
+
+export interface BackupDTO {
+  /** The folder's name under backups/: `<YYYYMMDD-HHMMSS>-<reason>`. */
+  name: string
+  createdAt: number
+  reason: BackupReason
+  /** Bytes, all database files together. */
+  size: number
+}
+
 // ── Tasks and progress ──────────────────────────────────────────────────────
 
 export interface ProjectDTO {

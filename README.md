@@ -170,6 +170,14 @@ The desktop app (Windows) is Electron around the same code: the main process run
   first start the app creates it, and if it finds the split apps' data (`%APPDATA%\Logtracker\data`, a Logcadence
   library) it copies that in once, leaving the originals as they were (`electron/firstRun.ts`,
   `electron/mergeData.ts`). On this machine that ran on 2026-12-03, and the old folders have since been deleted.
+- **Backups**: the three databases are copied to the data folder's `backups/<time>-<reason>/` once a day while the app
+  runs and before a new version migrates them (`server/db/backup.ts`); the newest 14 of those are kept, and ones made
+  by hand (Settings → Backups → **Back up now**) stay. **Restore…** there restarts the app into a backup; the
+  databases it replaces become a "before a restore" backup. Pasted media, GPS files and journals are not in a backup.
+- **Local API only**: the server answers requests addressed to `127.0.0.1`/`localhost` that come from the app's own
+  page, a browser extension, or a program (the MCP server, `curl`); requests from other web pages are refused
+  (`server/lib/guard.ts`). The Google Drive tokens in `google.json` are encrypted with the Windows account's key.
+- **Log**: what the app does in the background goes to `%APPDATA%\Logtracker\logs\main.log` (Settings → Data shows it).
 - **ai-lib**: claude.ai answers only browsers, so while signed in to claude.ai (Digital → AI) the app fetches claude.ai
   for [ai-lib](apps/ai-lib)'s live sync: it long-polls ai-lib (`127.0.0.1:4430/api/claude-relay/next`) for requests,
   fetches each through its session (GETs of claude.ai's `/api/` paths only) and posts the answers back

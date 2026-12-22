@@ -5,7 +5,9 @@ import { DATA_DIR } from '../../db/client.ts'
 
 // Google Drive login: OAuth Authorization Code with PKCE against a Google Cloud OAuth client of type "Desktop app".
 // Google still wants that client's secret on token requests (it isn't secret for installed apps). The client and
-// tokens live in data/google.json, next to the databases, never in git.
+// tokens live in data/google.json, next to the databases, never in git. The desktop app encrypts the tokens with the
+// Windows account's key (setSecretBox), so a copy of the data folder (a cloud-synced Documents) doesn't carry a
+// usable Drive login; the dev server (`pnpm dev`) has no such key and writes them as plain JSON.
 //
 // Google refuses sign-in inside embedded browsers (Electron included), so the login opens in the system browser
 // and the callback just shows a page saying it worked; the app polls the status meanwhile.
@@ -26,16 +28,49 @@ interface Stored {
   expiresAt?: number
 }
 
-function load(): Stored {
+/** Encrypts and decrypts a string with a key only this user account on this machine has (Electron's safeStorage). */
+export interface SecretBox {
+  encrypt(plain: string): string
+  decrypt(sealed: string): string
+}
+
+/** On disk: the OAuth client as it is, and with a secret box the tokens sealed into one string. */
+type OnDisk = Stored & { sealed?: string }
+
+let box: SecretBox | undefined
+
+/** Given by the desktop app at start. Tokens written as plain JSON before are sealed right away. */
+export function setSecretBox(b: SecretBox | undefined) {
+  box = b
+  if (!b) return
+  const raw = read()
+  if (raw.refreshToken || raw.accessToken) save(raw)
+}
+
+function read(): OnDisk {
   try {
-    return existsSync(FILE) ? (JSON.parse(readFileSync(FILE, 'utf8')) as Stored) : {}
+    return existsSync(FILE) ? (JSON.parse(readFileSync(FILE, 'utf8')) as OnDisk) : {}
   } catch {
     return {}
   }
 }
 
+function load(): Stored {
+  const { sealed, ...plain } = read()
+  if (!sealed) return plain
+  try {
+    // Sealed by the desktop app; unreadable without its key (another machine or account): not connected.
+    return box ? { ...plain, ...(JSON.parse(box.decrypt(sealed)) as Stored) } : plain
+  } catch {
+    return plain
+  }
+}
+
 function save(s: Stored) {
-  writeFileSync(FILE, JSON.stringify(s, null, 2))
+  const { accessToken, refreshToken, expiresAt, ...client } = s
+  const tokens = { accessToken, refreshToken, expiresAt }
+  const onDisk: OnDisk = box && (accessToken || refreshToken) ? { ...client, sealed: box.encrypt(JSON.stringify(tokens)) } : s
+  writeFileSync(FILE, JSON.stringify(onDisk, null, 2))
   try {
     chmodSync(FILE, 0o600)
   } catch {

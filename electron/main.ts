@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, powerMonitor, session, shell, dialog, type WebContents } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, powerMonitor, safeStorage, session, shell, dialog, type WebContents } from 'electron'
 import path from 'node:path'
 import type { AppInfo, TitleBarColors, TransferProgress, TrayPrefs, UpdateStatus } from '../shared/desktop.ts'
 import type { RunningServer } from '../server/start.ts'
@@ -6,6 +6,7 @@ import { APP_NAME, BUILD_LABEL, IS_DEV_CHANNEL, PORT } from './channel.ts'
 import { claudeWebClient, connectClaude, disconnectClaude, relayForAiLib } from './claudeWeb.ts'
 import { dataDir, readConfig, writeConfig } from './config.ts'
 import { ensureDataFolder } from './firstRun.ts'
+import { logFile, startLogFile } from './logFile.ts'
 import { adoptImportedLogs, clipboardFile, exportLogs, importLogs } from './logs/transfer.ts'
 import { createTray, destroyTray } from './tray.ts'
 import { checkForUpdates, initUpdater, installRelease, installUpdate, updateStatus } from './updater.ts'
@@ -43,10 +44,12 @@ if (!app.requestSingleInstanceLock()) app.quit()
 else {
   // Launching it again (Start menu, a second click) brings the window back.
   app.on('second-instance', () => showWindow())
-  app.whenReady().then(main, (err: Error) => fatal(err))
+  // Anything that goes wrong while starting (a migration, the port, the data folder) ends in one error box.
+  app.whenReady().then(main).catch(fatal)
 }
 
 async function main() {
+  startLogFile()
   registerIpc()
   // The first start of the merged app copies Logtracker's and Logcadence's data into one folder.
   process.env.LOGTRACKER_DATA_DIR ??= await ensureDataFolder()
@@ -61,6 +64,9 @@ async function main() {
       staticDir: DEV_URL ? undefined : path.join(RESOURCES, 'dist'),
       idleSeconds: () => powerMonitor.getSystemIdleTime(),
       claudeWeb: claudeWebClient,
+      secrets: safeStorage.isEncryptionAvailable()
+        ? { encrypt: (s) => safeStorage.encryptString(s).toString('base64'), decrypt: (s) => safeStorage.decryptString(Buffer.from(s, 'base64')) }
+        : undefined,
     })
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'EADDRINUSE')
@@ -208,7 +214,16 @@ function registerIpc() {
     if (p.launchAtLogin !== undefined) setLaunchAtLogin(p.launchAtLogin)
     return trayPrefs()
   })
-  ipcMain.handle('show-data-folder', () => void shell.openPath(process.env.LOGTRACKER_DATA_DIR ?? dataDir()))
+  ipcMain.handle('show-data-folder', (_e, sub?: string) => {
+    const root = process.env.LOGTRACKER_DATA_DIR ?? dataDir()
+    void shell.openPath(sub === 'backups' ? path.join(root, 'backups') : root)
+  })
+  // before-quit stops the server (and closes the databases) first.
+  ipcMain.handle('restart', () => {
+    app.relaunch()
+    app.quit()
+  })
+  ipcMain.handle('show-log-file', () => void shell.showItemInFolder(logFile()))
   ipcMain.handle('claude-connect', () => connectClaude(win))
   ipcMain.handle('claude-disconnect', () => disconnectClaude())
   ipcMain.handle('set-title-bar', (_e, c: TitleBarColors) => {
@@ -249,6 +264,7 @@ app.on('before-quit', (e) => {
 app.on('window-all-closed', () => {})
 
 function fatal(err: Error) {
+  console.error(err)
   dialog.showErrorBox(APP_NAME, err.message)
   app.exit(1)
 }

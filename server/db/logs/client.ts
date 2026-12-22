@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
+import { applyPendingRestore } from '../backup.ts'
 import { DATA_DIR, DB_DIR, ROOT } from '../paths.ts'
 import { openContentDb, openEventsDb } from './open.ts'
 
@@ -10,6 +11,8 @@ export const JOURNALS_DIR = path.join(DATA_DIR, 'journals')
 export const ASSETS_DIR = path.join(DATA_DIR, 'assets')
 
 for (const dir of [DB_DIR, JOURNALS_DIR, ASSETS_DIR]) mkdirSync(dir, { recursive: true })
+// A backup picked in Settings before the restart moves in before anything opens (whichever client loads first).
+applyPendingRestore(DATA_DIR)
 
 export const db = openContentDb(DB_DIR)
 export const eventsDb = openEventsDb(DB_DIR)

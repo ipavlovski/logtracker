@@ -229,6 +229,17 @@
   border-bottom: 1px dashed var(--text-faint);
 }
 
+.placeInput {
+  width: 16em;
+  max-width: 100%;
+  padding: 1px 4px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+}
+
 .place:hover {
   color: var(--accent);
   border-color: var(--accent);
