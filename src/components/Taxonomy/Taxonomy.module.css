@@ -132,3 +132,47 @@
   flex: 1;
   min-width: 0;
 }
+
+/* Row selection (Selection.tsx): a narrow first column of checkboxes, faint until wanted. */
+.pick {
+  width: 22px;
+  padding-right: 0 !important;
+}
+
+.pick input {
+  margin: 0;
+  vertical-align: middle;
+  opacity: 0;
+}
+
+tr:hover > .pick input,
+.pick input:checked,
+.pick input:focus-visible,
+.picking input {
+  opacity: 1;
+}
+
+/* What to do with the selected rows: stays in view above the table. */
+.bulk {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+  font-size: 12px;
+}
+
+.bulk b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bulk .field {
+  flex: 1;
+}

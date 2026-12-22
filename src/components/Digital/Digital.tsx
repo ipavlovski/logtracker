@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { formatJournalDate, shiftDate, toIsoDate, today } from '../../../shared/dates.ts'
 import { SOURCE_LABEL, type AiChatDTO, type ChatSource, type ImportReport } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
@@ -7,6 +7,8 @@ import { useRevision } from '../../state/bus.ts'
 import { openDay, useDay } from '../../state/day.ts'
 import { persistedStore, useStore } from '../../state/store.ts'
 import { inform, notify } from '../../state/ui.ts'
+import type { ItemKind } from '../../../shared/taxonomy.ts'
+import { BulkTags, SelectAll, SelectCell, useSelection } from '../Taxonomy/Selection.tsx'
 import { TagCell } from '../Taxonomy/Taxonomy.tsx'
 import tab from '../Tab/Tab.module.css'
 import { useFileDrop } from '../Tab/useFileDrop.ts'
@@ -173,7 +175,10 @@ function Top({ view, from, to, bump, picked, onPick }: { view: 'chrome' | 'youtu
 }
 
 /** Rows grouped under day headings, newest first. */
-function ByDay<T extends { at: number }>({ rows, cols, render, empty, more }: { rows: T[] | undefined; cols: string[]; render: (r: T) => ReactNode; empty: string; more?: boolean }) {
+function ByDay<T extends { at: number; id: string | number }>({ kind, rows, cols, render, empty, more }: { kind: ItemKind; rows: T[] | undefined; cols: string[]; render: (r: T, pick: ReactNode) => ReactNode; empty: string; more?: boolean }) {
+  // Rows can be picked, to tag several at once.
+  const shown = useMemo(() => (rows ?? []).map((r) => r.id), [rows])
+  const sel = useSelection(shown)
   if (!rows) return <p className={tab.empty}>Loading…</p>
   if (!rows.length) return <p className={tab.empty}>{empty}</p>
   const days = new Map<string, T[]>()
@@ -184,9 +189,11 @@ function ByDay<T extends { at: number }>({ rows, cols, render, empty, more }: { 
   return (
     <>
     {more && <p className={tab.muted}>Only the newest {rows.length.toLocaleString()} are listed: pick a single day, or search, to see the rest.</p>}
+    <BulkTags kind={kind} sel={sel} />
     <table className={tab.table}>
       <thead>
         <tr>
+          <SelectAll sel={sel} />
           {cols.map((c) => (
             <th key={c}>{c}</th>
           ))}
@@ -196,11 +203,11 @@ function ByDay<T extends { at: number }>({ rows, cols, render, empty, more }: { 
         {[...days].map(([d, list]) => (
           <Fragment key={d}>
             <tr className={tab.dayHead}>
-              <td colSpan={cols.length}>
+              <td colSpan={cols.length + 1}>
                 {formatJournalDate(d)} <span className={tab.muted}>· {list.length}</span>
               </td>
             </tr>
-            {list.map(render)}
+            {list.map((r) => render(r, <SelectCell sel={sel} id={r.id} />))}
           </Fragment>
         ))}
       </tbody>
@@ -226,12 +233,14 @@ function ChromeTable({ range, bump }: { range: Range; bump: number }) {
       {error && <p className={tab.error}>{error.message}</p>}
       {profiles.data && !profiles.data.profiles.length && <p className={tab.error}>No Chrome profiles found on this machine (Chrome’s History files are read from each Windows and Linux home).</p>}
       <ByDay
+        kind="web"
         rows={data?.visits}
         more={data?.more}
         cols={['Time', 'Title', 'Url', 'Tags']}
         empty="No pages visited in this range."
-        render={(v) => (
+        render={(v, pick) => (
           <tr key={v.id}>
+            {pick}
             <td className={tab.time}>{clock(v.at)}</td>
             <td className={tab.clip} title={v.title}>
               {v.title}
@@ -258,12 +267,14 @@ function YoutubeTable({ range, bump }: { range: Range; bump: number }) {
     <>
       {error && <p className={tab.error}>{error.message}</p>}
       <ByDay
+        kind="youtube"
         rows={data?.watches}
         more={data?.more}
         cols={['Time', 'Channel', 'Video', 'Url', 'Tags']}
         empty="No YouTube videos watched in this range."
-        render={(w) => (
+        render={(w, pick) => (
           <tr key={w.id}>
+            {pick}
             <td className={tab.time}>{clock(w.at)}</td>
             <td className={styles.channel}>{w.channel ?? <span className={tab.muted}>…</span>}</td>
             <td className={tab.clip} title={w.title}>
@@ -305,13 +316,15 @@ function AiTable({ range, bump, prompts }: { range: Range; bump: number; prompts
     <>
       {error && <p className={tab.error}>{error.message}</p>}
       <ByDay
+        kind="ai"
         rows={rows}
         more={data?.more}
         cols={['Time', 'AI / model', 'Title', 'Url', 'Tags']}
         empty="No AI chats in this range."
-        render={(c) => (
+        render={(c, pick) => (
           <Fragment key={c.id}>
             <tr className={prompts && c.prompts.length ? styles.chatHead : ''}>
+              {pick}
               <td className={tab.time}>{clock(c.startedAt)}</td>
               <td className={styles.channel}>
                 {SOURCE_LABEL[c.source]}
@@ -342,6 +355,7 @@ function AiTable({ range, bump, prompts }: { range: Range; bump: number; prompts
             {prompts &&
               c.prompts.map((p, i) => (
                 <tr key={i} className={styles.prompt}>
+                  <td />
                   <td className={`${tab.time} ${styles.promptTime}`}>{promptClock(p.at, c.startedAt)}</td>
                   <td />
                   <td colSpan={3} className={tab.clip} title={p.text}>

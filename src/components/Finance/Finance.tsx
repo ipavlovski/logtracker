@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { formatJournalDate, today } from '../../../shared/dates.ts'
 import type { AccountDTO, Cadence, CsvMapping, CsvPreview, ScheduledPaymentDTO, TransactionDTO, Budgets } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
 import { useFetch } from '../../hooks/useFetch.ts'
 import { inform, notify, validCurrency } from '../../state/ui.ts'
+import { BulkTags, SelectAll, SelectCell, useSelection } from '../Taxonomy/Selection.tsx'
 import { TagCell, TagLabel, TagsField } from '../Taxonomy/Taxonomy.tsx'
 import { Modal, ModalActions } from '../Modal/Modal.tsx'
 import tab from '../Tab/Tab.module.css'
@@ -61,6 +62,9 @@ export function Finance() {
       (t) => (!account || (account === 'none' ? !t.accountId : t.accountId === account)) && (!q || [t.payee, t.category, t.notes, ...t.tags].some((v) => v.toLowerCase().includes(q))),
     )
   }, [txs.data, account, query])
+  // Rows can be picked, to tag several at once.
+  const shownIds = useMemo(() => shown.map((t) => t.id), [shown])
+  const sel = useSelection(shownIds)
   // An account's amounts are in its currency; what has no account is in the app's. Amounts in two currencies do
   // not add up: the totals are of the app's currency, the others' beside them.
   const currencyOf = useMemo(() => {
@@ -107,6 +111,7 @@ export function Finance() {
         <div className={tab.section}>
           <ExpenseForm accounts={accountList} onAdded={reload} />
           {txs.error && <p className={tab.error}>{txs.error.message}</p>}
+          <BulkTags kind="transaction" sel={sel} onChanged={reload} />
           {!txs.data && !txs.error ? (
             <p className={tab.empty}>Loading…</p>
           ) : txs.data && !txs.data.transactions.length ? (
@@ -117,6 +122,7 @@ export function Finance() {
             <table className={tab.table}>
               <thead>
                 <tr>
+                  <SelectAll sel={sel} />
                   <th>Date</th>
                   <th>Payee</th>
                   <th>Category</th>
@@ -127,7 +133,7 @@ export function Finance() {
               </thead>
               <tbody>
                 {shown.map((t) => (
-                  <TxRow key={t.id} tx={t} currency={currencyOf(t)} onChanged={reload} onEdit={() => setEditing(t)} />
+                  <TxRow key={t.id} tx={t} currency={currencyOf(t)} onChanged={reload} onEdit={() => setEditing(t)} pick={<SelectCell sel={sel} id={t.id} />} />
                 ))}
               </tbody>
             </table>
@@ -450,7 +456,7 @@ function ExpenseForm({ accounts, onAdded }: { accounts: AccountDTO[]; onAdded: (
   )
 }
 
-function TxRow({ tx, currency, onChanged, onEdit }: { tx: TransactionDTO; currency: string; onChanged: () => void; onEdit: () => void }) {
+function TxRow({ tx, currency, onChanged, onEdit, pick }: { tx: TransactionDTO; currency: string; onChanged: () => void; onEdit: () => void; pick: ReactNode }) {
   const [category, setCategory] = useState(tx.category)
   // The category as saved elsewhere (the editor, an undo) wins over what this row last showed.
   const [seen, setSeen] = useState(tx.category)
@@ -461,6 +467,7 @@ function TxRow({ tx, currency, onChanged, onEdit }: { tx: TransactionDTO; curren
   const save = () => category !== tx.category && unwrap(api.finance.transactions[':id'].$patch({ param: { id: tx.id }, json: { category } })).then(onChanged, fail)
   return (
     <tr>
+      {pick}
       <td className={tab.time}>{tx.date.slice(5)}</td>
       <td className={tab.clip} title={tx.notes ? `${tx.payee}\n${tx.notes}` : tx.payee}>
         <button className={styles.open} onClick={onEdit} title="Edit">

@@ -57,7 +57,9 @@ places. Enter opens what was found in its tab, on its day.
 does every row of the other tabs: tasks, progress notes, checklists, calendar events, transactions, messages, Chrome
 visits, YouTube watches, AI chats, map trips, and computer time per 5-minute slot. A tag is a path (`project/house`);
 a row can also be filed under one category. Untagged table rows show **+ tag** on hover; a click on a row's tags
-edits them. A tag opened in Logs lists its entries and, under them, what the other tabs hold under it. Settings →
+edits them. In Communications, Digital activity and Finance, rows have a checkbox (Shift+click takes the rows
+between; the header's takes everything listed, so everything a search or filter found): a bar then adds tags to
+the picked rows, takes tags off them or files them under a category, as one step to undo. A tag opened in Logs lists its entries and, under them, what the other tabs hold under it. Settings →
 Tags gives a tag its colour (what is under it follows), hides, renames, merges and deletes tags; Settings → Rules
 tags what comes in (a visit whose address contains `github.com`, a payee, a channel…). Renaming, merging or deleting
 a tag carries to everything that carried it. Projects (before 0.5) became tags `project/<title>`.

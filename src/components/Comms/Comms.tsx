@@ -1,9 +1,10 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { formatJournalDate, toIsoDate } from '../../../shared/dates.ts'
 import { CHANNELS, type Channel, type MessageDTO } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
 import { useDebounced, useFetch } from '../../hooks/useFetch.ts'
 import { inform, notify } from '../../state/ui.ts'
+import { BulkTags, SelectAll, SelectCell, useSelection } from '../Taxonomy/Selection.tsx'
 import { TagCell, TagsField } from '../Taxonomy/Taxonomy.tsx'
 import { Modal } from '../Modal/Modal.tsx'
 import tab from '../Tab/Tab.module.css'
@@ -71,6 +72,9 @@ export function Comms() {
     const d = toIsoDate(new Date(m.at))
     byDay.set(d, [...(byDay.get(d) ?? []), m])
   }
+  // Rows can be picked, to tag several at once.
+  const shownIds = useMemo(() => (data?.messages ?? []).map((m) => m.id), [data])
+  const sel = useSelection(shownIds)
   const counts = CHANNELS.map((c) => [c, data?.messages.filter((m) => m.channel === c).length ?? 0] as const)
 
   return (
@@ -130,18 +134,26 @@ export function Comms() {
         </div>
         {error && <p className={tab.error}>{error.message}</p>}
         {data && !data.messages.length && <p className={tab.empty}>Nothing {direction === 'out' ? 'sent' : direction === 'in' ? 'received' : 'here'} {query ? 'matches' : ''} in the last {days > 365 ? '10 years' : `${days} days`}.</p>}
+        <BulkTags kind="message" sel={sel} onChanged={reload} />
         {data && data.messages.length > 0 && (
           <table className={tab.table}>
+            <thead>
+              <tr>
+                <SelectAll sel={sel} />
+                <th colSpan={6} />
+              </tr>
+            </thead>
             <tbody>
               {[...byDay].map(([day, list]) => (
                 <Fragment key={day}>
                   <tr className={tab.dayHead}>
-                    <td colSpan={6}>
+                    <td colSpan={7}>
                       {formatJournalDate(day)} <span className={tab.muted}>· {list.length}</span>
                     </td>
                   </tr>
                   {list.map((m) => (
                     <tr key={m.id} className={m.direction === 'out' ? tab.out : tab.in}>
+                      <SelectCell sel={sel} id={m.id} />
                       <td className={tab.time}>{clock(m.at)}</td>
                       <td>
                         <span className={`${styles.channel} ${styles[m.channel]}`}>{CHANNEL_LABEL[m.channel]}</span>
