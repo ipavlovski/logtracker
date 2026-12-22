@@ -14,6 +14,8 @@ interface Config {
   recordingPaused?: boolean
   /** Where the window was, to open it there again (main.ts). */
   window?: { x: number; y: number; width: number; height: number; maximized: boolean }
+  /** The theme's colours for the window frame, as the page last reported them (main.ts opens the window in them). */
+  titleBar?: { color: string; symbolColor: string; background?: string }
   /** The version that last ran, to notice an update (main.ts clears the web cache then). */
   lastVersion?: string
 }

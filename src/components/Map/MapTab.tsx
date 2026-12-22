@@ -5,9 +5,9 @@ import { api, unwrap } from '../../api.ts'
 import { useFetch, useTicker } from '../../hooks/useFetch.ts'
 import { useRevision } from '../../state/bus.ts'
 import { useDay } from '../../state/day.ts'
-import { useStore } from '../../state/store.ts'
 import { assignProject, projectColor, useProjects } from '../../state/projects.ts'
-import { notify, prefsStore } from '../../state/ui.ts'
+import { notify } from '../../state/ui.ts'
+import { useThemeKind } from '../../themes/state.ts'
 import { ProjectTag } from '../Projects/ProjectTag.tsx'
 import { clock, duration, isMove, isStay, KIND_CODE, KIND_LABEL, KIND_ORDER, kindColor, km, placeNamer, type Theme } from './kinds.ts'
 import { MapSync } from './MapSync.tsx'
@@ -18,7 +18,7 @@ import styles from './Map.module.css'
  *  Trips (rows grouped by hand) can be tagged with a project: select one to pick it. */
 export function MapTab() {
   const [date, goTo] = useDay()
-  const theme = useStore(prefsStore, (s) => s.theme) as Theme
+  const theme = useThemeKind()
   const rev = useRevision()
   const [bump, setBump] = useState(0)
   const [syncOpen, setSyncOpen] = useState(false)

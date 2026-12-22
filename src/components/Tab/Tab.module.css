@@ -250,7 +250,7 @@ button.on {
 }
 
 .pos {
-  color: #5fb878;
+  color: var(--success);
 }
 
 .drop {

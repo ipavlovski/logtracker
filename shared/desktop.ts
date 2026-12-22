@@ -49,6 +49,8 @@ export interface TrayPrefs {
 export interface TitleBarColors {
   color: string
   symbolColor: string
+  /** The page's own background: the window's colour before the page has loaded. */
+  background?: string
 }
 
 export interface DesktopApi {
@@ -63,7 +65,7 @@ export interface DesktopApi {
   trayPrefs(): Promise<TrayPrefs>
   setTrayPrefs(prefs: Partial<TrayPrefs>): Promise<TrayPrefs>
   /** Shows the data folder in Explorer, or its backups folder. */
-  showDataFolder(sub?: 'backups'): Promise<void>
+  showDataFolder(sub?: 'backups' | 'themes'): Promise<void>
   /** Quits and starts the app again (a restored backup moves in at start). */
   restart(): Promise<void>
   /** Shows the app's log file in Explorer. */

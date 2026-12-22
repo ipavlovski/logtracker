@@ -7,7 +7,8 @@ import { useFetch } from '../../hooks/useFetch.ts'
 import { emitChange } from '../../state/bus.ts'
 import { PALETTE, projectColor, useProjects } from '../../state/projects.ts'
 import { useStore } from '../../state/store.ts'
-import { notify, openSettings, prefsStore, setPref, uiStore, validCurrency } from '../../state/ui.ts'
+import { notify, openSettings, openThemes, prefsStore, setPref, uiStore, validCurrency } from '../../state/ui.ts'
+import { loadUserThemes, SYSTEM, useThemes } from '../../themes/state.ts'
 import { openUpdates, updatesStore } from '../../state/updates.ts'
 import { Modal } from '../Modal/Modal.tsx'
 import styles from './Settings.module.css'
@@ -23,6 +24,8 @@ export function Settings() {
 function SettingsWindow() {
   const close = () => openSettings(false)
   const theme = useStore(prefsStore, (s) => s.theme)
+  const themeDark = useStore(prefsStore, (s) => s.themeDark)
+  const themeLight = useStore(prefsStore, (s) => s.themeLight)
   const weekStart = useStore(prefsStore, (s) => s.weekStart)
   const currency = useStore(prefsStore, (s) => s.currency)
   return (
@@ -39,15 +42,36 @@ function SettingsWindow() {
           {window.desktop && <DesktopGroups />}
           <BackupsGroup />
           <Group title="Appearance">
-            <Row label="Theme">
-              <div className={styles.segmented} role="radiogroup" aria-label="Theme">
-                {(['dark', 'light'] as const).map((t) => (
-                  <button key={t} role="radio" aria-checked={theme === t} className={theme === t ? styles.on : ''} onClick={() => setPref('theme', t)}>
-                    {t === 'dark' ? '☾ Dark' : '☀ Light'}
-                  </button>
-                ))}
-              </div>
+            <Row label="Theme" hint="Ctrl+Shift+T opens the picker anywhere: try themes on with ↑ and ↓.">
+              <ThemeSelect value={theme} onChange={(id) => setPref('theme', id)} system />
             </Row>
+            {theme === SYSTEM && (
+              <>
+                <Row label="When the system is dark">
+                  <ThemeSelect value={themeDark} onChange={(id) => setPref('themeDark', id)} kind="dark" />
+                </Row>
+                <Row label="When the system is light">
+                  <ThemeSelect value={themeLight} onChange={(id) => setPref('themeLight', id)} kind="light" />
+                </Row>
+              </>
+            )}
+            <div className={styles.row}>
+              <div>
+                <div>Your own themes</div>
+                <div className={styles.hint}>A .json file per theme in the data folder’s themes folder; README.txt there lists the colours.</div>
+              </div>
+              <span className={styles.projectTools}>
+                {window.desktop && <button onClick={() => void window.desktop!.showDataFolder('themes')}>Open folder</button>}
+                <button
+                  onClick={() => {
+                    openSettings(false)
+                    openThemes(true)
+                  }}
+                >
+                  Browse themes…
+                </button>
+              </span>
+            </div>
           </Group>
           <Group title="Region">
             <Row label="Week starts on" hint="In the calendars and the Dashboard's heatmaps.">
@@ -258,6 +282,24 @@ function BackupsGroup() {
         </span>
       </div>
     </Group>
+  )
+}
+
+/** A theme list: all of them (and "follow the system"), or the ones of a kind. */
+function ThemeSelect({ value, onChange, system, kind }: { value: string; onChange: (id: string) => void; system?: boolean; kind?: 'dark' | 'light' }) {
+  const themes = useThemes().filter((t) => !kind || t.kind === kind)
+  useEffect(loadUserThemes, [])
+  return (
+    <select className={styles.select} value={themes.some((t) => t.id === value) || value === SYSTEM ? value : ''} onChange={(e) => e.target.value && onChange(e.target.value)} aria-label="Theme">
+      {system && <option value={SYSTEM}>Follow the system</option>}
+      {!themes.some((t) => t.id === value) && value !== SYSTEM && <option value="">(no longer there)</option>}
+      {themes.map((t) => (
+        <option key={t.id} value={t.id}>
+          {t.name}
+          {system ? ` (${t.kind})` : ''}
+        </option>
+      ))}
+    </select>
   )
 }
 

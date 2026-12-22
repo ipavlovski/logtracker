@@ -1,23 +1,18 @@
 /* One hue per chart; levels mix it into the surface, so the ramp runs light → dark on light
-   surfaces and dark → bright on dark ones (each theme gets its own hue step). */
+   surfaces and dark → bright on dark ones (dark and light themes each get their own hue step: --heat-* in global.css). */
 .heatmap {
-  --hue: #3fb950;
+  --hue: var(--heat-green);
   --empty: color-mix(in srgb, var(--text-faint) 18%, var(--bg));
   margin: 0;
   min-width: 0;
 }
 
 .heatmap[data-tone='pink'] {
-  --hue: #f472b6;
+  --hue: var(--heat-pink);
 }
 
 :global(:root[data-theme='light']) .heatmap {
-  --hue: #1a7f37;
   --empty: color-mix(in srgb, var(--text-faint) 22%, var(--bg));
-}
-
-:global(:root[data-theme='light']) .heatmap[data-tone='pink'] {
-  --hue: #bf3989;
 }
 
 .head {

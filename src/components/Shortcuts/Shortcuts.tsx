@@ -15,6 +15,7 @@ const GROUPS: Group[] = [
     keys: [
       ...TABS.map((t, i): [string, string] => [`Ctrl+${(i + 1) % 10}`, t === 'dashboard' ? 'Dashboard (the logo)' : TAB_TITLES[t]]),
       ['Ctrl+,', 'Settings'],
+      ['Ctrl+Shift+T', 'Pick a theme'],
       ['Ctrl+/', 'This list'],
       ['Esc', 'Close a dialog'],
     ],

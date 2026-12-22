@@ -22,6 +22,8 @@ interface UiState {
   settings: boolean
   /** The keyboard shortcuts list (Ctrl+/). */
   shortcuts: boolean
+  /** The theme picker (Ctrl+Shift+T). */
+  themes: boolean
   /** Shown bottom centre, oldest first. */
   toasts: Toast[]
 }
@@ -35,10 +37,14 @@ export interface Toast {
   action?: { label: string; run: () => void }
 }
 
-export const uiStore = createStore<UiState>({ settings: false, shortcuts: false, toasts: [] })
+export const uiStore = createStore<UiState>({ settings: false, shortcuts: false, themes: false, toasts: [] })
 
 export function openSettings(open: boolean) {
   uiStore.set((s) => ({ ...s, settings: open }))
+}
+
+export function openThemes(open: boolean) {
+  uiStore.set((s) => ({ ...s, themes: open }))
 }
 
 export function openShortcuts(open: boolean) {
@@ -71,7 +77,11 @@ export function inform(message: string, action?: Toast['action']) {
 
 // Viewer preferences that survive reloads.
 interface Prefs {
-  theme: 'dark' | 'light'
+  /** A theme's id (src/themes/), or "system": the preferred dark or light theme, following the OS. */
+  theme: string
+  /** The themes "system" uses. */
+  themeDark: string
+  themeLight: string
   tab: TabId
   /** The first day of the week in calendars and heatmaps: 0 Sunday, 1 Monday. */
   weekStart: 0 | 1
@@ -90,11 +100,12 @@ export function validCurrency(code: unknown): code is string {
   }
 }
 
-const DEFAULT_PREFS: Prefs = { theme: 'dark', tab: 'dashboard', weekStart: 1, currency: 'CAD' }
+const DEFAULT_PREFS: Prefs = { theme: 'dark', themeDark: 'dark', themeLight: 'light', tab: 'dashboard', weekStart: 1, currency: 'CAD' }
 
 export const prefsStore = persistedStore<Prefs>('prefs.v1', DEFAULT_PREFS, (s) => {
   const p = { ...DEFAULT_PREFS, ...(s as Partial<Prefs>) }
-  return { ...p, tab: TABS.includes(p.tab) ? p.tab : 'dashboard', weekStart: p.weekStart === 0 ? 0 : 1, currency: validCurrency(p.currency) ? p.currency : DEFAULT_PREFS.currency }
+  const id = (v: unknown, d: string) => (typeof v === 'string' && v ? v : d)
+  return { ...p, theme: id(p.theme, 'dark'), themeDark: id(p.themeDark, 'dark'), themeLight: id(p.themeLight, 'light'), tab: TABS.includes(p.tab) ? p.tab : 'dashboard', weekStart: p.weekStart === 0 ? 0 : 1, currency: validCurrency(p.currency) ? p.currency : DEFAULT_PREFS.currency }
 })
 
 export function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]) {

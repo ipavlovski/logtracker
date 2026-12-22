@@ -108,17 +108,19 @@ function showWindow() {
     return
   }
   const saved = savedBounds()
+  // The theme's colours as the page last had them, so the window doesn't open in another theme's.
+  const frame = readConfig().titleBar
   win = new BrowserWindow({
     ...(saved ? { x: saved.x, y: saved.y, width: saved.width, height: saved.height } : { width: 1280, height: 860 }),
     minWidth: 720,
     minHeight: 480,
     show: false,
-    backgroundColor: '#282c34',
+    backgroundColor: frame?.background ?? '#1e2127',
     title: APP_NAME,
     // The page's top bar is the title bar: Windows draws only its min/max/close buttons over it (the page
     // recolours them to the theme through set-title-bar).
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#191c21', symbolColor: '#7f848e', height: TITLE_BAR_HEIGHT },
+    titleBarOverlay: { color: frame?.color ?? '#191c21', symbolColor: frame?.symbolColor ?? '#7f848e', height: TITLE_BAR_HEIGHT },
     webPreferences: { preload: path.join(import.meta.dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   })
   if (IS_DEV_CHANNEL) {
@@ -243,7 +245,7 @@ function registerIpc() {
   })
   ipcMain.handle('show-data-folder', (_e, sub?: string) => {
     const root = process.env.LOGTRACKER_DATA_DIR ?? dataDir()
-    void shell.openPath(sub === 'backups' ? path.join(root, 'backups') : root)
+    void shell.openPath(sub === 'backups' || sub === 'themes' ? path.join(root, sub) : root)
   })
   // before-quit stops the server (and closes the databases) first.
   ipcMain.handle('restart', () => {
@@ -254,7 +256,13 @@ function registerIpc() {
   ipcMain.handle('claude-connect', () => connectClaude(win))
   ipcMain.handle('claude-disconnect', () => disconnectClaude())
   ipcMain.handle('set-title-bar', (_e, c: TitleBarColors) => {
-    if (win && !win.isDestroyed()) win.setTitleBarOverlay({ color: c.color, symbolColor: c.symbolColor, height: TITLE_BAR_HEIGHT })
+    if (![c.color, c.symbolColor, c.background ?? '#000'].every((v) => /^#[0-9a-f]{3,8}$/i.test(v))) return
+    if (win && !win.isDestroyed()) {
+      win.setTitleBarOverlay({ color: c.color, symbolColor: c.symbolColor, height: TITLE_BAR_HEIGHT })
+      if (c.background) win.setBackgroundColor(c.background)
+    }
+    const was = readConfig().titleBar
+    if (was?.color !== c.color || was?.symbolColor !== c.symbolColor || was?.background !== c.background) writeConfig({ titleBar: c })
   })
   // Logs
   ipcMain.handle('export-data', (_e, opts?: { assets?: boolean }) => exportLogs(win, opts))

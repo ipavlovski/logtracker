@@ -4,6 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Logtracker</title>
+    <script>
+      // The theme last shown (src/themes/state.ts keeps it here), before the page draws: no flash of the default one.
+      try {
+        var t = JSON.parse(localStorage.getItem('theme.applied.v1'))
+        var root = document.documentElement
+        root.dataset.theme = t.kind
+        root.style.colorScheme = t.kind
+        for (var k in t.vars) if (/^--[a-z0-9-]+$/.test(k)) root.style.setProperty(k, t.vars[k])
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,6 +1,8 @@
 :root,
 :root[data-theme='dark'] {
-  /* One Dark (VS Code), with the backgrounds pushed a step darker. */
+  /* The colours of the two default themes. The theme in use sets them again on <html> (src/themes/): what is here
+     shows only until then. data-theme is the theme's kind, dark or light.
+     One Dark (VS Code), with the backgrounds pushed a step darker. */
   color-scheme: dark;
   --bg: #1e2127;
   --bg-2: #191c21;
@@ -15,6 +17,8 @@
   --date: #d19a66;
   --tag: #c678dd;
   --danger: #e06c75;
+  --success: #98c379;
+  --warning: #e5c07b;
   /* The logs' default categories' colors (src/logs/state/categories.ts categoryStyle); others take --date. */
   --cat-design: #e06c75;
   --cat-build: #d19a66;
@@ -26,6 +30,17 @@
   --code-bg: #16181d;
   --mark: rgb(229 192 123 / 0.3);
   --shadow: 0 10px 36px rgb(0 0 0 / 0.55);
+  --scrim: rgb(0 0 0 / 0.5);
+  /* Chart colours that go by dark or light, not by theme: a set of hues to tell series apart (message channels),
+     and the two heatmap hues. */
+  --series-1: #6d9df0;
+  --series-2: #5fb878;
+  --series-3: #d9a25f;
+  --series-4: #7fb4ad;
+  --series-5: #a48be0;
+  --series-6: #e08a74;
+  --heat-green: #3fb950;
+  --heat-pink: #f472b6;
 }
 
 :root[data-theme='light'] {
@@ -43,6 +58,8 @@
   --date: #2f7a78;
   --tag: #2f7a78;
   --danger: #c0502f;
+  --success: #3a8a52;
+  --warning: #a8601e;
   --cat-design: #b5485d;
   --cat-build: #a8601e;
   --cat-fab: #8c6d0b;
@@ -53,6 +70,15 @@
   --code-bg: #eeeee8;
   --mark: rgb(230 180 60 / 0.4);
   --shadow: 0 8px 32px rgb(0 0 0 / 0.15);
+  --scrim: rgb(0 0 0 / 0.3);
+  --series-1: #3f74d8;
+  --series-2: #1f8a5e;
+  --series-3: #a86f0e;
+  --series-4: #00879e;
+  --series-5: #8460c9;
+  --series-6: #c24f45;
+  --heat-green: #1a7f37;
+  --heat-pink: #bf3989;
 }
 
 :root {

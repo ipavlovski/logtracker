@@ -30,19 +30,19 @@
 }
 
 .email {
-  color: #6d9df0;
+  color: var(--series-1);
 }
 
 .sms {
-  color: #5fb878;
+  color: var(--series-2);
 }
 
 .call {
-  color: #d9a25f;
+  color: var(--series-3);
 }
 
 .whatsapp {
-  color: #7fb4ad;
+  color: var(--series-4);
 }
 
 .who {

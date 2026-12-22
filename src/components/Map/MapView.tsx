@@ -9,6 +9,9 @@ import styles from './Map.module.css'
 
 // maplibre-gl stays on 5.x: deck.gl 9.4's MapLibre integration reads map.transform, which 6.x removed.
 // OpenFreeMap: free OpenStreetMap vector tiles, no key and no usage limits.
+/** A CSS colour value as #rrggbb, when it is written as hex. */
+const hexOf = (v: string) => (/^#[0-9a-f]{6}$/i.test(v.trim()) ? v.trim() : /^#[0-9a-f]{3}$/i.test(v.trim()) ? '#' + [...v.trim().slice(1)].map((x) => x + x).join('') : null)
+
 const STYLE: Record<Theme, string> = {
   light: 'https://tiles.openfreemap.org/styles/positron',
   dark: 'https://tiles.openfreemap.org/styles/dark',
@@ -106,7 +109,8 @@ export function MapView({ day, theme, name, hovered, selected, onHover, onSelect
     if (!o) return
     const active = hovered !== null ? [hovered] : selected
     const dim = (idxs: number[]) => active.length > 0 && !idxs.some((i) => active.includes(i))
-    const surface = rgb(theme === 'dark' ? '#2b313c' : '#f7f7f4')
+    // The ring round a stop: the theme's surface colour, so the dot stands off the basemap.
+    const surface = rgb(hexOf(getComputedStyle(document.documentElement).getPropertyValue('--surface')) ?? (theme === 'dark' ? '#2b313c' : '#f7f7f4'))
     o.setProps({
       layers: [
         new PathLayer<(typeof moves)[number]>({

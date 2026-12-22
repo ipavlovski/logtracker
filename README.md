@@ -180,6 +180,9 @@ The desktop app (Windows) is Electron around the same code: the main process run
 - **Imports off the main thread**: big files (an SMS backup, an mbox, a Takeout, a Claude export, Chrome's History)
   are read on a worker thread (`server/lib/jobs/`), so the window and the activity recorder keep going; the rows are
   written back on the main thread. If the worker can't start, the same code runs on the main thread.
+- **Themes**: eight built in (`src/themes/themes.ts`), "follow the system", and your own: a `.json` per theme in the
+  data folder's `themes/` (its `README.txt` lists the colours). Ctrl+Shift+T opens the picker, which tries a theme on
+  as you move through the list. A theme is a set of CSS variables; `data-theme` on `<html>` is its kind (dark/light).
 - **Log**: what the app does in the background goes to `%APPDATA%\Logtracker\logs\main.log` (Settings → Data shows it).
 - **ai-lib**: claude.ai answers only browsers, so while signed in to claude.ai (Digital → AI) the app fetches claude.ai
   for [ai-lib](apps/ai-lib)'s live sync: it long-polls ai-lib (`127.0.0.1:4430/api/claude-relay/next`) for requests,

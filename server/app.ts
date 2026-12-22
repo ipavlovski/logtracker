@@ -13,6 +13,7 @@ import { gpsRoutes } from './routes/gps.ts'
 import { logsAssets, logsRoutes } from './logs/app.ts'
 import { projectRoutes } from './routes/projects.ts'
 import { taskRoutes } from './routes/tasks.ts'
+import { themeRoutes } from './routes/themes.ts'
 
 export const app = new Hono()
 // Before everything else: only this machine's own programs and pages get in (server/lib/guard.ts).
@@ -36,6 +37,7 @@ const routes = app
   .route('/api', commsRoutes)
   .route('/api', digitalRoutes)
   .route('/api', backupRoutes)
+  .route('/api', themeRoutes)
   .route('/api/logs', logsRoutes)
 export type AppType = typeof routes
 

@@ -125,7 +125,7 @@
 
 .ok::before {
   content: '●';
-  color: #3a9a5b;
+  color: var(--success);
   margin-right: 4px;
 }
 

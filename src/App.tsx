@@ -12,12 +12,14 @@ import { Logs, LogsTools } from './logs/Logs.tsx'
 import { Settings } from './components/Settings/Settings.tsx'
 import { Shortcuts } from './components/Shortcuts/Shortcuts.tsx'
 import { Tasks } from './components/Tasks/Tasks.tsx'
+import { ThemePicker } from './components/ThemePicker/ThemePicker.tsx'
 import { Updates } from './components/Updates/Updates.tsx'
 import { SETTINGS_ICON, TAB_ICONS } from './icons.tsx'
 import { useStore } from './state/store.ts'
 import { TabActiveContext } from './state/tabActive.ts'
-import { dismissToast, openSettings, openShortcuts, openTab, prefsStore, TAB_TITLES, TABS, uiStore, type TabId } from './state/ui.ts'
+import { dismissToast, openSettings, openShortcuts, openThemes, openTab, prefsStore, TAB_TITLES, TABS, uiStore, type TabId } from './state/ui.ts'
 import { updatesStore } from './state/updates.ts'
+import { useAppliedTheme } from './themes/state.ts'
 import styles from './App.module.css'
 
 // One window, one tab shown at a time: a top bar (which is also the window's title bar in the desktop app) with the
@@ -45,22 +47,21 @@ const VIEWS: Record<TabId, ComponentType> = {
 }
 
 export function App() {
-  const theme = useStore(prefsStore, (s) => s.theme)
+  useAppliedTheme()
   const tab = useStore(prefsStore, (s) => s.tab)
   // Tabs stay mounted once opened, hidden while another is shown: scroll position and unsaved input survive a switch.
   const [opened, setOpened] = useState<TabId[]>([tab])
   if (!opened.includes(tab)) setOpened([...opened, tab])
 
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    // The window buttons Windows draws over the top bar take the theme's colours.
-    const css = getComputedStyle(document.documentElement)
-    void window.desktop?.setTitleBar({ color: css.getPropertyValue('--bg-2').trim(), symbolColor: css.getPropertyValue('--text').trim() })
-  }, [theme])
-
-  // Ctrl+1…9, 0 switch tabs; Ctrl+, opens Settings; Ctrl+/ lists the shortcuts (keep Shortcuts.tsx in step).
+  // Ctrl+1…9, 0 switch tabs; Ctrl+, opens Settings; Ctrl+/ lists the shortcuts; Ctrl+Shift+T picks a theme (keep
+  // Shortcuts.tsx in step).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyT') {
+        e.preventDefault()
+        openThemes(!uiStore.get().themes)
+        return
+      }
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
       if (e.key === ',') {
         e.preventDefault()
@@ -117,6 +118,7 @@ export function App() {
       </main>
       <Settings />
       <Shortcuts />
+      <ThemePicker />
       <Updates />
       <UpdatePrompt />
       <Toasts />
