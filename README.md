@@ -23,6 +23,7 @@ Logcadence split into logtracker, ai-lib and youtube-lib in October and November
 pnpm install
 pnpm dev            # API on :3012, web on http://localhost:5175
 pnpm test           # the desktop app; pnpm test:all and pnpm typecheck:all take in apps/ and packages/ too
+pnpm lint           # eslint on the desktop app (correctness rules; layout is not linted)
 pnpm dev:electron   # desktop app with the renderer from Vite, on the repo's data/ (restart it after electron/ or server changes)
 pnpm preview        # builds LogtrackerDev and (re)starts it on Windows (see Desktop app)
 pnpm seed           # optional: sample log entries, only into empty logs
@@ -73,7 +74,9 @@ a tag carries to everything that carried it. Projects (before 0.5) became tags `
   on a board, or pull in images that entries already hold (**From Logs…**: the same file, not a copy). The wheel
   zooms at the pointer, the middle button or Space pans; drag to move, the corner handle to size, a drag on empty
   board to select several. The bar packs, aligns and evens out a selection, rotates, flips, brings to the front,
-  locks and greys it. Several boards, as tabs above. Everything is undone with `Ctrl+Z`.
+  locks and greys it. Several boards, as tabs above, each with its own tags. Everything is undone with `Ctrl+Z`.
+  An image address dropped from a web page is fetched by the app, so sites that refuse other pages their images
+  work too. In Logs, an image's **▦** sends it to a board.
 - **Tasks**: every task is its own card with its tags (click them to change them), under a heading per day it
   was added: newest day first, each day's tasks in the order they were added (**by tag** groups them by their first
   tag instead). Enter adds another task with the same tags, kept once it has text; Backspace on an empty task deletes
@@ -90,7 +93,11 @@ a tag carries to everything that carried it. Projects (before 0.5) became tags `
   **me** first, so outgoing can be told from incoming. A message is known again by its number or address, time and
   text, so a backup made after a contact was renamed adds nothing twice. The newest 500 are listed; **Show older**
   reads on. A click on a name opens everything exchanged with that person as a conversation, oldest first, yours on
-  the right; **people** lists who the range's messages and calls were with, the most first.
+  the right; **people** lists who the range's messages and calls were with, the most first. **merge…** there makes
+  one contact of the names, numbers and addresses that are one person: the list then counts them as one, a
+  conversation shows them all, and a search finds them by the contact's name. The contact's name and what it is
+  made of are at the top of its conversation, where one can be taken out again. Exports are read as they are
+  uploaded, not held in memory, up to 4 GB.
 - **Digital activity**:
   - **Chrome**: timestamp, title, url, read from each Chrome profile's `History` file (on a copy, as Chrome keeps it
     locked) under every Windows profile and the WSL home, incrementally from the last visit seen. Chrome keeps about 90
@@ -112,7 +119,11 @@ a tag carries to everything that carried it. Projects (before 0.5) became tags `
   **month** up to it is listed. Above the Chrome and YouTube lists are the range's most visited sites and most
   watched channels with their counts; a click lists only that one.
 - **Activity**, **Map**: below.
-- **Calendar**: a month of events and the picked day's agenda. Double-click a day to add an event. An event can
+- **Calendar**: a **month**, a **week** or a **day** of events, and the picked day's agenda. Week and day show the
+  hours: drag an event to another time or day, its lower edge to make it longer or shorter, and double-click an
+  hour to add one there. In the month, drag an event to another day; double-click a day to add an event. A repeat's
+  occurrence can be changed, moved or deleted **on its own** (the editor asks: every occurrence, or only this one;
+  dragging moves only the one dragged): it leaves the series, which keeps the rest. An event can
   repeat every day, week, month or year, or every so many of them (every 2 weeks); a monthly one on the 31st skips
   shorter months, a yearly one on February 29th falls in leap years only, and an all-day repeat stays on its days when
   the clocks change. Events are coloured by their first tag, and the month can show one tag's events only. Tasks show
@@ -122,7 +133,7 @@ a tag carries to everything that carried it. Projects (before 0.5) became tags `
   twice; repeats the app has no form for, such as "the second Tuesday", come in as their first occurrence only) and
   **Export** writes every event as one.
 - **Finance**: transactions by month with totals by category and by tag; expenses logged by hand; bank statements
-  imported from CSV (date, description and amount, or debit + credit columns, are detected; a preview shows what's new,
+  imported from CSV or OFX/QFX (a bank's "Quicken" or "Money" download, which needs no columns set; in a CSV, date, description and amount, or debit + credit columns, are detected; a preview shows what's new,
   and lines imported before are left out); scheduled payments, which log a transaction and move to their next due date
   when marked paid (a monthly one due on the 31st falls on the 28th in February and on the 31st again in March).
   Imported lines take the category their payee last had, whichever way it got it; the same shop under another branch
@@ -132,11 +143,14 @@ a tag carries to everything that carried it. Projects (before 0.5) became tags `
   the transaction, or the scheduled payment. A transaction marked **a transfer between my accounts** (paying off the
   card, moving to savings) counts as neither spent nor earned. **Budgets…** gives a category what it may cost a
   month: its bar then shows what was spent of that, red once over. **Twelve months** shows money out and in for the
-  year up to the month shown; a click opens a month.
+  year up to the month shown; a click opens a month. A category is a tag, `spend/<category>`: it has a colour, can
+  be renamed or merged in Settings → Tags, and shows in Logs with everything else under it. Each account has its
+  currency; totals are in the default currency (Settings), with what was spent in others listed beside them, not
+  added in.
 
-The **Activity** tab shows computer use for a day. While the desktop app runs it polls the OS's time since the last keyboard/mouse input every 5 s (Electron's `powerMonitor.getSystemIdleTime`, so no native hooks; it can't tell the mouse from the keyboard) and stores spans of input in `activity_spans`: input less than a minute apart is one span, a locked screen doesn't count, and sleep ends the spans. It also stores when it was recording, so idle time reads differently from time the app was closed. The tab bins the day into 5-minute slots (input minutes per slot), groups input into sessions (pauses under 20 min stay inside a session, sessions with under 10 min of input are dropped, one that runs over midnight being judged on the whole of it; named morning/afternoon/evening/night by their midpoint; click a session's band or table row to zoom the chart into it at 48 slots, or 4 hours, across, scrolling sideways when it's longer), and shows the last 14 days as strips. Drag across the bars to select slots and tag them (or untag them), or tag a whole session from its row; the slots take the tag's colour, with a tag lane under the bars and the day's input totalled per tag. **By tag** adds it up over the 7 or 30 days up to the day shown: time per tag, its share, and what was left untagged. `pnpm dev` doesn't record; the tray menu can pause recording.
+The **Activity** tab shows computer use for a day. While the desktop app runs it polls the OS's time since the last keyboard/mouse input every 5 s (Electron's `powerMonitor.getSystemIdleTime`, so no native hooks; it can't tell the mouse from the keyboard) and stores spans of input in `activity_spans`: input less than a minute apart is one span, a locked screen doesn't count, and sleep ends the spans. It also stores when it was recording, so idle time reads differently from time the app was closed. The tab bins the day into 5-minute slots (input minutes per slot), groups input into sessions (pauses under 20 min stay inside a session, sessions with under 10 min of input are dropped, one that runs over midnight being judged on the whole of it; named morning/afternoon/evening/night by their midpoint; click a session's band or table row to zoom the chart into it at 48 slots, or 4 hours, across, scrolling sideways when it's longer), and shows the last 14 days as strips. Drag across the bars to select slots and tag them (or untag them), or tag a whole session from its row; the slots take the tag's colour, with a tag lane under the bars and the day's input totalled per tag. **By tag** adds it up over the 7 or 30 days up to the day shown: time per tag, its share, and what was left untagged. **+ time away from the computer** puts in work done elsewhere (a meeting, a site visit) by hand, under a tag: it counts as activity. Under the chart, **the day across the tabs** draws the day on one timeline, a lane each: at the computer, where (the Map's stays and trips), calendar events, and pages, videos, AI prompts and messages as marks at their minute; a lane's name opens its tab on that day. `pnpm dev` doesn't record; the tray menu can pause recording.
 
-The **Map** tab turns a day of GPS into a timetable of stays and trips (the day is shared with Activity). Drop GPSLogger files (`YYYYMMDD.zip` or `.gpx`) into the data folder's `gps/` (`LOGTRACKER_GPS_DIR` overrides), or connect a Google Drive folder with the ⚙ button: the server classifies new and changed files at startup and on **Scan**. Staying within 120 m for 5+ minutes is a place; the place slept at (around 03:00) is the homebase **A**, others are **B**; trips between them are **A→B**, **B→B**, **B→A**, or **A→A** for a round trip without a stop, and missing data shows as gaps, except where the logger went quiet and came back at the same place (a phone indoors overnight): that is a stay there. Rows tile the day, so the durations sum to 24 h (23 or 25 on the days the clocks change). Places are shared across days and can be named by clicking them; a place can be made the day's homebase (a hotel while travelling). Rows can be grouped into trips: click a row, Shift+click another to select the rows between, and press the **+** that appears in the unlabelled first column; the trip shows as a bracket there (overlapping trips merge). Click a bracket to select its trip and **×** to remove it, or tag it next to the legend (the bracket takes its first tag's colour; merged trips keep their tags). Trips are stored as time ranges, so they survive the day being classified again. The aim is that every block of time is accounted for: a block (one row or several) counts once it has a tag or a note, and a stay counts when its place has a tag (a place's tags, set under **Places**, say what time there is for: home, work, the gym). The **For** column shows what each row is filed under, the header how much of the day is; ‹ **open** › jumps to the nearest day with time still open, and **Year** draws every day of a year by its share accounted for. What the classifier got wrong can be put right for a stretch of rows with **This was really…**: a stay at a place, a trip, or no data; corrections are kept as time ranges (marked `?`→ corrected in the table, removable), so they hold when the day is read again. **Places** lists every place with its visits and time, to name, tag, merge into another (a place found twice) or delete. The map uses free OpenFreeMap tiles with deck.gl layers on MapLibre (kept on 5.x until deck.gl supports MapLibre 6).
+The **Map** tab turns a day of GPS into a timetable of stays and trips (the day is shared with Activity). Drop GPSLogger files (`YYYYMMDD.zip` or `.gpx`) into the data folder's `gps/` (`LOGTRACKER_GPS_DIR` overrides), or connect a Google Drive folder with the ⚙ button: the server classifies new and changed files at startup and on **Scan**. Staying within 120 m for 5+ minutes is a place; the place slept at (around 03:00) is the homebase **A**, others are **B**; trips between them are **A→B**, **B→B**, **B→A**, or **A→A** for a round trip without a stop, and missing data shows as gaps, except where the logger went quiet and came back at the same place (a phone indoors overnight): that is a stay there. Rows tile the day, so the durations sum to 24 h (23 or 25 on the days the clocks change). Places are shared across days and can be named by clicking them; a place can be made the day's homebase (a hotel while travelling). Rows can be grouped into trips: click a row, Shift+click another to select the rows between, and press the **+** that appears in the unlabelled first column; the trip shows as a bracket there (overlapping trips merge). Click a bracket to select its trip and **×** to remove it, or tag it next to the legend (the bracket takes its first tag's colour; merged trips keep their tags). Trips are stored as time ranges, so they survive the day being classified again. A block can run over several days (**through** a later date: a holiday, a work trip), and shows on each of them. A selected row can be **split** at a time (the drive there and the walk after it, read as one trip), and the halves labelled apart; **join** undoes it. The aim is that every block of time is accounted for: a block (one row or several) counts once it has a tag or a note, and a stay counts when its place has a tag (a place's tags, set under **Places**, say what time there is for: home, work, the gym). The **For** column shows what each row is filed under, the header how much of the day is; ‹ **open** › jumps to the nearest day with time still open, and **Year** draws every day of a year by its share accounted for. What the classifier got wrong can be put right for a stretch of rows with **This was really…**: a stay at a place, a trip, or no data; corrections are kept as time ranges (marked `?`→ corrected in the table, removable), so they hold when the day is read again. **Places** lists every place with its visits and time, to name, tag, merge into another (a place found twice) or delete. The map uses free OpenFreeMap tiles with deck.gl layers on MapLibre (kept on 5.x until deck.gl supports MapLibre 6).
 
 ## The Logs tab
 
@@ -150,9 +164,12 @@ logs' shortcut list (`Shift+?`) and the **Logs settings**.
   after typing stops, and keeps its undo history while the app runs. `Ctrl+E` puts the caret in it and `Ctrl+M`
   maximizes it; the bar under it resizes it. **Filing** (`Ctrl+Shift+E`, or *File as entry*) turns the selected text,
   or the paragraph at the caret, into an entry: first line as the title, then category and tags; the text leaves the
-  notes. Search (`Ctrl+Shift+F`) finds notes too. Notes have no category, tags or images, and aren't in the tags pane.
+  notes. Search (`Ctrl+Shift+F`) finds notes too, from an index of every title, node and note (words of three
+  letters or more; shorter ones are looked for the slow way). Notes have no category, tags or images, and aren't in
+  the tags pane.
 - **Entry**: belongs to a day, has a title, at most one category and any number of tags. Its content is in child
-  **nodes** (markdown and an image gallery); edits happen in memory and are pushed when editing ends.
+  **nodes** (markdown and an image gallery); edits are saved a moment after typing stops and when editing ends (one
+  undo step per stretch of typing).
 - **Tag**: a `/`-separated path (`system/windows/powertoys`); ancestors are implicit, and tags no entry uses are pruned.
 - **Archive**: entries and nodes can be archived; the tags pane hides them unless “archived” is on.
 - **App shortcuts** (`Ctrl+Shift+?`) draws an app's hotkeys on a keyboard, from entries tagged `shortcuts/<app>`, one
@@ -226,6 +243,9 @@ The desktop app (Windows) is Electron around the same code: the main process run
   a toast with Undo instead of asking first. The server records the inverse of each change the window sends with SQLite
   triggers (`server/lib/undo.ts`, `server/routes/undo.ts`), one step per request, one stack per tab, kept until the app
   closes. Imports, scans, backups and typing in a day's notes (the editor has its own history) are not steps.
+- **Imports**: every file brought in (a statement, a message backup, a Takeout, a calendar file) is listed under
+  Settings → Imports with what it added; **Remove** takes out what is still there of it (rows changed or tagged
+  since go too), and can be undone.
 - **Log**: what the app does in the background goes to `%APPDATA%\Logtracker\logs\main.log` (Settings → Data shows it).
 - **ai-lib**: claude.ai answers only browsers, so while signed in to claude.ai (Digital → AI) the app fetches claude.ai
   for [ai-lib](apps/ai-lib)'s live sync: it long-polls ai-lib (`127.0.0.1:4430/api/claude-relay/next`) for requests,

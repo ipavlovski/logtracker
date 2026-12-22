@@ -139,6 +139,22 @@ describe('checklists', () => {
     expect(db.select().from(checklistItems).all().find((i) => i.id === review!.id)?.removedDate).toBe('2026-10-08')
   })
 
+  it('keeps the weekdays a list had on the days gone by, and a ticked day from before a later start', async () => {
+    const list = await req<ChecklistDTO>('POST', '/api/checklists', { title: 'Stretch', startDate: '2026-10-01', endDate: null, weekdays: 127, items: [{ label: 'Stretch', target: 1, source: null }] })
+    const on = async (date: string) => (await day(date)).lists.some((l) => l.id === list.id)
+    await mark(list.items[0]!.id, '2026-10-02', 1)
+    // From today (Thursday the 8th) on Mondays only: last Tuesday stays a day it was due.
+    await req('PATCH', `/api/checklists/${list.id}`, { weekdays: 1 << 1 })
+    expect([await on('2026-10-06'), await on('2026-10-08'), await on('2026-10-12'), await on('2026-10-13')]).toEqual([true, false, true, false])
+    // Changed again the same day: still from today.
+    await req('PATCH', `/api/checklists/${list.id}`, { weekdays: 1 << 2 })
+    expect([await on('2026-10-06'), await on('2026-10-12'), await on('2026-10-13')]).toEqual([true, false, true])
+    // Starting later hides the days before, but for the one that was ticked.
+    await req('PATCH', `/api/checklists/${list.id}`, { startDate: '2026-10-05' })
+    expect([await on('2026-10-02'), await on('2026-10-03')]).toEqual([true, false])
+    await req('DELETE', `/api/checklists/${list.id}`)
+  })
+
   it('validates, archives, reorders and deletes', async () => {
     await expect(req('POST', '/api/checklists', { title: 'x', startDate: '2026-10-08', endDate: '2026-10-01', weekdays: 127, items: [{ label: 'a', target: 1 }] })).rejects.toThrow(/before the start/)
     await expect(req('PATCH', `/api/checklists/${work.id}`, { weekdays: 0 })).rejects.toThrow(/at least one day/)

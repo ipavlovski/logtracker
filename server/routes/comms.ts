@@ -1,11 +1,12 @@
 import { Hono } from 'hono'
 import { validator } from 'hono/validator'
 import { CHANNELS, type Channel } from '../../shared/types.ts'
-import { deleteMessage, importFile, listMessages, listPeople, logMessage } from '../lib/comms/comms.ts'
+import { deleteMessage, importUpload, listMessages, listPeople, logMessage } from '../lib/comms/comms.ts'
+import { deleteContact, listContacts, mergeContacts, renameContact, separateIdentity } from '../lib/comms/contacts.ts'
 import { getIdentity, setIdentity } from '../lib/settings.ts'
 import { bad, num, obj, optNum, optStr, optStrArr, str, taggedBody } from '../lib/validate.ts'
 
-const MAX_UPLOAD = 500 * 1024 * 1024
+const MAX_UPLOAD = 4 * 1024 * 1024 * 1024
 const DAY_MS = 86_400_000
 
 const channel = (v: unknown): Channel | undefined => {
@@ -67,9 +68,38 @@ export const commsRoutes = new Hono()
     }),
     async (c) => {
       const { file } = c.req.valid('form')
-      return c.json(await importFile(file.name, new Uint8Array(await file.arrayBuffer())))
+      return c.json(await importUpload(file))
     },
   )
+  // People: several counterparts (a name, a number, an address) that are one person, under one name.
+  .get('/comms/contacts', (c) => c.json({ contacts: listContacts() }))
+  // These counterparts are one person: they and whatever was merged with any of them become one contact.
+  .post(
+    '/comms/contacts',
+    validator('json', (v) => {
+      const o = obj(v)
+      return { identities: optStrArr(o, 'identities') ?? bad('identities is required'), name: optStr(o, 'name') }
+    }),
+    (c) => {
+      const b = c.req.valid('json')
+      return c.json(mergeContacts(b.identities, b.name))
+    },
+  )
+  .patch(
+    '/comms/contacts/:id',
+    validator('json', (v) => ({ name: str(obj(v), 'name') })),
+    (c) => c.json(renameContact(c.req.param('id'), c.req.valid('json').name)),
+  )
+  // One counterpart out of the contact: on its own again.
+  .post(
+    '/comms/contacts/:id/separate',
+    validator('json', (v) => ({ identity: str(obj(v), 'identity') })),
+    (c) => c.json({ contact: separateIdentity(c.req.param('id'), c.req.valid('json').identity) }),
+  )
+  .delete('/comms/contacts/:id', (c) => {
+    deleteContact(c.req.param('id'))
+    return c.json({ ok: true })
+  })
   // Your own WhatsApp names and email addresses, which tell outgoing messages from incoming ones.
   .get('/comms/identity', (c) => c.json(getIdentity()))
   .put(

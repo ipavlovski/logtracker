@@ -118,6 +118,25 @@ describe('search', () => {
     expect(hits).toHaveLength(1)
     expect(hits[0]!.snippet).toContain('Format-Table')
   })
+
+  it('finds part of a word through the index, follows edits and deletes, and reads row by row for a short term', async () => {
+    const find = async (q: string) => (await req<{ hits: { entryId: string; nodeId: string | null; title: string }[] }>('GET', `/api/logs/search?q=${encodeURIComponent(q)}`)).hits
+    const entry = await req<{ id: string }>('POST', '/api/logs/entries', { date: '2026-09-25', title: 'Zeppelinwerk "notes"' })
+    expect((await find('ppelinw')).map((h) => h.entryId)).toEqual([entry.id])
+    expect((await find('ZEPPELIN "notes"')).map((h) => h.entryId)).toEqual([entry.id])
+    // Two characters: no trigram, so the titles are read.
+    expect((await find('zeppelinwerk "n')).map((h) => h.entryId)).toEqual([entry.id])
+    await req('PATCH', `/api/logs/entries/${entry.id}`, { title: 'Airship' })
+    expect(await find('zeppelin')).toEqual([])
+    expect((await find('airship')).map((h) => h.entryId)).toEqual([entry.id])
+    await req('DELETE', `/api/logs/entries/${entry.id}`)
+    expect(await find('airship')).toEqual([])
+    // Nothing is left behind in the index.
+    const { db } = await import('../db/logs/client.ts')
+    const n = (sql: string) => (db.$client.prepare(sql).get() as { n: number }).n
+    expect(n('SELECT count(*) AS n FROM search_fts')).toBe(n('SELECT (SELECT count(*) FROM entries) + (SELECT count(*) FROM nodes) + (SELECT count(*) FROM day_notes) AS n'))
+    expect(n('SELECT count(*) AS n FROM search_map')).toBe(n('SELECT count(*) AS n FROM search_fts'))
+  })
 })
 
 describe('images', () => {

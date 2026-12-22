@@ -120,8 +120,45 @@ export interface StatementLine {
   amount: number
 }
 
-/** Reads a statement's lines with `mapping` (detected when not given, as is whatever it leaves out). */
-export function readStatement(text: string, given?: CsvMapping): { headers: string[]; mapping: CsvMapping; lines: StatementLine[]; skipped: number; sample: string[][] } {
+/** True for an OFX or QFX statement (Quicken's and Money's download format), whatever its file is called. */
+export const isOfx = (text: string) => /<OFX>|OFXHEADER/i.test(text.slice(0, 4000))
+
+const OFX_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
+
+/**
+ * An OFX statement's transactions. Both forms are read: the older one whose values end at the line (no closing
+ * tags) and the XML one. The payee is the name and, when it says more, the memo; amounts are signed as the bank
+ * signed them (money out is negative).
+ */
+export function readOfx(text: string): { lines: StatementLine[]; skipped: number } {
+  const lines: StatementLine[] = []
+  let skipped = 0
+  for (const block of text.split(/<STMTTRN>/i).slice(1)) {
+    const body = block.split(/<\/STMTTRN>/i)[0]!
+    const field = (name: string) =>
+      (new RegExp(`<${name}>([^<\\r\\n]*)`, 'i').exec(body)?.[1] ?? '')
+        .replace(/&(#\d+|#x[0-9a-f]+|\w+);/gi, (m, e: string) => (e[0] === '#' ? String.fromCodePoint(e[1]!.toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : (OFX_ENTITIES[e.toLowerCase()] ?? m)))
+        .replace(/\s+/g, ' ')
+        .trim()
+    const d = /^(\d{4})(\d{2})(\d{2})/.exec(field('DTPOSTED') || field('DTUSER'))
+    const amount = parseAmount(field('TRNAMT'))
+    if (!d || amount == null) {
+      skipped++
+      continue
+    }
+    const name = field('NAME') || field('PAYEE')
+    const memo = field('MEMO')
+    lines.push({ date: `${d[1]}-${d[2]}-${d[3]}`, payee: name && memo && !name.toLowerCase().includes(memo.toLowerCase()) && !memo.toLowerCase().includes(name.toLowerCase()) ? `${name} ${memo}` : name || memo, amount })
+  }
+  return { lines, skipped }
+}
+
+/** Reads a statement's lines with `mapping` (detected when not given, as is whatever it leaves out). An OFX file needs none. */
+export function readStatement(text: string, given?: CsvMapping): { headers: string[]; mapping: CsvMapping; lines: StatementLine[]; skipped: number; sample: string[][]; ofx?: true } {
+  if (isOfx(text)) {
+    const r = readOfx(text)
+    return { headers: ['Date', 'Payee', 'Amount'], mapping: { date: 0, description: 1, amount: 2, debit: null, credit: null, header: false, flip: false }, ...r, sample: r.lines.slice(0, 3).map((l) => [l.date, l.payee, (l.amount / 100).toFixed(2)]), ofx: true }
+  }
   const rows = parseCsv(text)
   const detected = detectMapping(rows)
   const header = given?.header ?? detected.header

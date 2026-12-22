@@ -174,8 +174,8 @@ export function setCategoryColor(name: string, color: string | null) {
 
 // ── What carries a tag, across the tabs (the Logs' tags pane lists it under the entries) ────────────────────
 
-// Each kind's table in tracker.db: its id, what to show for it, and when it was (epoch ms, or a YYYY-MM-DD day).
-const TABLES: Partial<Record<ItemKind, { table: string; id: string; title: string; at?: string; date?: string }>> = {
+// Each kind's table (in tracker.db, but for the boards): its id, what to show for it, and when it was (epoch ms, or a YYYY-MM-DD day).
+const TABLES: Partial<Record<ItemKind, { table: string; id: string; title: string; at?: string; date?: string; /** In content.db, not tracker.db. */ logs?: true }>> = {
   task: { table: 'tasks', id: 'id', title: 'text', at: 'coalesce(done_at, created_at)' },
   note: { table: 'progress_notes', id: 'id', title: 'text', date: 'date' },
   checklist: { table: 'checklists', id: 'id', title: 'title' },
@@ -187,6 +187,7 @@ const TABLES: Partial<Record<ItemKind, { table: string; id: string; title: strin
   ai: { table: 'ai_chats', id: 'id', title: 'title', at: 'started_at' },
   trip: { table: 'gps_trips', id: 'id', title: "case when note <> '' then note else 'Trip' end", at: 'start_at' },
   place: { table: 'gps_places', id: 'id', title: "coalesce(name, 'Unnamed place')", at: 'created_at' },
+  board: { table: 'boards', id: 'id', title: 'title', at: 'updated_at', logs: true },
 }
 
 const dayStart = (date: string) => new Date(`${date}T00:00:00`).getTime()
@@ -211,7 +212,7 @@ export function itemsWithTag(path: string, sub = true, limit = 200): { items: Ta
     const rows: { id: string | number; title: string; at: number | string | null }[] = []
     for (const c of chunks([...set])) {
       // Chrome visits and videos have numeric ids.
-      rows.push(...(tracker.$client.prepare(`SELECT ${t.id} AS id, ${t.title} AS title, ${when} AS at FROM ${t.table} WHERE CAST(${t.id} AS TEXT) IN (${c.map(() => '?').join(',')})`).all(...c) as typeof rows))
+      rows.push(...((t.logs ? db : tracker).$client.prepare(`SELECT ${t.id} AS id, ${t.title} AS title, ${when} AS at FROM ${t.table} WHERE CAST(${t.id} AS TEXT) IN (${c.map(() => '?').join(',')})`).all(...c) as typeof rows))
     }
     const found = rows.map((r) => ({ id: key(r.id), title: r.title, at: typeof r.at === 'string' ? dayStart(r.at) : r.at })).sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
     const mine = tagsFor(kind, found.slice(0, limit).map((r) => r.id))

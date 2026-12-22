@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { detectMapping, parseAmount, parseCsv, parseDate, readStatement } from './lib/finance/csv.ts'
-import { parseMbox, parseSmsBackup, parseWhatsApp } from './lib/comms/parsers.ts'
+import { parseCommsChunks, parseMbox, parseSmsBackup, parseWhatsApp } from './lib/comms/parsers.ts'
 
 describe('bank statement CSVs', () => {
   it('splits quoted cells, doubled quotes, CRLF and semicolons', () => {
@@ -33,6 +33,12 @@ describe('bank statement CSVs', () => {
     expect(r.skipped).toBe(1)
 
     // No header: D/M/Y told apart by a day over 12.
+    // OFX, both ways it is written.
+    const sgml = 'OFXHEADER:100\nDATA:OFXSGML\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>\n<STMTTRN>\n<TRNTYPE>DEBIT\n<DTPOSTED>20261002120000[-5:EST]\n<TRNAMT>-45.10\n<FITID>1\n<NAME>GROCER &amp; SONS\n<MEMO>POS PURCHASE\n</STMTTRN>\n<STMTTRN>\n<DTPOSTED>20261003\n<TRNAMT>1500.00\n<NAME>PAYROLL\n<MEMO>payroll\n</STMTTRN>\n<STMTTRN><TRNAMT>1\n</STMTTRN>\n</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>'
+    expect(readStatement(sgml)).toMatchObject({ ofx: true, skipped: 1, lines: [{ date: '2026-10-02', payee: 'GROCER & SONS POS PURCHASE', amount: -4510 }, { date: '2026-10-03', payee: 'PAYROLL', amount: 150000 }] })
+    const xml = '<?xml version="1.0"?><?OFX OFXHEADER="200"?><OFX><STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20270115</DTPOSTED><TRNAMT>-12.00</TRNAMT><NAME>CAFE</NAME></STMTTRN></OFX>'
+    expect(readStatement(xml).lines).toEqual([{ date: '2027-01-15', payee: 'CAFE', amount: -1200 }])
+
     const bare = readStatement('25/09/2026,"COFFEE  SHOP",-4.50\n01/10/2026,RENT,-1200.00')
     expect(bare.lines).toEqual([
       { date: '2026-09-25', payee: 'COFFEE SHOP', amount: -450 },
@@ -155,5 +161,32 @@ describe('message imports', () => {
       { channel: 'email', direction: 'out', counterpart: 'Sam <sam@example.org>', subject: 'Quote —', snippet: 'Here is the quote.', at: Date.parse('2026-10-22T10:00:00Z'), durationS: null },
       { channel: 'email', direction: 'in', counterpart: 'Sam <sam@example.org>', subject: 'Re: Quote', snippet: 'Thanks', at: Date.parse('2026-10-22T11:00:00Z'), durationS: null },
     ])
+  })
+})
+
+describe('a backup read piece by piece', () => {
+  // Cut anywhere (inside a tag, a "From " line, a two-byte letter), the pieces read as the whole does.
+  const pieces = (text: string, size: number) => {
+    const data = new TextEncoder().encode(text)
+    return Array.from({ length: Math.ceil(data.length / size) }, (_, i) => data.subarray(i * size, (i + 1) * size))
+  }
+  const me = { names: ['Ilya'], emails: ['me@example.com'] }
+
+  it('reads mail the same in pieces of any size', () => {
+    const mbox = Array.from({ length: 12 }, (_, i) => `From x@y Thu Oct 22 0${i % 10}:00:00 2026\nFrom: ${i % 2 ? 'me@example.com' : 'Zoë <zoe@example.com>'}\nTo: sam@example.com\nSubject: Note ${i}\nDate: Thu, 22 Oct 2026 10:${String(i).padStart(2, '0')}:00 +0000\n\nHéllo ${i}\n>From the start of a line\n\n`).join('')
+    const whole = parseMbox(mbox, me.emails)
+    expect(whole).toHaveLength(12)
+    for (const size of [1, 7, 64, 1000, 1 << 20]) expect(parseCommsChunks('mail.mbox', pieces(mbox, size), me)).toEqual({ messages: whole })
+  })
+
+  it('reads texts, calls and picture messages the same in pieces of any size', () => {
+    const xml =
+      '<?xml version="1.0"?><smses count="3">' +
+      Array.from({ length: 10 }, (_, i) => `<sms address="+1555000${i}" date="${1790000000000 + i * 1000}" type="${1 + (i % 2)}" body="Tëxt ${i}" contact_name="Sam" />\n`).join('') +
+      '<mms date="1790000100000" msg_box="2" address="+15550001~+15550002" contact_name="(Unknown)"><parts><part ct="application/smil" text="null" /><part ct="text/plain" text="Picture this" /><part ct="image/jpeg" data="AAAA" /></parts></mms>' +
+      '<call number="+15550009" date="1790000200000" type="3" duration="0" /></smses>'
+    const whole = parseSmsBackup(xml)
+    expect(whole).toHaveLength(12)
+    for (const size of [1, 13, 100, 1 << 20]) expect(parseCommsChunks('sms.xml', pieces(xml, size), me)).toEqual({ messages: whole })
   })
 })

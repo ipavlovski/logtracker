@@ -468,3 +468,128 @@
   display: block;
   height: 100%;
 }
+
+/* Time away from the computer, put in by hand. */
+.away {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 18px 10px;
+  font-size: 12px;
+}
+
+.awayItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 4px 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+}
+
+.awayItem button {
+  border: none;
+  background: none;
+  padding: 0 4px;
+  min-height: 0;
+}
+
+.awayForm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+}
+
+/* The day on one timeline: a lane per tab. */
+.lanes {
+  padding: 4px 18px 14px;
+}
+
+.lanes h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-faint);
+}
+
+.lane,
+.laneHours {
+  display: grid;
+  grid-template-columns: 84px 1fr 110px;
+  align-items: center;
+  gap: 10px;
+}
+
+.lane {
+  margin-bottom: 3px;
+}
+
+.lane > button {
+  border: none;
+  background: none;
+  padding: 0;
+  min-height: 0;
+  text-align: left;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.lane > button[title]:hover {
+  color: var(--accent);
+}
+
+.laneTrack {
+  position: relative;
+  height: 18px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.laneBar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 2px;
+  box-sizing: border-box;
+  padding: 0 3px;
+  border-left: 1px solid var(--bg);
+  background: color-mix(in srgb, var(--c) 70%, transparent);
+  font-size: 10px;
+  line-height: 18px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.laneMark {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  width: 2px;
+  background: var(--c);
+  opacity: 0.8;
+}
+
+.laneCount {
+  font-size: 11px;
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.laneHours > div {
+  position: relative;
+  height: 14px;
+}
+
+.laneHours > div span {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 10px;
+  color: var(--text-faint);
+}

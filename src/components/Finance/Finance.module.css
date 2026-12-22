@@ -242,3 +242,26 @@ button.open:hover {
   width: 4px;
   background: var(--success);
 }
+
+/* Totals of accounts kept in another currency, under the main ones. */
+.other {
+  margin-top: 4px;
+}
+
+.other b {
+  font-size: 13px;
+}
+
+/* An account's currency: a code that can be typed over. */
+.currency {
+  width: 4em;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.currency:focus {
+  color: var(--text);
+}

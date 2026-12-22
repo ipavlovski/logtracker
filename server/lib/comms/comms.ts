@@ -1,7 +1,12 @@
 import { createHash } from 'node:crypto'
+import { createWriteStream, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { and, asc, desc, eq, gte, inArray, like, lt, notLike, or, sql } from 'drizzle-orm'
 import { newId } from '../../../shared/id.ts'
-import type { Channel, CommsImportResult, MessageDTO } from '../../../shared/types.ts'
+import type { Channel, CommsImportResult, ContactDTO, MessageDTO, PersonDTO } from '../../../shared/types.ts'
 import { db } from '../../db/client.ts'
 import { messages } from '../../db/schema.ts'
 import { getIdentity, getSetting, setSetting } from '../settings.ts'
@@ -10,12 +15,14 @@ import type { Tagged } from '../../../shared/taxonomy.ts'
 import { applyRulesToNew, dropItems, tagged, taggedOne, tagNew, untagged } from '../taxonomy.ts'
 import { bad, notFound } from '../validate.ts'
 import { runJob } from '../jobs/run.ts'
+import { newBatchId, recordBatch } from '../batches.ts'
 import type { ParsedMessage } from './parsers.ts'
+import { contactNames, contactOf } from './contacts.ts'
 
 // Communications: messages and calls imported from backups and exports, plus ones logged by hand.
 
 type Row = typeof messages.$inferSelect
-const toDTO = ({ importHash: _h, ...r }: Row & Tagged): MessageDTO => r
+const toDTO = ({ importHash: _h, batchId: _b, ...r }: Row & Tagged, names: Map<string, string> = contactNames()): MessageDTO => ({ ...r, contact: names.get(r.counterpart) ?? null })
 
 /** The address inside "Sam (+1 555-1234)", or the whole thing; phone numbers without their spacing. */
 function addressOf(counterpart: string): string {
@@ -49,8 +56,8 @@ export function messageHashes(list: Keyed[]): string[] {
   })
 }
 
-/** Adds the messages not imported before. */
-export function addMessages(list: ParsedMessage[]): CommsImportResult {
+/** Adds the messages not imported before; `batch`: the import they come with (lib/batches.ts). */
+export function addMessages(list: ParsedMessage[], batch?: { id: string; name: string }): CommsImportResult {
   const hashes = messageHashes(list)
   const have = new Set<string>()
   for (let i = 0; i < hashes.length; i += 500)
@@ -60,11 +67,12 @@ export function addMessages(list: ParsedMessage[]): CommsImportResult {
     list.forEach((m, i) => {
       if (have.has(hashes[i]!)) return
       have.add(hashes[i]!)
-      db.insert(messages).values({ id: newId(), ...m, importHash: hashes[i]! }).run()
+      db.insert(messages).values({ id: newId(), ...m, importHash: hashes[i]!, batchId: batch?.id ?? null }).run()
       added++
     })
   })
   if (added) applyRulesToNew('message')
+  if (batch) recordBatch(batch.id, 'comms', batch.name, added)
   return { added, duplicates: list.length - added, errors: [] }
 }
 
@@ -110,7 +118,24 @@ export function rehashMessages(): { rehashed: number; merged: number } {
 export async function importFile(name: string, data: Uint8Array): Promise<CommsImportResult> {
   const r = await runJob('parseComms', name, data, getIdentity())
   if ('refused' in r) bad(r.refused)
-  return addMessages(r.messages)
+  return addMessages(r.messages, { id: newBatchId(), name })
+}
+
+/**
+ * An uploaded backup: written to a file of its own first and read from there piece by piece, so a mailbox of
+ * gigabytes is never in memory whole (as a string it could not be).
+ */
+export async function importUpload(file: File): Promise<CommsImportResult> {
+  const dir = mkdtempSync(path.join(tmpdir(), 'logtracker-import-'))
+  const tmp = path.join(dir, 'upload')
+  try {
+    await pipeline(Readable.fromWeb(file.stream() as import('node:stream/web').ReadableStream), createWriteStream(tmp))
+    const r = await runJob('parseCommsPath', file.name, tmp, getIdentity())
+    if ('refused' in r) bad(r.refused)
+    return addMessages(r.messages, { id: newBatchId(), name: file.name })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 }
 
 export interface MessageQuery {
@@ -119,13 +144,17 @@ export interface MessageQuery {
   direction?: 'out' | 'in'
   channel?: Channel
   q?: string
-  /** One person only: the counterpart, exactly. */
+  /** One person only: a counterpart, exactly, and with it everything else of the contact it was put in. */
   who?: string
 }
 
-/** The newest `limit` messages that match, and whether there are more. */
-export function listMessages({ from, to, direction, channel, q, who }: MessageQuery, limit = 500): { messages: MessageDTO[]; more: boolean } {
+/** The newest `limit` messages that match, whether there are more, and, asked for one person, their contact. */
+export function listMessages({ from, to, direction, channel, q, who }: MessageQuery, limit = 500): { messages: MessageDTO[]; more: boolean; contact: ContactDTO | null } {
   const text = q ? `%${q}%` : undefined
+  const contact = who ? contactOf(who) : null
+  const names = contactNames()
+  // A search finds a person by the name their contact goes by too.
+  const named = text ? [...names].filter(([, name]) => name.toLowerCase().includes(q!.toLowerCase())).map(([identity]) => identity) : []
   const rows = db
     .select()
     .from(messages)
@@ -135,36 +164,31 @@ export function listMessages({ from, to, direction, channel, q, who }: MessageQu
         lt(messages.at, to),
         direction ? eq(messages.direction, direction) : undefined,
         channel ? eq(messages.channel, channel) : undefined,
-        who ? eq(messages.counterpart, who) : undefined,
-        text ? or(like(messages.counterpart, text), like(messages.subject, text), like(messages.snippet, text)) : undefined,
+        who ? (contact ? inArray(messages.counterpart, contact.identities) : eq(messages.counterpart, who)) : undefined,
+        text ? or(like(messages.counterpart, text), like(messages.subject, text), like(messages.snippet, text), named.length ? inArray(messages.counterpart, named.slice(0, 500)) : undefined) : undefined,
       ),
     )
     .orderBy(desc(messages.at))
     .limit(limit + 1)
     .all()
-  return { messages: tagged('message', rows.slice(0, limit)).map(toDTO), more: rows.length > limit }
+  return { messages: tagged('message', rows.slice(0, limit)).map((r) => toDTO(r, names)), more: rows.length > limit, contact }
 }
 
-export interface Person {
-  counterpart: string
-  out: number
-  in: number
-  /** When the last one was (epoch ms). */
-  last: number
-}
-
-/** Who was written to, called or heard from in [from, to): the most exchanged with first. */
-export function listPeople(from: number, to: number, limit = 200): Person[] {
-  return db.all<Person>(
-    sql`SELECT counterpart, sum(direction = 'out') AS "out", sum(direction = 'in') AS "in", max(at) AS last
-        FROM messages WHERE at >= ${from} AND at < ${to} AND counterpart <> '' GROUP BY counterpart ORDER BY count(*) DESC, last DESC LIMIT ${limit}`,
+/** Who was written to, called or heard from in [from, to), a contact's identities as one: the most exchanged with first. */
+export function listPeople(from: number, to: number, limit = 200): PersonDTO[] {
+  return db.all<PersonDTO>(
+    sql`SELECT coalesce(c.name, m.counterpart) AS name, min(m.counterpart) AS identity, c.id AS "contactId", count(DISTINCT m.counterpart) AS identities,
+               sum(m.direction = 'out') AS "out", sum(m.direction = 'in') AS "in", max(m.at) AS last
+        FROM messages m LEFT JOIN contact_identities ci ON ci.identity = m.counterpart LEFT JOIN contacts c ON c.id = ci.contact_id
+        WHERE m.at >= ${from} AND m.at < ${to} AND m.counterpart <> ''
+        GROUP BY coalesce('c:' || c.id, 'i:' || m.counterpart) ORDER BY count(*) DESC, last DESC LIMIT ${limit}`,
   )
 }
 
 /** A message or call logged by hand. */
 export function logMessage(m: ParsedMessage & Partial<Tagged>): MessageDTO {
   const [cols, tags] = untagged(m)
-  const row = { id: newId(), ...cols, importHash: `manual:${newId()}` }
+  const row = { id: newId(), ...cols, importHash: `manual:${newId()}`, batchId: null }
   db.insert(messages).values(row).run()
   tagNew('message', row.id, tags)
   return toDTO(taggedOne('message', row))

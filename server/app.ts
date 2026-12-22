@@ -15,6 +15,7 @@ import { taxonomyRoutes } from './routes/taxonomy.ts'
 import { taskRoutes } from './routes/tasks.ts'
 import { themeRoutes } from './routes/themes.ts'
 import { searchRoutes } from './routes/search.ts'
+import { importRoutes } from './routes/imports.ts'
 import { recordSteps, undoRoutes } from './routes/undo.ts'
 
 export const app = new Hono()
@@ -31,6 +32,8 @@ app.onError((err, c) => {
   return c.json({ error: 'internal error' }, 500)
 })
 
+// Only its type is used: the client is typed from it (AppType).
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const routes = app
   .route('/api', activityRoutes)
   .route('/api', gpsRoutes)
@@ -42,6 +45,7 @@ const routes = app
   .route('/api', commsRoutes)
   .route('/api', digitalRoutes)
   .route('/api', searchRoutes)
+  .route('/api', importRoutes)
   .route('/api', backupRoutes)
   .route('/api', themeRoutes)
   .route('/api', undoRoutes)

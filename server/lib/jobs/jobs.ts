@@ -1,5 +1,5 @@
 import { parseAiUpload } from '../ai/upload.ts'
-import { parseCommsFile } from '../comms/parsers.ts'
+import { parseCommsFile, parseCommsPath } from '../comms/parsers.ts'
 import { readNewVisits } from '../digital/chromeHistory.ts'
 import { readTakeout } from '../digital/takeout.ts'
 
@@ -11,6 +11,8 @@ import { readTakeout } from '../digital/takeout.ts'
 export const jobs = {
   /** An SMS backup, WhatsApp export or mbox → messages. */
   parseComms: parseCommsFile,
+  /** The same from a file on disk, read piece by piece. */
+  parseCommsPath,
   /** New visits in a Chrome History file, and whether the profile was reset since the last read. */
   readChromeVisits: readNewVisits,
   /** A YouTube Takeout → watch history items. */

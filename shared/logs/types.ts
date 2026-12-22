@@ -234,6 +234,9 @@ export interface BoardDTO {
   position: number
   /** How many images are on it. */
   count: number
+  /** What it is tagged with and filed under (shared/taxonomy.ts). */
+  tags: string[]
+  area: string | null
 }
 
 /** An image on a board: the media, and where it sits (board units; y grows downwards). */

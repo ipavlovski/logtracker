@@ -25,7 +25,7 @@ const SOURCES: Source[] = [
   { kind: 'note', table: 'progress_notes', id: 'id', title: 'text', sub: "'progress note'", when: 'date', fields: ['text'] },
   { kind: 'checklist', table: 'checklists', id: 'id', title: 'title', sub: "'checklist'", when: 'updated_at', fields: ['title'] },
   { kind: 'event', table: 'events', id: 'id', title: 'title', sub: 'location', when: 'start_at', fields: ['title', 'location', 'notes'] },
-  { kind: 'transaction', table: 'transactions', id: 'id', title: 'payee', sub: "printf('%.2f', amount / 100.0) || case when category <> '' then ' · ' || category else '' end", when: 'date', fields: ['payee', 'notes', 'category'] },
+  { kind: 'transaction', table: 'transactions', id: 'id', title: 'payee', sub: "printf('%.2f', amount / 100.0)", when: 'date', fields: ['payee', 'notes'] },
   { kind: 'message', table: 'messages', id: 'id', title: "counterpart || case when subject <> '' then ': ' || subject else '' end", sub: 'snippet', when: 'at', fields: ['counterpart', 'subject', 'snippet'] },
   { kind: 'web', table: 'web_visits', id: 'id', title: "case when title <> '' then title else url end", sub: 'url', when: 'at', fields: ['title', 'url'] },
   { kind: 'youtube', table: 'yt_watches', id: 'id', title: 'title', sub: "coalesce(channel, '')", when: 'at', fields: ['title', 'channel'] },

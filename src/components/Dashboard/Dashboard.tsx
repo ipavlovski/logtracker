@@ -270,12 +270,14 @@ function UpcomingCard({ tick }: { tick: number }) {
 }
 
 function SpendingCard({ end, tick }: { end: string; tick: number }) {
-  useCurrency() // amounts redraw when the currency changes
+  const cur = useCurrency() // amounts redraw when the currency changes
   const month = end.slice(0, 7)
-  const { data, error } = useFetch(`dash-spending|${month}|${tick}`, (signal) => unwrap(api.finance.summary.$get({ query: { month } }, { init: { signal } })))
+  const { data, error } = useFetch(`dash-spending|${month}|${cur}|${tick}`, (signal) => unwrap(api.finance.summary.$get({ query: { month, currency: cur } }, { init: { signal } })))
+  // Accounts kept in another currency: their spending beside the total, not in it.
+  const others = data?.others.filter((o) => o.spent).map((o) => money(o.spent, o.currency)) ?? []
   const top = data?.byCategory.slice(0, 4) ?? []
   return (
-    <Card title="Spent this month" value={data ? money(data.spent) : '—'} sub={data ? `${money(data.income)} in` : ''} error={error?.message} empty={data && !data.spent ? 'No spending logged this month.' : undefined}>
+    <Card title="Spent this month" value={data ? money(data.spent) : '—'} sub={data ? `${money(data.income)} in${others.length ? ` · also ${others.join(', ')} out` : ''}` : ''} error={error?.message} empty={data && !data.spent && !others.length ? 'No spending logged this month.' : undefined}>
       <ul className={styles.list}>
         {top.map((c) => (
           <li key={c.category}>

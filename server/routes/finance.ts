@@ -12,6 +12,8 @@ import {
   listAccounts,
   listScheduled,
   listTransactions,
+  updateAccount,
+  currencyCode,
   monthTotals,
   getBudgets,
   setBudgets,
@@ -70,6 +72,9 @@ const statementForm = validator('form', (v): { file: File; accountId?: string; m
   return defined({ file, accountId: typeof v.accountId === 'string' && v.accountId ? v.accountId : undefined, mapping: typeof v.mapping === 'string' ? v.mapping : undefined })
 })
 
+/** The currency a summary is asked in (the one amounts are shown in), if any. */
+const currency = (v: string | undefined) => (v ? currencyCode(v) : undefined)
+
 export const financeRoutes = new Hono()
   .get('/finance/accounts', (c) => c.json({ accounts: listAccounts() }))
   .post(
@@ -82,6 +87,16 @@ export const financeRoutes = new Hono()
       const b = c.req.valid('json')
       return c.json(createAccount(b.name, b.currency))
     },
+  )
+  .patch(
+    '/finance/accounts/:id',
+    validator('json', (v): { name?: string; currency?: string } => {
+      const o = obj(v)
+      const name = optStr(o, 'name')?.trim()
+      if (name === '') bad('An account needs a name')
+      return defined({ name, currency: optStr(o, 'currency') })
+    }),
+    (c) => c.json(updateAccount(c.req.param('id'), c.req.valid('json'))),
   )
   .delete('/finance/accounts/:id', (c) => {
     deleteAccount(c.req.param('id'))
@@ -117,13 +132,13 @@ export const financeRoutes = new Hono()
   .get('/finance/summary', (c) => {
     const month = c.req.query('month') ?? ''
     if (!/^\d{4}-\d{2}$/.test(month)) bad('month must be YYYY-MM')
-    return c.json(monthSummary(month))
+    return c.json(monthSummary(month, currency(c.req.query('currency'))))
   })
   // Money out and in per month, for the 12 months up to `to` (YYYY-MM).
   .get('/finance/months', (c) => {
     const to = c.req.query('to') ?? ''
     if (!/^\d{4}-\d{2}$/.test(to)) bad('to must be YYYY-MM')
-    return c.json({ months: monthTotals(to) })
+    return c.json({ months: monthTotals(to, 12, currency(c.req.query('currency'))) })
   })
   // What each category may cost a month (cents).
   .get('/finance/budgets', (c) => c.json({ budgets: getBudgets() }))
@@ -143,7 +158,7 @@ export const financeRoutes = new Hono()
   })
   .post('/finance/import', statementForm, async (c) => {
     const { file, accountId, mapping: m } = c.req.valid('form')
-    return c.json(importStatement(await file.text(), accountId ?? null, mapping(m)))
+    return c.json(importStatement(await file.text(), accountId ?? null, mapping(m), file.name))
   })
   .get('/finance/scheduled', (c) => c.json({ scheduled: listScheduled() }))
   .post(

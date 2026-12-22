@@ -65,6 +65,14 @@ describe('boards', () => {
     expect((await items()).length).toBe(2)
 
     // A deleted board comes back with what was on it.
+    // Sent from an entry without a place: beside what is on the board. A board carries tags.
+    const sent = await json<{ items: BoardItemDTO[] }>('POST', `/boards/${board.id}/items/from-logs`, { imageIds: [img.image.id] })
+    const others = (await items()).filter((i) => i.id !== sent.items[0]!.id)
+    expect(sent.items[0]!.x).toBe(Math.max(...others.map((i) => i.x + i.w)) + 32)
+    await json('POST', `/boards/${board.id}/items/remove`, { ids: [sent.items[0]!.id] })
+    await expect(json('GET', '/boards/fetch?url=file:///etc/passwd')).rejects.toThrow(/http/)
+    await expect(json('GET', '/boards/fetch?url=nope')).rejects.toThrow(/address/)
+
     await json('DELETE', `/boards/${board.id}`)
     expect((await json<{ boards: BoardDTO[] }>('GET', '/boards')).boards).toEqual([])
     await undo()

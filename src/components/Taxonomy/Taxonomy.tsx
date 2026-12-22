@@ -28,8 +28,8 @@ export function TagsField({ tags, onTags, area, onArea, autoFocus, single, place
  * A row's tags (and category), as coloured chips; a click opens the editor beside them. Untagged, it shows a faint
  * "+ tag", in tables only while the row is hovered. Changes are saved as they are made.
  */
-export function TagCell({ kind, id, tags, area, onChanged, always, max = 2 }: { kind: ItemKind; id: string | number; tags: string[]; area: string | null; onChanged?: () => void; /** Show "+ tag" without hovering. */ always?: boolean; max?: number }) {
-  const save = (next: { tags: string[]; area: string | null }) => changeTags({ kind, ids: [id], set: next.tags, area: next.area }, `tags:${kind}`).then(onChanged)
+export function TagCell({ kind, id, tags, area, onChanged, always, max = 2, keep = [] }: { kind: ItemKind; id: string | number; tags: string[]; area: string | null; onChanged?: () => void; /** Show "+ tag" without hovering. */ always?: boolean; max?: number; /** Tags the row has that are shown elsewhere (a transaction's category): kept as they are. */ keep?: string[] }) {
+  const save = (next: { tags: string[]; area: string | null }) => changeTags({ kind, ids: [id], set: [...next.tags, ...keep], area: next.area }, `tags:${kind}`).then(onChanged)
   return <Chips tags={tags} area={area} onSave={save} always={always} max={max} withArea />
 }
 
@@ -45,7 +45,8 @@ function Chips({ tags, area, onSave, always, max, single, withArea }: { tags: st
   const panel = useRef<HTMLDivElement>(null)
   // What the editor shows: the row's, until a change is on its way.
   const [draft, setDraft] = useState<{ tags: string[]; area: string | null } | null>(null)
-  useEffect(() => setDraft(null), [tags.join('\n'), area])
+  const tagsKey = tags.join('\n')
+  useEffect(() => setDraft(null), [tagsKey, area])
   const shown = draft ?? { tags, area }
 
   useEffect(() => {

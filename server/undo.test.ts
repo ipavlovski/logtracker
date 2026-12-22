@@ -79,6 +79,28 @@ describe('undo', () => {
     const { sqlite, all, step } = setup()
     expect(step('s', 'nothing', `SELECT 1`)).toBeNull()
     expect(step('s', 'scan', `INSERT INTO scans (what) VALUES ('chrome')`)).toBeNull()
+    // Saves under one key are one step; another change in between ends the run.
+    const typed = (title: string, join?: string) => {
+      beginStep('j', 'Edit')
+      sqlite.prepare('UPDATE projects SET title = ? WHERE id = ?').run(title, 'j1')
+      return endStep(join)
+    }
+    sqlite.prepare("INSERT INTO projects(id, title) VALUES ('j1', 'a')").run()
+    typed('ab', 'k')
+    typed('abc', 'k')
+    typed('abcd', 'k')
+    typed('other', 'k2')
+    const title = () => (sqlite.prepare("SELECT title FROM projects WHERE id = 'j1'").get() as { title: string }).title
+    undo('j')
+    expect(title()).toBe('abcd')
+    undo('j')
+    expect(title()).toBe('a')
+    redo('j')
+    expect(title()).toBe('abcd')
+    expect(undo('j')).toMatchObject({ label: 'Edit' })
+    expect(undoState('j').undo).toBeNull()
+    sqlite.prepare("DELETE FROM projects WHERE id = 'j1'").run()
+
     beginStep('s', 'mixed')
     sqlite.exec(`INSERT INTO projects VALUES ('p', 'Work', NULL)`)
     noUndo(() => sqlite.exec(`INSERT INTO projects VALUES ('bg', 'Background', NULL)`))

@@ -3,13 +3,14 @@ import { formatJournalDate, today } from '../../../shared/dates.ts'
 import type { AccountDTO, Cadence, CsvMapping, CsvPreview, ScheduledPaymentDTO, TransactionDTO, Budgets } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
 import { useFetch } from '../../hooks/useFetch.ts'
-import { inform, notify } from '../../state/ui.ts'
+import { inform, notify, validCurrency } from '../../state/ui.ts'
 import { TagCell, TagLabel, TagsField } from '../Taxonomy/Taxonomy.tsx'
 import { Modal, ModalActions } from '../Modal/Modal.tsx'
 import tab from '../Tab/Tab.module.css'
 import { money, useCurrency } from '../../state/locale.ts'
 import styles from './Finance.module.css'
 
+// A category is a tag under spend/ (spend/groceries), shown here without the prefix and apart from the other tags.
 // The Finance tab: a month of transactions with its totals by category, expenses logged by hand, bank statements
 // imported from CSV (with a preview, and lines imported before left out), and scheduled payments, which log a
 // transaction and move to their next due date when marked paid. Amounts are cents; negative is money out. Transactions
@@ -37,7 +38,7 @@ const lastDay = (month: string) => `${month}-${String(new Date(Number(month.slic
 const fail = (err: Error) => notify(err.message)
 
 export function Finance() {
-  useCurrency() // amounts redraw when the currency changes
+  const cur = useCurrency() // amounts redraw when the currency changes
   const [month, setMonth] = useState(today().slice(0, 7))
   const [bump, setBump] = useState(0)
   const [importing, setImporting] = useState(false)
@@ -50,7 +51,7 @@ export function Finance() {
   const scheduled = useFetch(`fin-sched|${bump}`, (signal) => unwrap(api.finance.scheduled.$get({}, { init: { signal } })))
   const accounts = useFetch(`fin-acc|${bump}`, (signal) => unwrap(api.finance.accounts.$get({}, { init: { signal } })))
   const accountList = accounts.data?.accounts ?? []
-  const year = useFetch(`fin-months|${key}`, (signal) => unwrap(api.finance.months.$get({ query: { to: month } }, { init: { signal } })))
+  const year = useFetch(`fin-months|${key}|${cur}`, (signal) => unwrap(api.finance.months.$get({ query: { to: month, currency: cur } }, { init: { signal } })))
   const budgetsData = useFetch(`fin-budgets|${bump}`, (signal) => unwrap(api.finance.budgets.$get({}, { init: { signal } })))
   const budgets = budgetsData.data?.budgets ?? {}
   const [budgeting, setBudgeting] = useState(false)
@@ -60,7 +61,17 @@ export function Finance() {
       (t) => (!account || (account === 'none' ? !t.accountId : t.accountId === account)) && (!q || [t.payee, t.category, t.notes, ...t.tags].some((v) => v.toLowerCase().includes(q))),
     )
   }, [txs.data, account, query])
-  const summary = useMemo(() => summarize(shown), [shown])
+  // An account's amounts are in its currency; what has no account is in the app's. Amounts in two currencies do
+  // not add up: the totals are of the app's currency, the others' beside them.
+  const currencyOf = useMemo(() => {
+    const kept = new Map(accountList.map((a) => [a.id, a.currency]))
+    return (t: TransactionDTO) => (t.accountId && kept.get(t.accountId)) || cur
+  }, [accounts.data, cur]) // eslint-disable-line react-hooks/exhaustive-deps
+  const summary = useMemo(() => summarize(shown.filter((t) => currencyOf(t) === cur)), [shown, currencyOf, cur])
+  const others = useMemo(
+    () => [...new Set(shown.map(currencyOf))].filter((c) => c !== cur).sort().map((c) => ({ currency: c, ...summarize(shown.filter((t) => currencyOf(t) === c)) })),
+    [shown, currencyOf, cur],
+  )
   const categories = useMemo(() => [...new Set((txs.data?.transactions ?? []).map((t) => t.category).filter(Boolean))].sort(), [txs.data])
   const narrowed = !!account || !!query.trim()
 
@@ -116,7 +127,7 @@ export function Finance() {
               </thead>
               <tbody>
                 {shown.map((t) => (
-                  <TxRow key={t.id} tx={t} onChanged={reload} onEdit={() => setEditing(t)} />
+                  <TxRow key={t.id} tx={t} currency={currencyOf(t)} onChanged={reload} onEdit={() => setEditing(t)} />
                 ))}
               </tbody>
             </table>
@@ -133,6 +144,16 @@ export function Finance() {
                 In <b className={tab.pos}>{money(summary.income)}</b>
               </span>
             </div>
+            {others.map((o) => (
+              <div key={o.currency} className={`${styles.totals} ${styles.other}`} title={`On accounts kept in ${o.currency}: not part of the figures above`}>
+                <span>
+                  Out <b className={tab.neg}>{money(o.spent, o.currency)}</b>
+                </span>
+                <span>
+                  In <b className={tab.pos}>{money(o.income, o.currency)}</b>
+                </span>
+              </div>
+            ))}
             {summary.moved > 0 && <p className={styles.moved}>{money(summary.moved)} moved between your accounts is not counted.</p>}
             <ul className={styles.cats}>
               {withBudgets(summary.byCategory, narrowed ? {} : budgets).map((c) => (
@@ -429,7 +450,7 @@ function ExpenseForm({ accounts, onAdded }: { accounts: AccountDTO[]; onAdded: (
   )
 }
 
-function TxRow({ tx, onChanged, onEdit }: { tx: TransactionDTO; onChanged: () => void; onEdit: () => void }) {
+function TxRow({ tx, currency, onChanged, onEdit }: { tx: TransactionDTO; currency: string; onChanged: () => void; onEdit: () => void }) {
   const [category, setCategory] = useState(tx.category)
   // The category as saved elsewhere (the editor, an undo) wins over what this row last showed.
   const [seen, setSeen] = useState(tx.category)
@@ -457,9 +478,9 @@ function TxRow({ tx, onChanged, onEdit }: { tx: TransactionDTO; onChanged: () =>
         <input className={styles.cat} value={category} onChange={(e) => setCategory(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} placeholder="—" list="finance-categories" />
       </td>
       <td>
-        <TagCell kind="transaction" id={tx.id} tags={tx.tags} area={tx.area} onChanged={onChanged} />
+        <TagCell kind="transaction" id={tx.id} tags={tx.tags} area={tx.area} onChanged={onChanged} keep={tx.category ? [`spend/${tx.category}`] : []} />
       </td>
-      <td className={`${tab.num} ${tx.transfer ? tab.muted : tx.amount < 0 ? tab.neg : tab.pos}`}>{money(tx.amount)}</td>
+      <td className={`${tab.num} ${tx.transfer ? tab.muted : tx.amount < 0 ? tab.neg : tab.pos}`}>{money(tx.amount, currency)}</td>
       <td className={tab.row}>
         <button onClick={() => unwrap(api.finance.transactions[':id'].$delete({ param: { id: tx.id } })).then(onChanged, fail)} aria-label="Delete">
           ×
@@ -607,8 +628,15 @@ function ScheduledEditor({ payment, accounts, onClose, onSaved }: { payment: Sch
 }
 
 function Accounts({ list, onChanged }: { list: AccountDTO[]; onChanged: () => void }) {
+  const cur = useCurrency()
   const [name, setName] = useState('')
-  const add = () => name.trim() && unwrap(api.finance.accounts.$post({ json: { name } })).then(() => (setName(''), onChanged()), fail)
+  const add = () => name.trim() && unwrap(api.finance.accounts.$post({ json: { name, currency: cur } })).then(() => (setName(''), onChanged()), fail)
+  const setCurrency = (a: AccountDTO, code: string) => {
+    code = code.trim().toUpperCase()
+    if (code === a.currency) return
+    if (!validCurrency(code)) return notify(`${code || 'That'} isn’t a currency code`)
+    unwrap(api.finance.accounts[':id'].$patch({ param: { id: a.id }, json: { currency: code } })).then(onChanged, fail)
+  }
   return (
     <section className={tab.card}>
       <h3>Accounts</h3>
@@ -616,7 +644,18 @@ function Accounts({ list, onChanged }: { list: AccountDTO[]; onChanged: () => vo
         {list.map((a) => (
           <li key={a.id}>
             <span className={styles.payee}>{a.name}</span>
-            <span className={tab.muted}>{a.currency}</span>
+            <input
+              className={styles.currency}
+              key={a.currency}
+              defaultValue={a.currency}
+              maxLength={3}
+              size={4}
+              spellCheck={false}
+              aria-label={`Currency of ${a.name}`}
+              title="The currency this account is kept in: its amounts are shown in it, and totalled apart from other currencies"
+              onBlur={(e) => (setCurrency(a, e.target.value), (e.target.value = a.currency))}
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            />
             <span className={tab.row}>
               <button onClick={() => unwrap(api.finance.accounts[':id'].$delete({ param: { id: a.id } })).then(onChanged, fail)} aria-label="Delete">
                 ×
@@ -691,8 +730,8 @@ function ImportDialog({ accounts, onClose, onImported }: { accounts: AccountDTO[
     <Modal title="Import a bank statement" onClose={onClose}>
       <div className={`${tab.form} ${styles.import}`}>
         <label className={tab.wide}>
-          CSV file
-          <input type="file" accept=".csv,text/csv" onChange={(e) => void load(e.target.files?.[0] ?? null)} />
+          Statement (CSV, OFX or QFX)
+          <input type="file" accept=".csv,.ofx,.qfx,.qbo,text/csv" onChange={(e) => void load(e.target.files?.[0] ?? null)} />
         </label>
         {accounts.length > 0 && (
           <label>
@@ -716,7 +755,7 @@ function ImportDialog({ accounts, onClose, onImported }: { accounts: AccountDTO[
       </div>
       {preview && m && (
         <>
-          <div className={`${tab.form} ${styles.mapping}`}>
+          <div className={`${tab.form} ${styles.mapping}`} hidden={preview.ofx}>
             {column('Date', m.date, (date) => remap({ date }))}
             {column('Payee', m.description, (description) => remap({ description }))}
             {split ? (

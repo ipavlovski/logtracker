@@ -19,6 +19,8 @@ export interface FileEvent {
   every: number
   until: string | null
   remindMin: number | null
+  /** A repeat's occurrences that do not take place (written as EXDATE; not read back). */
+  skip?: number[]
 }
 
 const pad = (n: number, w = 2) => String(n).padStart(w, '0')
@@ -59,6 +61,7 @@ export function writeCalendar(events: FileEvent[], now = Date.now()): string {
       const until = e.until ? `;UNTIL=${e.until.replace(/-/g, '')}${e.allDay ? '' : 'T235959'}` : ''
       lines.push(`RRULE:FREQ=${FREQ[e.recurrence]}${e.every > 1 ? `;INTERVAL=${e.every}` : ''}${until}`)
     }
+    for (const t of e.recurrence !== 'none' ? (e.skip ?? []) : []) lines.push(e.allDay ? `EXDATE;VALUE=DATE:${day(t)}` : `EXDATE:${utc(t)}`)
     if (e.remindMin != null) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escapeText(e.title)}`, `TRIGGER:-PT${e.remindMin}M`, 'END:VALARM')
     lines.push('END:VEVENT')
   }

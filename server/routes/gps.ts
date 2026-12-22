@@ -5,8 +5,8 @@ import type { GpsCorrection } from '../../shared/types.ts'
 import { disconnect, forget, GoogleAuthError, handleCallback, loginUrl, setClient } from '../lib/gdrive/auth.ts'
 import { DriveError } from '../lib/gdrive/drive.ts'
 import { importNew, importRange, setFolder, status, updateSettings } from '../lib/gps/drive.ts'
-import { accountedDays, addOverride, addTrip, deletePlace, deleteTrip, getDay, listDays, listPlaces, mergePlace, nextOpenDay, noteTrip, removeOverrides, renamePlace, scanGps, setHomebase, travelDays } from '../lib/gps/scan.ts'
-import { bad, notFound, num, obj, optBool, str } from '../lib/validate.ts'
+import { accountedDays, addOverride, addTrip, deletePlace, deleteTrip, extendTrip, removeSplits, splitAt, getDay, listDays, listPlaces, mergePlace, nextOpenDay, noteTrip, removeOverrides, renamePlace, scanGps, setHomebase, travelDays } from '../lib/gps/scan.ts'
+import { bad, defined, notFound, num, obj, optBool, optStr, str } from '../lib/validate.ts'
 
 const dateParam = (date: string) => (isIsoDate(date) ? date : bad('invalid date'))
 
@@ -105,10 +105,36 @@ export const gpsRoutes = new Hono()
   )
   .patch(
     '/gps/day/:date/trips/:id',
-    validator('json', (v) => ({ note: str(obj(v), 'note').trim().slice(0, 500) })),
+    // `note`: what it was for. `through`: the day it runs to the end of (a block may take in several days).
+    validator('json', (v): { note?: string; through?: string } => {
+      const o = obj(v)
+      return defined({ note: optStr(o, 'note')?.trim().slice(0, 500), through: o.through === undefined ? undefined : dateParam(str(o, 'through')) })
+    }),
     (c) => {
       const date = dateParam(c.req.param('date'))
-      noteTrip(date, c.req.param('id'), c.req.valid('json').note)
+      const b = c.req.valid('json')
+      if (b.note !== undefined) noteTrip(c.req.param('id'), b.note)
+      if (b.through !== undefined) extendTrip(c.req.param('id'), b.through)
+      return c.json(getDay(date)!)
+    },
+  )
+  // Cuts the row a moment falls in in two (and joins rows cut inside a stretch again).
+  .post(
+    '/gps/day/:date/split',
+    validator('json', (v) => ({ at: num(obj(v), 'at') })),
+    (c) => {
+      const date = dateParam(c.req.param('date'))
+      splitAt(date, c.req.valid('json').at)
+      return c.json(getDay(date)!)
+    },
+  )
+  .post(
+    '/gps/day/:date/split/remove',
+    validator('json', (v) => ({ start: num(obj(v), 'start'), end: num(obj(v), 'end') })),
+    (c) => {
+      const date = dateParam(c.req.param('date'))
+      const b = c.req.valid('json')
+      removeSplits(date, b.start, b.end)
       return c.json(getDay(date)!)
     },
   )
@@ -142,7 +168,7 @@ export const gpsRoutes = new Hono()
   )
   .delete('/gps/day/:date/trips/:id', (c) => {
     const date = dateParam(c.req.param('date'))
-    deleteTrip(date, c.req.param('id'))
+    deleteTrip(c.req.param('id'))
     return c.json(getDay(date)!)
   })
 

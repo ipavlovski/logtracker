@@ -31,12 +31,15 @@ const NOUNS: [RegExp, string, toast?: boolean][] = [
   [/^\/finance\/scheduled/, 'scheduled payment', true],
   [/^\/finance\/accounts/, 'account', true],
   [/^\/finance\/budgets/, 'budgets'],
+  [/^\/imports/, 'import', true],
   [/^\/comms\/messages/, 'message', true],
   [/^\/comms\/identity/, 'names and addresses'],
+  [/^\/comms\/contacts/, 'contact', true],
   [/^\/checklists\/marks/, 'tick'],
   [/^\/checklists/, 'checklist', true],
   [/^\/gps\/day\/[^/]+\/trips/, 'block', true],
   [/^\/gps\/day\/[^/]+\/corrections/, 'correction'],
+  [/^\/gps\/day\/[^/]+\/split/, 'row split'],
   [/^\/gps\/places\/[^/]+\/merge/, 'merged place'],
   [/^\/gps\/day\/[^/]+\/homebase/, 'homebase'],
   [/^\/gps\/places/, 'place', true],
@@ -67,6 +70,8 @@ export function stepLabel(method: string, path: string): { label: string; toast:
   return { label: `${VERBS[method] ?? 'Change'} ${noun}`, toast: method === 'DELETE' && !!found?.[2] }
 }
 
+// A request with x-undo-join adds to the step before it when that one carried the same key (a text saved as it is
+// typed is one step to undo).
 // Requests that overlap (two PATCHes sent together to swap two rows) share the step the first one opened.
 let depth = 0
 
@@ -80,7 +85,7 @@ export const recordSteps: MiddlewareHandler = async (c, next) => {
     await next()
   } finally {
     if (--depth === 0) {
-      const recorded = endStep()
+      const recorded = endStep(c.req.header('x-undo-join')?.slice(0, 80))
       if (recorded) {
         c.header('x-undo', encodeURIComponent(recorded))
         if (toast) c.header('x-undo-toast', '1')

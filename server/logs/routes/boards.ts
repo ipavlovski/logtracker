@@ -11,12 +11,14 @@ import { boardItems, boards, entries, entryTags, images, nodes, tags } from '../
 import { bad, defined, notFound, obj, optBool, optNum, optStr, optStrArr, str, type Obj } from '../../lib/validate.ts'
 import { extension, imageUrl, tagSubtree, toImage } from '../lib/content.ts'
 import { saveUpload } from '../lib/media.ts'
+import { dropItems, tagged } from '../../lib/taxonomy.ts'
 
 // The Images tab: boards of reference images laid out by hand. A board's images are files under assets/, uploaded
 // here or pulled in from the Logs' entries (the same file, not a copy). Everything here can be undone (the routes
 // are ordinary changes to content.db); the files of removed images stay until the asset cleanup.
 
 const MAX_UPLOAD = 500 * 1024 * 1024
+const MAX_FETCH = 100 * 1024 * 1024
 /** How wide a new image is drawn, in board units, when the client does not say. */
 const DEFAULT_W = 480
 
@@ -40,11 +42,20 @@ const toItem = (r: ItemRow): BoardItemDTO => ({
 })
 
 function listBoards(): BoardDTO[] {
-  return db
-    .select({ id: boards.id, title: boards.title, position: boards.position, count: sql<number>`(select count(*) from board_images where board_images.board_id = boards.id)` })
-    .from(boards)
-    .orderBy(asc(boards.position))
-    .all()
+  return tagged(
+    'board',
+    db
+      .select({ id: boards.id, title: boards.title, position: boards.position, count: sql<number>`(select count(*) from board_images where board_images.board_id = boards.id)` })
+      .from(boards)
+      .orderBy(asc(boards.position))
+      .all(),
+  )
+}
+
+/** Where the next images go when the caller does not say: right of what is on the board, level with its top. */
+function freeSpot(boardId: string): { x: number; y: number } {
+  const r = db.select({ right: sql<number | null>`max(${boardItems.x} + ${boardItems.w})`, top: sql<number | null>`min(${boardItems.y})` }).from(boardItems).where(eq(boardItems.boardId, boardId)).get()
+  return r?.right == null ? { x: 0, y: 0 } : { x: r.right + 32, y: r.top ?? 0 }
 }
 
 const boardRow = (id: string) => db.select().from(boards).where(eq(boards.id, id)).get() ?? notFound('board')
@@ -86,10 +97,29 @@ export const boardRoutes = new Hono()
       const now = Date.now()
       const row = { id: randomUUID(), title: c.req.valid('json').title, position: (last ?? 0) + 1, createdAt: now, updatedAt: now }
       db.insert(boards).values(row).run()
-      return c.json({ id: row.id, title: row.title, position: row.position, count: 0 } satisfies BoardDTO, 201)
+      return c.json({ id: row.id, title: row.title, position: row.position, count: 0, tags: [], area: null } satisfies BoardDTO, 201)
     },
   )
   // Images of the Logs' entries, newest first, for the "Add from Logs" picker; `q` matches the entry's title or a tag.
+  // An image at an address, fetched here: a page's images often cannot be read from the window (the site does not
+  // allow it), so one dragged in from a browser comes through this. The window then adds it as it adds a file.
+  .get('/boards/fetch', async (c) => {
+    let url: URL
+    try {
+      url = new URL(c.req.query('url') ?? '')
+    } catch {
+      return bad('url is not an address')
+    }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') bad('only http and https addresses')
+    const res = await fetch(url, { signal: AbortSignal.timeout(20_000), headers: { accept: 'image/*,video/*;q=0.9,*/*;q=0.5', 'user-agent': 'Mozilla/5.0' } }).catch((err: Error) => bad(`could not be fetched (${err.message})`))
+    if (!res.ok) bad(`the site answered ${res.status}`)
+    const type = (res.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase()
+    if (!/^(image|video)\//.test(type)) bad('that address is not an image or a video')
+    if (Number(res.headers.get('content-length') ?? 0) > MAX_FETCH) bad('too large')
+    const data = Buffer.from(await res.arrayBuffer())
+    if (data.length > MAX_FETCH) bad('too large')
+    return c.body(data, 200, { 'content-type': type, 'cache-control': 'no-store' })
+  })
   .get('/boards/log-images', (c) => {
     const q = (c.req.query('q') ?? '').trim()
     const tag = normalizeTag(q)
@@ -128,6 +158,7 @@ export const boardRoutes = new Hono()
   .delete('/boards/:id', (c) => {
     const b = boardRow(c.req.param('id'))
     db.delete(boards).where(eq(boards.id, b.id)).run()
+    dropItems('board', [b.id])
     return c.json({ ok: true })
   })
   // A pasted or dropped image, gif or video: stored under assets/ as an entry's would be, put at (x, y).
@@ -150,7 +181,7 @@ export const boardRoutes = new Hono()
     '/boards/:id/items/from-logs',
     validator('json', (v) => {
       const o = obj(v)
-      return { imageIds: idsOf(o, 'imageIds'), x: optNum(o, 'x') ?? 0, y: optNum(o, 'y') ?? 0 }
+      return defined({ imageIds: idsOf(o, 'imageIds'), x: optNum(o, 'x'), y: optNum(o, 'y') }) as { imageIds: string[]; x?: number; y?: number }
     }),
     (c) => {
       const boardId = c.req.param('id')
@@ -159,14 +190,16 @@ export const boardRoutes = new Hono()
       const found = b.imageIds.length ? db.select().from(images).where(inArray(images.id, b.imageIds)).all() : []
       const byId = new Map(found.map((i) => [i.id, i]))
       const made: ItemRow[] = []
-      let x = b.x
+      // Sent from an entry, without a place in mind: beside what is there.
+      const at = b.x === undefined || b.y === undefined ? freeSpot(boardId) : { x: b.x, y: b.y }
+      let x = at.x
       let z = topZ(boardId)
       db.transaction(() => {
         for (const imageId of b.imageIds) {
           const i = byId.get(imageId)
           if (!i) continue
           const w = Math.min(DEFAULT_W, i.width ?? DEFAULT_W)
-          const row: ItemRow = { id: randomUUID(), boardId, file: i.file, mime: i.mime, width: i.width, height: i.height, thumb: i.thumb, sourceImageId: i.id, x, y: b.y, w, rotation: 0, z: ++z, flipX: false, flipY: false, locked: false, createdAt: Date.now() }
+          const row: ItemRow = { id: randomUUID(), boardId, file: i.file, mime: i.mime, width: i.width, height: i.height, thumb: i.thumb, sourceImageId: i.id, x, y: at.y, w, rotation: 0, z: ++z, flipX: false, flipY: false, locked: false, createdAt: Date.now() }
           db.insert(boardItems).values(row).run()
           made.push(row)
           x += w + 16

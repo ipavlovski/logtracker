@@ -1,0 +1,1 @@
+ALTER TABLE `events` ADD `skip` text DEFAULT '[]' NOT NULL;

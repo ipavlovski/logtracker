@@ -36,6 +36,8 @@ interface Step {
   id: number
   label: string
   companion?: Companion
+  /** Steps saved one after another under one key are one step (an editor saving its text as it is typed). */
+  join?: string
 }
 
 export interface UndoResult {
@@ -125,14 +127,27 @@ export function describeStep(d: { label?: string; companion?: Companion }) {
   if (d.companion) open.step.companion = d.companion
 }
 
-/** Ends the step. It goes on its tab's undo stack if it changed anything; returns its label then. */
-export function endStep(): string | null {
+/**
+ * Ends the step. It goes on its tab's undo stack if it changed anything; returns its label then. With `join`, it
+ * becomes part of the step before it when that one ended under the same key: undoing takes both back at once.
+ */
+export function endStep(join?: string): string | null {
   if (!open) return null
   const { step, scope } = open
   open = null
   ctl(false, 0)
   if (!logged(step.id)) return null
   const s = stackOf(scope)
+  const last = s.undo.at(-1)
+  if (join && last?.join === join) {
+    for (const { sqlite } of dbs) {
+      sqlite.prepare('UPDATE undo_log SET grp = ? WHERE grp = ?').run(last.id, step.id)
+      sqlite.prepare('UPDATE undo_dates SET grp = ? WHERE grp = ?').run(last.id, step.id)
+    }
+    for (const r of s.redo.splice(0)) forget(r)
+    return last.label
+  }
+  step.join = join
   s.undo.push(step)
   // A new change ends what could be redone.
   for (const r of s.redo.splice(0)) forget(r)
@@ -187,7 +202,7 @@ function move(scope: string, from: 'undo' | 'redo'): UndoResult | null {
     // counterpart is dropped with it.
     forget(step)
     forget(into)
-    throw new Error(`“${step.label}” can no longer be ${from === 'undo' ? 'undone' : 'redone'} (${(err as Error).message})`)
+    throw new Error(`“${step.label}” can no longer be ${from === 'undo' ? 'undone' : 'redone'} (${(err as Error).message})`, { cause: err })
   }
   if (from === 'undo') step.companion?.undo()
   else step.companion?.redo()

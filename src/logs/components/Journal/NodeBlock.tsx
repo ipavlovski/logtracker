@@ -77,6 +77,9 @@ export const NodeBlock = memo(function NodeBlock({ node, editing, find, flash }:
   )
 })
 
+/** How long after the last keystroke a node or title being edited is saved. */
+export const AUTOSAVE_MS = 1500
+
 /** Lines starting with ``` before the caret: an odd count means the caret is inside a code block. */
 const insideFence = (text: string) => text.split('\n').filter((l) => l.startsWith('```')).length % 2 === 1
 
@@ -91,12 +94,18 @@ function NodeEditor({ node, target }: { node: NodeDTO; target: Extract<FocusTarg
   const dayRef = useRef(day)
   dayRef.current = day
 
+  // One key for this stretch of editing: its saves undo as one step.
+  const join = useRef(`node:${node.id}:${Date.now()}`).current
   const commit = () => {
-    if (!consumed.current) dayRef.current.updateNode(node.id, { content: draftRef.current })
+    if (!consumed.current) dayRef.current.updateNode(node.id, { content: draftRef.current }, join)
   }
 
-  // Edits live in memory while typing and are pushed when editing ends.
+  // Edits are pushed when editing ends, and a moment after the typing pauses, so a crash loses seconds, not the text.
   useEffect(() => commit, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const t = setTimeout(commit, AUTOSAVE_MS)
+    return () => clearTimeout(t)
+  }, [draft]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useLayoutEffect(() => {
     const el = ref.current

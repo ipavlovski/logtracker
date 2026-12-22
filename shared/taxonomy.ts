@@ -2,7 +2,7 @@
 // carries them itself; what the other tabs hold is linked to them by kind and id.
 
 /** What can carry tags and a category besides entries. `activity` is a 5-minute slot of computer time (its id: the slot's start, epoch ms). */
-export const ITEM_KINDS = ['task', 'note', 'checklist', 'event', 'transaction', 'message', 'web', 'youtube', 'ai', 'trip', 'place', 'activity'] as const
+export const ITEM_KINDS = ['task', 'note', 'checklist', 'event', 'transaction', 'message', 'web', 'youtube', 'ai', 'trip', 'place', 'board', 'activity'] as const
 export type ItemKind = (typeof ITEM_KINDS)[number]
 
 export const KIND_LABELS: Record<ItemKind, string> = {
@@ -17,6 +17,7 @@ export const KIND_LABELS: Record<ItemKind, string> = {
   ai: 'AI chats',
   trip: 'Trips',
   place: 'Places',
+  board: 'Image boards',
   activity: 'Computer time',
 }
 

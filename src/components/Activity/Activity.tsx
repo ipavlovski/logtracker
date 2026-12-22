@@ -9,6 +9,7 @@ import { useTagColor } from '../../state/taxonomy.ts'
 import { notify } from '../../state/ui.ts'
 import { TagLabel, TagPick } from '../Taxonomy/Taxonomy.tsx'
 import { clock, duration } from '../Map/kinds.ts'
+import { DayLanes } from './DayLanes.tsx'
 import styles from './Activity.module.css'
 
 // Days shown in the overview, ending on the day shown.
@@ -28,6 +29,8 @@ interface Day {
   input: Span[]
   /** The tag each slot went to. */
   projects: (string | null)[]
+  /** Time away from the computer put in by hand (counted in the input). */
+  manual: ActivitySpansDTO['manual']
 }
 
 function buildDay(date: string, data: ActivitySpansDTO, tags: Map<number, string>): Day {
@@ -44,6 +47,7 @@ function buildDay(date: string, data: ActivitySpansDTO, tags: Map<number, string
     activeMs: bins.reduce((a, b) => a + b, 0),
     input,
     projects: bins.map((_, i) => tags.get(start + i * BIN_MS) ?? null),
+    manual: data.manual.filter((m) => m.endAt > start && m.startAt < end),
   }
 }
 
@@ -75,12 +79,12 @@ export function Activity() {
   const first = shiftDate(date, -(OVERVIEW_DAYS - 1))
   const from = dayBounds(first)[0]
   const to = dayBounds(date)[1]
-  const { data, error } = useFetch<ActivitySpansDTO>(`activity|${from}|${to}|${isToday ? tick : 0}`, (signal) =>
+  const rev = useRevision()
+  const { data, error } = useFetch<ActivitySpansDTO>(`activity|${from}|${to}|${isToday ? tick : 0}|${rev}`, (signal) =>
     // Past both ends: a session over midnight is judged on the whole of it.
     unwrap(api.activity.spans.$get({ query: { from: String(from - SESSION_PAD_MS), to: String(to + SESSION_PAD_MS) } }, { init: { signal } })),
   )
 
-  const rev = useRevision()
   const dayFrom = dayBounds(date)[0]
   const tagged = useFetch(`activity-projects|${dayFrom}|${to}|${rev}`, (signal) => unwrap(api.taxonomy.activity.$get({ query: { from: String(dayFrom), to: String(to) } }, { init: { signal } })))
   const tags = useMemo(() => new Map(tagged.data?.slots.map((s) => [s.at, s.tag])), [tagged.data])
@@ -122,6 +126,8 @@ export function Activity() {
       ) : (
         <>
           {day && <DayView day={day} />}
+          <Away date={date} manual={day?.manual ?? []} />
+          <DayLanes date={date} sessions={day?.sessions ?? []} />
           <Totals date={date} tick={isToday ? tick : 0} />
           <Overview days={days} onDate={setDate} />
         </>
@@ -401,6 +407,43 @@ function Stat({ label, value }: { label: string; value: string }) {
       <span>{label}</span>
       <b>{value}</b>
     </div>
+  )
+}
+
+/** Time away from the computer, put in by hand: it counts as activity, under its tag (a meeting, a site visit). */
+function Away({ date, manual }: { date: string; manual: ActivitySpansDTO['manual'] }) {
+  const [open, setOpen] = useState(false)
+  const [from, setFrom] = useState('09:00')
+  const [to, setTo] = useState('10:00')
+  const [tag, setTag] = useState<string | null>(null)
+  const at = (hhmm: string) => new Date(`${date}T${hhmm}:00`).getTime()
+  const done = () => emitChange('activity')
+  const add = () =>
+    unwrap(api.activity.manual.$post({ json: { from: at(from), to: at(to), tag } })).then(() => (setOpen(false), done()), (err: Error) => notify(err.message))
+  const remove = (id: number) => unwrap(api.activity.manual[':id'].$delete({ param: { id: String(id) } })).then(done, (err: Error) => notify(err.message))
+  return (
+    <section className={styles.away}>
+      {manual.map((m) => (
+        <span key={m.id} className={styles.awayItem} title="Put in by hand: counted as activity">
+          away {clock(m.startAt)} – {clock(m.endAt)}
+          <button onClick={() => void remove(m.id)} aria-label="Remove this time" title="Remove (its slots keep their tag until untagged)">
+            ×
+          </button>
+        </span>
+      ))}
+      {open ? (
+        <span className={styles.awayForm} onKeyDown={(e) => e.key === 'Enter' && void add()}>
+          from <input type="time" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From" /> to <input type="time" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To" />
+          <TagPick value={tag} onChange={(t) => setTag(t)} always />
+          <button onClick={() => void add()}>Add</button>
+          <button onClick={() => setOpen(false)}>Cancel</button>
+        </span>
+      ) : (
+        <button onClick={() => setOpen(true)} title="Work done away from the computer (a meeting, a site visit, reading on paper): counted as activity, under a tag">
+          + time away from the computer
+        </button>
+      )}
+    </section>
   )
 }
 

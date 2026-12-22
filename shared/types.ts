@@ -61,6 +61,8 @@ export interface GpsSegmentDTO {
   path: [number, number, number][]
   /** Set by hand (a correction), not read from the GPS. */
   corrected?: boolean
+  /** Begins where a row was cut in two by hand. */
+  cut?: boolean
   /** Accounted for: in a block with tags or a note, or a stay at a tagged place. */
   accounted: boolean
 }
@@ -283,6 +285,8 @@ export interface EventDTO {
   until: string | null
   /** A reminder this many minutes before each start (0: at the start); null for none. */
   remindMin: number | null
+  /** A repeat's occurrences that do not take place (deleted or changed on their own): their starts. */
+  skip: number[]
   /** What it is tagged with and filed under (shared/taxonomy.ts). */
   tags: string[]
   area: string | null
@@ -302,7 +306,7 @@ export interface OccurrenceDTO {
   area: string | null
 }
 
-export type EventBody = Omit<EventDTO, 'id'>
+export type EventBody = Omit<EventDTO, 'id' | 'skip'>
 
 // ── Finance ─────────────────────────────────────────────────────────────────
 
@@ -369,9 +373,23 @@ export interface CsvPreview {
   sample: string[][]
   /** True when the mapping is the one this account's last statement was read with. */
   remembered: boolean
+  /** An OFX/QFX file: it says itself what is what, so there are no columns to pick. */
+  ofx?: boolean
   rows: { date: string; payee: string; amount: number; category: string; duplicate: boolean }[]
   /** Lines that could not be read (no date or amount). */
   skipped: number
+}
+
+/** A file imported by hand, and what it added. */
+export interface ImportBatchDTO {
+  id: string
+  kind: 'comms' | 'finance' | 'youtube' | 'calendar'
+  /** The file's name. */
+  name: string
+  at: number
+  /** Rows it added, and how many of them are still there. */
+  added: number
+  left: number
 }
 
 /** What a category may cost a month, in cents, by category name. */
@@ -382,6 +400,8 @@ export interface MonthSummary {
   income: number
   spent: number
   byCategory: { category: string; amount: number }[]
+  /** Money out and in on accounts kept in another currency than the one asked for: not part of the figures above. */
+  others: { currency: string; income: number; spent: number }[]
 }
 
 // ── Communications ──────────────────────────────────────────────────────────
@@ -404,6 +424,30 @@ export interface MessageDTO {
   /** What it is tagged with and filed under (shared/taxonomy.ts). */
   tags: string[]
   area: string | null
+  /** The name of the contact the counterpart was put in, if it was (the People panel merges identities). */
+  contact: string | null
+}
+
+/** One person: the counterparts (names, numbers, addresses, as messages have them) that are them. */
+export interface ContactDTO {
+  id: string
+  name: string
+  identities: string[]
+}
+
+/** Who a range's messages were with: a contact (all its identities together) or one counterpart on its own. */
+export interface PersonDTO {
+  /** The contact's name, or the counterpart. */
+  name: string
+  /** One of their counterparts: opens the conversation, and stands for them in a merge. */
+  identity: string
+  contactId: string | null
+  /** How many different counterparts of theirs the range has. */
+  identities: number
+  out: number
+  in: number
+  /** When the last one was (epoch ms). */
+  last: number
 }
 
 export interface CommsImportResult {

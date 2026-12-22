@@ -115,15 +115,25 @@ export function stopRecorder() {
   recorder = undefined
 }
 
+/** Time away from the computer, put in by hand: it counts as input from then on. */
+export function addManual(db: TrackerDb, startAt: number, endAt: number): number {
+  return db.insert(activitySpans).values({ device: 'manual', kind: 'manual', startAt, endAt }).returning({ id: activitySpans.id }).get().id
+}
+
+export function removeManual(db: TrackerDb, id: number): boolean {
+  return db.delete(activitySpans).where(and(eq(activitySpans.id, id), eq(activitySpans.kind, 'manual'))).run().changes > 0
+}
+
 /** Spans overlapping [from, to), clipped to it and merged across devices. */
 export function spansBetween(db: TrackerDb, from: number, to: number): ActivitySpansDTO {
   const rows = db
-    .select({ kind: activitySpans.kind, startAt: activitySpans.startAt, endAt: activitySpans.endAt })
+    .select({ id: activitySpans.id, kind: activitySpans.kind, startAt: activitySpans.startAt, endAt: activitySpans.endAt })
     .from(activitySpans)
     .where(and(gt(activitySpans.endAt, from), lt(activitySpans.startAt, to)))
     .all()
   return {
-    input: union(rows.filter((r) => r.kind === 'input'), from, to),
+    manual: rows.filter((r) => r.kind === 'manual').map(({ id, startAt, endAt }) => ({ id, startAt, endAt })).sort((a, b) => a.startAt - b.startAt),
+    input: union(rows.filter((r) => r.kind === 'input' || r.kind === 'manual'), from, to),
     tracked: union(rows.filter((r) => r.kind === 'tracked'), from, to),
     recording: !!recorder?.running,
   }

@@ -7,6 +7,7 @@ import { uploadForm } from '../../logs/thumbs.ts'
 import { useHistoryTick } from '../../state/history.ts'
 import { useTabActive } from '../../state/tabActive.ts'
 import { notify } from '../../state/ui.ts'
+import { TagCell } from '../Taxonomy/Taxonomy.tsx'
 import { FromLogs } from './FromLogs.tsx'
 import { align, bounds, boxOf, fit, intersects, pack, sameHeight, scale, zoomAt, type Box, type View } from './layout.ts'
 import styles from './Images.module.css'
@@ -244,10 +245,13 @@ function Canvas({ board, active, history, onCount }: { board: BoardDTO; active: 
     // An image dragged from a web page comes as its address.
     const url = e.dataTransfer.getData('text/uri-list').split('\n').find((l) => /^https?:/.test(l))
     if (!url) return
-    fetch(url)
-      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((blob) => (/^(image|video)\//.test(blob.type) ? addFiles([new File([blob], url.split('/').pop()?.split('?')[0] || 'image', { type: blob.type })], at) : Promise.reject(new Error('not an image'))))
-      .catch(() => notify('That image could not be read from its page. Save it, or copy it, and paste it here.'))
+    // Read by the server: most sites do not let a page other than their own read their images.
+    setBusy((n) => n + 1)
+    fetch(`/api/logs/boards/fetch?url=${encodeURIComponent(url)}`)
+      .then(async (r) => (r.ok ? r.blob() : Promise.reject(new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `HTTP ${r.status}`))))
+      .then((blob) => addFiles([new File([blob], decodeURIComponent(url.split('/').pop()?.split(/[?#]/)[0] || 'image'), { type: blob.type })], at))
+      .catch((err: Error) => notify(`That image could not be fetched: ${err.message}. Save it, or copy it, and paste it here.`))
+      .finally(() => setBusy((n) => n - 1))
   }
 
   // Wheel zooms about the pointer (a listener of its own: React's is passive and could not stop the page scrolling).
@@ -396,6 +400,7 @@ function Canvas({ board, active, history, onCount }: { board: BoardDTO; active: 
           Grey
         </button>
         {busy > 0 && <span className={styles.muted}>adding {busy}…</span>}
+        <TagCell kind="board" id={board.id} tags={board.tags} area={board.area} onChanged={onCount} always />
         <span className={styles.spacer} />
         {selected.length > 0 && (
           <>

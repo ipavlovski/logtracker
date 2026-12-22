@@ -3,7 +3,7 @@ import { isDue, listProgress, type ChecklistBody, type ChecklistDayDTO, type Che
 import { shiftDate, toIsoDate, today } from '../../shared/dates.ts'
 import { newId } from '../../shared/id.ts'
 import { db } from '../db/client.ts'
-import { aiChats, checklistItems, checklistMarks, checklists, tasks, webVisits, ytWatches } from '../db/schema.ts'
+import { aiChats, checklistItems, checklistMarks, checklists, checklistWeekdays, tasks, webVisits, ytWatches } from '../db/schema.ts'
 import type { Tagged } from '../../shared/taxonomy.ts'
 import { dropItems, retag, tagged, taggedOne, tagNew, tagsFor, untagged } from './taxonomy.ts'
 import { notFound } from './validate.ts'
@@ -107,6 +107,14 @@ export function updateChecklist(id: string, b: Partial<ChecklistBody> & { archiv
       .set({ ...cols, ...(cols.archived !== undefined && cols.archived !== before.archived && { archivedAt: cols.archived ? Date.now() : null }), updatedAt: Date.now() })
       .where(eq(checklists.id, id))
       .run()
+    // New weekdays count from today: the days gone by keep the ones they had.
+    if (cols.weekdays !== undefined && cols.weekdays !== before.weekdays && before.startDate < today()) {
+      db.insert(checklistWeekdays).values({ checklistId: id, fromDate: '', weekdays: before.weekdays }).onConflictDoNothing().run()
+      db.insert(checklistWeekdays)
+        .values({ checklistId: id, fromDate: today(), weekdays: cols.weekdays })
+        .onConflictDoUpdate({ target: [checklistWeekdays.checklistId, checklistWeekdays.fromDate], set: { weekdays: cols.weekdays } })
+        .run()
+    }
     const start = cols.startDate ?? before.startDate
     // The items it started with move along with its first day.
     if (start !== before.startDate)
@@ -222,17 +230,23 @@ export function checklistDays(from: string, to: string): ChecklistDayDTO[] {
       marks.set(`${m.itemId}|${m.date}`, m.count)
   const auto = autoCounts(new Set(items.map((i) => i.source).filter((s) => s != null)), from, to)
 
+  // The weekdays each list had over time, oldest first.
+  const schedules = new Map<string, { fromDate: string; weekdays: number }[]>()
+  for (const w of db.select().from(checklistWeekdays).orderBy(asc(checklistWeekdays.fromDate)).all()) schedules.set(w.checklistId, [...(schedules.get(w.checklistId) ?? []), w])
+  const weekdaysOn = (c: ListRow, date: string) => schedules.get(c.id)?.findLast((w) => w.fromDate <= date)?.weekdays ?? c.weekdays
   const listTags = tagsFor('checklist', lists.map((c) => c.id))
   const days: ChecklistDayDTO[] = []
   for (let date = from; date <= to; date = shiftDate(date, 1)) {
     const dayLists = lists
-      .filter((c) => isDue(c, date) && (c.shownBefore === null || date < c.shownBefore))
-      .map((c) => ({
+      .filter((c) => c.shownBefore === null || date < c.shownBefore)
+      .map((c) => ({ c, due: isDue({ ...c, weekdays: weekdaysOn(c, date) }, date) }))
+      .map(({ c, due }) => ({
         id: c.id,
         title: c.title,
         tags: listTags.get(c.id) ?? [],
+        // A day it was not due on (its first day or its weekdays changed since) still shows what was ticked then.
         items: items
-          .filter((i) => i.checklistId === c.id && (i.removedDate == null || date < i.removedDate) && (date >= i.addedDate || marks.has(`${i.id}|${date}`)))
+          .filter((i) => i.checklistId === c.id && (marks.has(`${i.id}|${date}`) || (due && (i.removedDate == null || date < i.removedDate) && date >= i.addedDate)))
           .map((i) => ({
             id: i.id,
             label: i.label,

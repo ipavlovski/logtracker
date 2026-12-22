@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { validator } from 'hono/validator'
 import { isIsoDate } from '../../shared/dates.ts'
 import type { EventBody, Recurrence } from '../../shared/types.ts'
-import { createEvent, deleteEvent, exportCalendar, importCalendar, listEvents, occurrencesBetween, upcoming, updateEvent } from '../lib/calendar.ts'
+import { createEvent, deleteEvent, exportCalendar, importCalendar, listEvents, occurrencesBetween, upcoming, updateEvent, exceptOccurrence } from '../lib/calendar.ts'
 import { bad, defined, num, obj, optBool, optStr, str, taggedBody, type Obj } from '../lib/validate.ts'
 
 const RECURRENCES: Recurrence[] = ['none', 'daily', 'weekly', 'monthly', 'yearly']
@@ -76,6 +76,19 @@ export const calendarRoutes = new Hono()
     validator('json', (v) => body(obj(v), true)),
     (c) => c.json(updateEvent(c.req.param('id'), c.req.valid('json'))),
   )
+  // One occurrence of a repeat apart from the rest: left out (deleted), or replaced by an event of its own.
+  .post(
+    '/events/:id/except',
+    validator('json', (v) => {
+      const o = obj(v)
+      const replace = o.replace === undefined || o.replace === null ? undefined : ({ allDay: false, location: '', notes: '', recurrence: 'none', every: 1, until: null, remindMin: null, tags: [], area: null, ...body(obj(o.replace), false) } as EventBody)
+      return defined({ startAt: num(o, 'startAt'), replace }) as { startAt: number; replace?: EventBody }
+    }),
+    (c) => {
+      const b = c.req.valid('json')
+      return c.json(exceptOccurrence(c.req.param('id'), b.startAt, b.replace))
+    },
+  )
   // Every event as a calendar file (.ics).
   .get('/events/export', (c) => c.body(exportCalendar(), 200, { 'content-type': 'text/calendar; charset=utf-8', 'content-disposition': 'attachment; filename="logtracker.ics"' }))
   // The events of a calendar file; one imported before is brought up to date.
@@ -88,9 +101,10 @@ export const calendarRoutes = new Hono()
       return { file }
     }),
     async (c) => {
-      const text = await c.req.valid('form').file.text()
+      const { file } = c.req.valid('form')
+      const text = await file.text()
       if (!/BEGIN:VCALENDAR/i.test(text)) bad('Not a calendar file (.ics)')
-      return c.json(importCalendar(text))
+      return c.json(importCalendar(text, file.name))
     },
   )
   .delete('/events/:id', (c) => {

@@ -6,7 +6,7 @@ import { mark } from '../Markdown/Markdown.tsx'
 import { SourceLine, SourceTitle } from '../Source/Source.tsx'
 import { TagInput } from '../TagInput/TagInput.tsx'
 import { useDayApi, type FocusTarget } from './dayContext.ts'
-import { NodeBlock } from './NodeBlock.tsx'
+import { AUTOSAVE_MS, NodeBlock } from './NodeBlock.tsx'
 import styles from './Journal.module.css'
 
 interface Props {
@@ -124,10 +124,17 @@ function EntryTitle({
     el.setSelectionRange(pos, pos)
   }, [editing, focus])
 
+  const join = useRef(`title:${entry.id}:${Date.now()}`)
   const commit = () => {
     const title = draft.replace(/\s*\n\s*/g, ' ').trim()
-    if (title !== entry.title) day.updateEntry(entry.id, { title })
+    if (title !== entry.title) day.updateEntry(entry.id, { title }, join.current)
   }
+  // Saved a moment after the typing pauses too, not only when the title is left.
+  useEffect(() => {
+    if (!editing) return void (join.current = `title:${entry.id}:${Date.now()}`)
+    const t = setTimeout(commit, AUTOSAVE_MS)
+    return () => clearTimeout(t)
+  }, [draft, editing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     const el = e.currentTarget

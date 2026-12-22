@@ -14,7 +14,8 @@ import styles from './Comms.module.css'
 // importing backups and exports (SMS Backup & Restore XML, WhatsApp "Export chat" .txt, an mbox of mail) and by
 // logging a call or message by hand. Who "you" are (your WhatsApp name, your addresses) is set under "me". Each message
 // can be tagged. Click a name for the whole exchange with that person, as a conversation; "people" lists who the range's
-// messages were with.
+// messages were with, and merges the names, numbers and addresses that are one person into a contact: the list then
+// counts them as one, a conversation shows them all, and a search finds them by the contact's name.
 
 const CHANNEL_LABEL: Record<Channel, string> = { email: 'Email', sms: 'SMS', call: 'Call', whatsapp: 'WhatsApp' }
 const RANGES = [7, 30, 90, 365, 3650]
@@ -116,7 +117,7 @@ export function Comms() {
       <div className={tab.body}>
         {panel === 'log' && <LogForm onDone={() => (setPanel(null), reload())} />}
         {panel === 'me' && <Identity onDone={() => setPanel(null)} />}
-        {panel === 'people' && <People from={Math.floor(from / DAY_MS) * DAY_MS} to={to} bump={bump} onPick={setPerson} />}
+        {panel === 'people' && <People from={Math.floor(from / DAY_MS) * DAY_MS} to={to} bump={bump} onPick={setPerson} onChanged={reload} />}
         <div className={tab.toolbar}>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people, subjects, text…" className={styles.search} />
           <span className={tab.muted}>
@@ -147,8 +148,8 @@ export function Comms() {
                       </td>
                       <td className={styles.who}>
                         {m.direction === 'out' ? '→ ' : '← '}
-                        <button className={styles.person} onClick={() => setPerson(m.counterpart)} title="The whole conversation">
-                          {m.counterpart}
+                        <button className={styles.person} onClick={() => setPerson(m.counterpart)} title={m.contact ? `${m.counterpart}\nThe whole conversation` : 'The whole conversation'}>
+                          {m.contact ?? m.counterpart}
                         </button>
                       </td>
                       <td className={tab.clip} title={m.snippet}>
@@ -176,21 +177,57 @@ export function Comms() {
           </div>
         )}
       </div>
-      {person && <Conversation who={person} bump={bump} onClose={() => setPerson(null)} />}
+      {person && <Conversation who={person} bump={bump} onClose={() => setPerson(null)} onChanged={reload} />}
     </div>
   )
 }
 
-/** Who the range's messages and calls were with, the most exchanged with first. */
-function People({ from, to, bump, onPick }: { from: number; to: number; bump: number; onPick: (who: string) => void }) {
+/**
+ * Who the range's messages and calls were with, the most exchanged with first. "merge" picks the ones that are the
+ * same person (a name, a number, an address) and makes them one contact.
+ */
+function People({ from, to, bump, onPick, onChanged }: { from: number; to: number; bump: number; onPick: (who: string) => void; onChanged: () => void }) {
   const { data, error } = useFetch(`comms-people|${from}|${bump}`, (signal) => unwrap(api.comms.people.$get({ query: { from: String(from), to: String(to) } }, { init: { signal } })))
+  // Merging: the identities picked so far, and the name they will go by.
+  const [picked, setPicked] = useState<string[] | null>(null)
+  const [name, setName] = useState('')
+  const toggle = (identity: string) => setPicked((list) => (list!.includes(identity) ? list!.filter((x) => x !== identity) : [...list!, identity]))
+  const stop = () => (setPicked(null), setName(''))
+  const merge = () =>
+    unwrap(api.comms.contacts.$post({ json: { identities: picked!, name: name.trim() || undefined } })).then(
+      (c) => (inform(`${c.identities.length} are ${c.name} now`), stop(), onChanged()),
+      (err: Error) => notify(err.message),
+    )
   return (
     <div className={`${tab.card} ${styles.people}`}>
       {error && <p className={tab.error}>{error.message}</p>}
       {data && !data.people.length && <span className={tab.muted}>Nobody in this range.</span>}
+      {data && data.people.length > 1 && (
+        <span className={styles.merge}>
+          {picked ? (
+            <>
+              <span className={tab.muted}>Pick the ones that are one person</span>
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Their name" onKeyDown={(e) => e.key === 'Enter' && picked.length > 1 && void merge()} />
+              <button onClick={() => void merge()} disabled={picked.length < 2}>
+                Merge {picked.length || ''}
+              </button>
+              <button onClick={stop}>Cancel</button>
+            </>
+          ) : (
+            <button onClick={() => setPicked([])} title="A name, a number and an address that are one person: make them one">
+              merge…
+            </button>
+          )}
+        </span>
+      )}
       {data?.people.map((p) => (
-        <button key={p.counterpart} onClick={() => onPick(p.counterpart)} title={`${p.out} sent, ${p.in} received · last ${new Date(p.last).toLocaleDateString()}`}>
-          {p.counterpart} <span className={tab.muted}>{p.out + p.in}</span>
+        <button
+          key={p.contactId ?? `i:${p.identity}`}
+          className={picked?.includes(p.identity) ? tab.on : ''}
+          onClick={() => (picked ? toggle(p.identity) : onPick(p.identity))}
+          title={`${p.out} sent, ${p.in} received · last ${new Date(p.last).toLocaleDateString()}${p.contactId ? ` · a contact${p.identities > 1 ? ` (${p.identities} of its names here)` : ''}` : ''}`}
+        >
+          {p.name} {p.contactId && <span className={styles.merged}>●</span>} <span className={tab.muted}>{p.out + p.in}</span>
         </button>
       ))}
     </div>
@@ -198,7 +235,7 @@ function People({ from, to, bump, onPick }: { from: number; to: number; bump: nu
 }
 
 /** Everything exchanged with one person, oldest first, as a conversation: yours on the right. */
-function Conversation({ who, bump, onClose }: { who: string; bump: number; onClose: () => void }) {
+function Conversation({ who, bump, onClose, onChanged }: { who: string; bump: number; onClose: () => void; onChanged: () => void }) {
   const [limit, setLimit] = useState(PAGE)
   const { data, error } = useFetch(`comms-with|${who}|${limit}|${bump}`, (signal) =>
     unwrap(api.comms.messages.$get({ query: { from: String(Date.now() - 3650 * DAY_MS), to: String(Date.now() + DAY_MS), limit: String(limit), with: who } }, { init: { signal } })),
@@ -210,8 +247,27 @@ function Conversation({ who, bump, onClose }: { who: string; bump: number; onClo
     if (limit === PAGE) end.current?.scrollIntoView()
   }, [data, limit])
   let day = ''
+  const contact = data?.contact ?? null
+  const failed = (err: Error) => notify(err.message)
+  const rename = (name: string) => contact && name.trim() && name.trim() !== contact.name && unwrap(api.comms.contacts[':id'].$patch({ param: { id: contact.id }, json: { name } })).then(onChanged, failed)
+  // Taking out the one the conversation was opened with would leave it showing someone else: it closes.
+  const separate = (identity: string) =>
+    contact && unwrap(api.comms.contacts[':id'].separate.$post({ param: { id: contact.id }, json: { identity } })).then(() => (onChanged(), identity === who || contact.identities.length <= 2 ? onClose() : undefined), failed)
   return (
-    <Modal title={who} onClose={onClose}>
+    <Modal title={contact?.name ?? who} onClose={onClose}>
+      {contact && (
+        <div className={styles.contact}>
+          <input key={contact.name} defaultValue={contact.name} aria-label="Name" onBlur={(e) => void rename(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+          {contact.identities.map((i) => (
+            <span key={i}>
+              {i}
+              <button onClick={() => void separate(i)} aria-label={`Take ${i} out`} title="Not this person: on its own again">
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
       <div className={styles.thread}>
         {error && <p className={tab.error}>{error.message}</p>}
         {data?.more && (
@@ -241,6 +297,7 @@ function Conversation({ who, bump, onClose }: { who: string; bump: number; onClo
                 )}
                 <small>
                   {CHANNEL_LABEL[m.channel]} · {clock(m.at)}
+                  {contact && contact.identities.length > 1 ? ` · ${m.counterpart}` : ''}
                 </small>
               </div>
             </Fragment>

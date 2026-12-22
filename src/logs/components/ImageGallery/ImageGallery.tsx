@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { isVideo, type ImageDTO } from '../../../../shared/logs/types.ts'
+import { useFetch } from '../../../hooks/useFetch.ts'
+import { inform, notify, openTab } from '../../../state/ui.ts'
+import { api, unwrap } from '../../api.ts'
 import styles from './ImageGallery.module.css'
 
 /** A small still of a gallery item: the image (its thumbnail, if it has one), or a video's poster or first frame. */
@@ -100,6 +103,49 @@ function LargeVideo({ url }: { url: string }) {
   )
 }
 
+/** Puts the image on one of the Images tab's boards (the same file, not a copy), beside what is there. */
+function SendToBoard({ imageId }: { imageId: string }) {
+  const [open, setOpen] = useState(false)
+  const boards = useFetch(open ? 'boards-menu' : null, (signal) => unwrap(api.boards.$get({}, { init: { signal } })))
+  const root = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const away = (e: MouseEvent) => !root.current?.contains(e.target as Node) && setOpen(false)
+    document.addEventListener('mousedown', away)
+    return () => document.removeEventListener('mousedown', away)
+  }, [open])
+  const send = async (boardId: string | null, title: string) => {
+    setOpen(false)
+    try {
+      const id = boardId ?? (await unwrap(api.boards.$post({ json: { title } }))).id
+      await unwrap(api.boards[':id'].items['from-logs'].$post({ param: { id }, json: { imageIds: [imageId] } }))
+      localStorage.setItem('logtracker.images.board', id)
+      inform(`On the board “${title}”`, { label: 'Open', run: () => openTab('images') })
+    } catch (err) {
+      notify((err as Error).message)
+    }
+  }
+  return (
+    <span ref={root} className={styles.send}>
+      <button title="Put on a board in the Images tab" aria-label="Put on a board" aria-expanded={open} onClick={() => setOpen(!open)}>
+        ▦
+      </button>
+      {open && (
+        <span className={styles.sendMenu} role="menu">
+          {boards.data?.boards.map((b) => (
+            <button key={b.id} role="menuitem" onClick={() => void send(b.id, b.title)}>
+              {b.title} <span>{b.count}</span>
+            </button>
+          ))}
+          <button role="menuitem" onClick={() => void send(null, `Board ${(boards.data?.boards.length ?? 0) + 1}`)} disabled={!boards.data}>
+            + new board
+          </button>
+        </span>
+      )}
+    </span>
+  )
+}
+
 /**
  * Large preview of the active (selected) image or video, plus a strip of all items; the first one is
  * the node's thumbnail. Drag a thumbnail onto another to swap them; Delete removes the selected image.
@@ -156,6 +202,7 @@ export function ImageGallery({ images, activeId, onActivate, onDelete, onReorder
         ) : (
           <img className={styles.large} src={active.url} alt="" loading="lazy" onClick={() => setZoom(true)} />
         )}
+        <SendToBoard imageId={active.id} />
         {onDelete && (
           <button className={styles.delete} title={isVideo(active) ? 'Remove video (Delete)' : 'Remove image (Delete)'} onClick={() => remove(active.id)}>
             ×

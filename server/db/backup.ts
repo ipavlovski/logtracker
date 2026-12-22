@@ -147,7 +147,7 @@ export function cancelRestore(dataDir: string) {
 export function applyPendingRestore(dataDir: string): string | null {
   const marker = path.join(backupsDir(dataDir), RESTORE_MARKER)
   if (!existsSync(marker)) return null
-  let name = ''
+  let name: string
   try {
     name = (JSON.parse(readFileSync(marker, 'utf8')) as { name: string }).name
   } finally {

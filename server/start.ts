@@ -17,6 +17,7 @@ import { autoReady, importNew } from './lib/gps/drive.ts'
 import { scanGps } from './lib/gps/scan.ts'
 import { stopJobs } from './lib/jobs/run.ts'
 import { rehashMessages } from './lib/comms/comms.ts'
+import { moveCategoriesToTags } from './lib/finance/finance.ts'
 import { sweepMedia } from './lib/taskMedia.ts'
 import { allowDevOrigins } from './lib/guard.ts'
 import { openDatabases } from './routes/backups.ts'
@@ -86,6 +87,8 @@ export function startServer({ port, staticDir, idleSeconds, claudeWeb, secrets, 
   const assets = sweepAssets()
   if (assets.moved || assets.deleted) console.log(`assets: ${assets.moved} file(s) no image points to set aside, ${assets.deleted} deleted after 30 days`)
   // Messages imported before 0.5 get the hashes imports are told apart by now (once).
+  const spend = moveCategoriesToTags()
+  if (spend) console.log(`finance: the categories of ${spend} transaction(s) became spend/… tags`)
   const rehash = rehashMessages()
   if (rehash.rehashed) console.log(`comms: ${rehash.rehashed} message(s) rehashed${rehash.merged ? `, ${rehash.merged} in twice under an old contact name removed` : ''}`)
   const adopted = adoptPages()

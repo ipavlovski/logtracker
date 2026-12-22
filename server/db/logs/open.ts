@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { backupBeforeMigrating } from '../backup.ts'
 import { migrationsDir, ROOT } from '../paths.ts'
+import { ensureSearchIndex } from './searchIndex.ts'
 import * as contentSchema from './content-schema.ts'
 import * as eventsSchema from './events-schema.ts'
 
@@ -26,6 +27,7 @@ export function openContentDb(dbDir: string) {
   backupBeforeMigrating(sqlite, 'content', dbDir)
   const db = drizzle(sqlite, { schema: contentSchema })
   migrate(db, { migrationsFolder: migrationsDir('content') })
+  ensureSearchIndex(sqlite)
   return db
 }
 

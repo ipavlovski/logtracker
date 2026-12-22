@@ -327,21 +327,22 @@ export function totals(segments: Pick<Segment, 'kind' | 'start' | 'end'>[]): Rec
 export interface Override {
   start: number
   end: number
-  kind: 'stay' | 'move' | 'gap'
+  /** 'split': the row `start` falls in is cut in two there (end = start). */
+  kind: 'stay' | 'move' | 'gap' | 'split'
   placeId: string | null
 }
 
-export type LaidSegment = Segment & { corrected?: boolean }
+export type LaidSegment = Segment & { corrected?: boolean; /** Begins where a row was cut in two by hand. */ cut?: boolean }
 
 /**
  * The classified segments with the corrections laid over them, later ones over earlier ones: whatever was in a
  * correction's stretch is cut away for it. A corrected stay is A or B by its place; corrected travel runs between
  * whatever is on either side of it.
  */
-export function layOver(segments: Segment[], overrides: Override[], homebaseId: string | null): LaidSegment[] {
+export function layOver(segments: Segment[], overrides: Override[], homebaseId: string | null, dayStart?: number): LaidSegment[] {
   let out: LaidSegment[] = segments
   for (const o of overrides) {
-    if (o.end <= o.start) continue
+    if (o.end <= o.start || o.kind === 'split') continue
     const next: LaidSegment[] = []
     for (const s of out) {
       if (s.end <= o.start || s.start >= o.end) {
@@ -375,7 +376,22 @@ export function layOver(segments: Segment[], overrides: Override[], homebaseId: 
     else if (prev && s.kind === 'gap' && prev.kind === 'gap' && !s.placeId && !prev.placeId && prev.end === s.start) merged[merged.length - 1] = { ...prev, end: s.end, corrected: prev.corrected || s.corrected }
     else merged.push(s)
   }
-  return merged
+  // Rows cut in two by hand, last: the halves are rows of their own (to put in different blocks), of the same kind.
+  let cut = merged
+  for (const at of overrides.filter((o) => o.kind === 'split').map((o) => o.start)) {
+    cut = cut.flatMap((s): LaidSegment[] => {
+      if (at <= s.start || at >= s.end) return [s]
+      const share = (at - s.start) / (s.end - s.start)
+      const first = Math.round(s.distanceM * share)
+      // A path's points carry seconds since the day's start.
+      const sec = dayStart === undefined ? null : (at - dayStart) / 1000
+      return [
+        { ...s, end: at, distanceM: first, path: sec === null ? s.path : s.path.filter((p) => p[2] <= sec) },
+        { ...s, start: at, distanceM: s.distanceM - first, path: sec === null ? [] : s.path.filter((p) => p[2] >= sec), cut: true },
+      ]
+    })
+  }
+  return cut
 }
 
 /** A block of the day made by hand, as far as accounting goes. */

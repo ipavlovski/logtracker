@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { TrayPrefs } from '../../../shared/desktop.ts'
-import type { BackupDTO } from '../../../shared/types.ts'
+import type { BackupDTO, ImportBatchDTO } from '../../../shared/types.ts'
 import { versionLabel } from '../../../shared/versions.ts'
 import { api, unwrap } from '../../api.ts'
 import { useFetch } from '../../hooks/useFetch.ts'
+import { emitChange, useRevision } from '../../state/bus.ts'
 import { useStore } from '../../state/store.ts'
-import { notify, openSettings, openThemes, prefsStore, setPref, uiStore, validCurrency } from '../../state/ui.ts'
+import { inform, notify, openSettings, openThemes, prefsStore, setPref, uiStore, validCurrency } from '../../state/ui.ts'
 import { loadUserThemes, SYSTEM, useThemes } from '../../themes/state.ts'
 import { openUpdates, updatesStore } from '../../state/updates.ts'
 import { Modal } from '../Modal/Modal.tsx'
@@ -40,6 +41,7 @@ function SettingsWindow() {
           <TagsGroups />
           {window.desktop && <DesktopGroups />}
           <BackupsGroup />
+          <ImportsGroup />
           <Group title="Appearance">
             <Row label="Theme" hint="Ctrl+Shift+T opens the picker anywhere: try themes on with ↑ and ↓.">
               <ThemeSelect value={theme} onChange={(id) => setPref('theme', id)} system />
@@ -159,6 +161,46 @@ function DesktopGroups() {
 const REASON: Record<BackupDTO['reason'], string> = { manual: 'made by hand', daily: 'daily', 'before-update': 'before an update', 'before-restore': 'before a restore' }
 const megabytes = (bytes: number) => `${(bytes / 1_048_576).toFixed(bytes < 10_485_760 ? 1 : 0)} MB`
 const when = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+const IMPORT_KIND: Record<ImportBatchDTO['kind'], string> = { comms: 'messages and calls', finance: 'transactions', youtube: 'videos watched', calendar: 'events' }
+
+/** The files imported by hand, newest first: one imported by mistake can be taken out again with all it added. */
+function ImportsGroup() {
+  const rev = useRevision()
+  const [bump, setBump] = useState(0)
+  const [all, setAll] = useState(false)
+  const { data, error } = useFetch(`imports|${bump}|${rev}`, (signal) => unwrap(api.imports.$get({}, { init: { signal } })))
+  const list = data?.imports ?? []
+  const remove = (b: ImportBatchDTO) =>
+    unwrap(api.imports[':id'].$delete({ param: { id: b.id } })).then(
+      (r) => {
+        inform(`${b.name}: ${r.removed} ${IMPORT_KIND[b.kind]} removed`)
+        setBump((n) => n + 1)
+        emitChange('imports')
+      },
+      (err: Error) => notify(err.message),
+    )
+  return (
+    <Group title="Imports">
+      <p className={styles.note}>Bank statements, message backups, YouTube Takeouts and calendar files brought in by hand. Removing one takes out what it added (Ctrl+Z brings it back); what the app reads by itself (Chrome, AI chats, GPS) is not listed.</p>
+      {error && <p className={styles.note}>{error.message}</p>}
+      {data && !list.length && <p className={styles.note}>Nothing imported yet.</p>}
+      {(all ? list : list.slice(0, 8)).map((b) => (
+        <Row key={b.id} label={b.name} hint={`${when(b.at)} · ${b.added} ${IMPORT_KIND[b.kind]}${b.left !== b.added ? `, ${b.left} still there` : ''}`}>
+          <button onClick={() => void remove(b)}>
+            Remove
+          </button>
+        </Row>
+      ))}
+      {list.length > 8 && (
+        <div className={styles.row}>
+          <div />
+          <button onClick={() => setAll((v) => !v)}>{all ? 'Show fewer' : `Show all ${list.length}`}</button>
+        </div>
+      )}
+    </Group>
+  )
+}
 
 /** Backups of the databases: made daily and before each update's migrations; any can be put back (at a restart). */
 function BackupsGroup() {

@@ -5,7 +5,7 @@
 // on screen. "comment" adds what is on screen to the entry of a Reddit post already captured. Bookmarks of
 // YouTube, TikTok and Instagram pages go to SEO Dashboard (../seo-dashboard) instead, which takes the same request.
 
-import { appFor, getPort, handlerOf, isVideoSite } from './common.js'
+import { appFor, getPort, handlerOf } from './common.js'
 
 // The server refuses captures without it (a web page can't send it).
 // The capture protocol's header, which SEO Dashboard checks too: kept from when the Logs tab was Logcadence.

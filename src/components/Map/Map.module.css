@@ -533,3 +533,12 @@
   border-color: var(--border);
   background: var(--bg);
 }
+
+/* "through <date>" on a block, and "<time> split" on a row. */
+.through {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}

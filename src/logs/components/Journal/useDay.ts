@@ -8,10 +8,11 @@ import { notify } from '../../state/ui.ts'
 import { uploadForm } from '../../thumbs.ts'
 
 export interface DayActions {
-  updateEntry(id: string, patch: UpdateEntryBody): void
+  /** `join`: saves under one key, one after another, undo as one (text saved while it is typed). */
+  updateEntry(id: string, patch: UpdateEntryBody, join?: string): void
   deleteEntry(id: string): void
   /** No-op when nothing changes. */
-  updateNode(id: string, patch: UpdateNodeBody): void
+  updateNode(id: string, patch: UpdateNodeBody, join?: string): void
   /** Inserts after `afterId` (null = first) and returns the new node's id. */
   insertNode(entryId: string, afterId: string | null, content: string): string
   deleteNode(id: string): void
@@ -74,6 +75,7 @@ export function useDay(date: string) {
     const mapNode = (id: string, fn: (n: NodeDTO) => NodeDTO) =>
       mutate((es) => es.map((e) => (e.nodes.some((n) => n.id === id) ? { ...e, nodes: e.nodes.map((n) => (n.id === id ? fn(n) : n)) } : e)))
     const findNode = (id: string) => ref.current?.flatMap((e) => e.nodes).find((n) => n.id === id)
+    const joined = (join?: string) => (join ? { headers: { 'x-undo-join': join } } : undefined)
     const send = (p: Promise<unknown>) => {
       saving.current++
       const settled = (failed: boolean) => {
@@ -97,20 +99,20 @@ export function useDay(date: string) {
     }
 
     return {
-      updateEntry(id, patch) {
+      updateEntry(id, patch, join) {
         // As the server stores them: the tags without the category (a tag naming it goes when it's picked).
         mutate((es) => es.map((e) => (e.id === id ? { ...e, ...patch, tags: withoutCategory(patch.tags ?? e.tags, patch.category !== undefined ? patch.category : e.category) } : e)))
-        send(unwrap(api.entries[':id'].$patch({ param: { id }, json: patch })))
+        send(unwrap(api.entries[':id'].$patch({ param: { id }, json: patch }, joined(join))))
       },
       deleteEntry(id) {
         mutate((es) => es.filter((e) => e.id !== id))
         send(unwrap(api.entries[':id'].$delete({ param: { id } })))
       },
-      updateNode(id, patch) {
+      updateNode(id, patch, join) {
         const cur = findNode(id)
         if (!cur || Object.entries(patch).every(([k, v]) => cur[k as keyof NodeDTO] === v)) return
         mapNode(id, (n) => ({ ...n, ...patch }))
-        send(unwrap(api.nodes[':id'].$patch({ param: { id }, json: patch })))
+        send(unwrap(api.nodes[':id'].$patch({ param: { id }, json: patch }, joined(join))))
       },
       insertNode(entryId, afterId, content) {
         const e = ref.current?.find((x) => x.id === entryId)

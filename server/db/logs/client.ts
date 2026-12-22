@@ -1,4 +1,5 @@
 import { mkdirSync } from 'node:fs'
+import { SEARCH_TABLES } from './searchIndex.ts'
 import path from 'node:path'
 import { applyPendingRestore } from '../backup.ts'
 import { DATA_DIR, DB_DIR, ROOT } from '../paths.ts'
@@ -23,7 +24,7 @@ const dayOfEntry = (id: string) => `(SELECT date FROM entries WHERE id = ${id})`
 installUndo({
   name: 'content',
   sqlite: db.$client,
-  skip: ['day_notes'],
+  skip: ['day_notes', ...SEARCH_TABLES],
   dateOf: {
     entries: (r) => `${r}.date`,
     nodes: (r) => dayOfEntry(`${r}.entry_id`),

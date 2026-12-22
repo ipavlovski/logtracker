@@ -13,6 +13,8 @@ export interface ActivitySpansDTO {
   tracked: Span[]
   /** Whether this server is recording right now (only the desktop app can). */
   recording: boolean
+  /** Time away from the computer put in by hand (a meeting, reading on paper): part of `input` too. */
+  manual: (Span & { id: number })[]
 }
 
 export const BIN_MS = 5 * 60_000

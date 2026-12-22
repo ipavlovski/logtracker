@@ -194,3 +194,60 @@ video.large {
 .lightboxActions button:hover {
   background: rgb(0 0 0 / 0.8);
 }
+
+/* "Put on a board": beside the delete button, shown with it. */
+.send {
+  position: absolute;
+  top: 6px;
+  right: 36px;
+}
+
+.send > button {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+
+.largeWrap:hover .send > button,
+.send > button[aria-expanded='true'] {
+  opacity: 1;
+}
+
+.sendMenu {
+  position: absolute;
+  top: 28px;
+  right: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  max-height: 260px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.sendMenu button {
+  border: none;
+  background: none;
+  text-align: left;
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+
+.sendMenu button:hover {
+  background: var(--surface-2);
+}
+
+.sendMenu button span {
+  color: var(--text-faint);
+}

@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState, type CSSProperties } from 'react'
-import { formatJournalDate } from '../../../shared/dates.ts'
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { formatJournalDate, toIsoDate } from '../../../shared/dates.ts'
 import type { GpsCorrection, GpsDayDTO, GpsKind, GpsPlaceInfo, GpsTripDTO } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
 import { useFetch, useTicker } from '../../hooks/useFetch.ts'
@@ -162,6 +162,34 @@ function Day({ day, theme, onChange }: { day: GpsDayDTO; theme: Theme; onChange:
     unwrap(api.gps.day[':date'].corrections.remove.$post({ param: { date: day.date }, json: { start: day.segments[lo]!.start, end: day.segments[hi]!.end } })).then(() => (setSel(null), onChange()), (err: Error) => notify(err.message))
   const setNote = (t: GpsTripDTO, note: string) =>
     note.trim() !== t.note && unwrap(api.gps.day[':date'].trips[':id'].$patch({ param: { date: day.date, id: t.id }, json: { note } })).then(onChange, (err: Error) => notify(err.message))
+  // One row selected can be cut in two at a time of day; rows cut inside a selection can be joined again.
+  const [splitTime, setSplitTime] = useState('')
+  const one = lo >= 0 && lo === hi ? day.segments[lo]! : null
+  const hhmm = (t: number) => `${String(new Date(t).getHours()).padStart(2, '0')}:${String(new Date(t).getMinutes()).padStart(2, '0')}`
+  useEffect(() => setSplitTime(one ? hhmm(Math.round((one.start + one.end) / 2 / 60_000) * 60_000) : ''), [one?.start, one?.end]) // eslint-disable-line react-hooks/exhaustive-deps
+  /** The moment inside the row that the time of day typed names (a row may run past midnight). */
+  const splitMoment = (s: { start: number; end: number }) => {
+    const [h, m] = splitTime.split(':').map(Number)
+    if (h === undefined || m === undefined || Number.isNaN(h) || Number.isNaN(m)) return null
+    const d = new Date(s.start)
+    for (let k = 0; k < 3; k++) {
+      const at = new Date(d.getFullYear(), d.getMonth(), d.getDate() + k, h, m).getTime()
+      if (at > s.start && at < s.end) return at
+    }
+    return null
+  }
+  const split = () => {
+    const at = one && splitMoment(one)
+    if (!at) return notify(`Pick a time between ${clock(one!.start)} and ${clock(one!.end)}`)
+    unwrap(api.gps.day[':date'].split.$post({ param: { date: day.date }, json: { at } })).then(() => (setSel(null), onChange()), (err: Error) => notify(err.message))
+  }
+  const joinable = lo >= 0 && day.segments.slice(lo + 1, hi + 1).some((s) => s.cut)
+  const join = () =>
+    unwrap(api.gps.day[':date'].split.remove.$post({ param: { date: day.date }, json: { start: day.segments[lo]!.start, end: day.segments[hi]!.end } })).then(() => (setSel(null), onChange()), (err: Error) => notify(err.message))
+  /** A block may run on over the next days: through the end of the day picked. */
+  const through = (t: GpsTripDTO, date: string) =>
+    date && unwrap(api.gps.day[':date'].trips[':id'].$patch({ param: { date: day.date, id: t.id }, json: { through: date } })).then(onChange, (err: Error) => notify(err.message))
+  const dayOf = (t: number) => toIsoDate(new Date(t))
   const placeOf = (id: string | null) => day.places.find((p) => p.id === id)
   const share = Math.floor((day.accountedMs / Math.max(1, day.dayEnd - day.dayStart)) * 100)
   const open = day.segments.filter((s) => !s.accounted).length
@@ -174,7 +202,8 @@ function Day({ day, theme, onChange }: { day: GpsDayDTO; theme: Theme; onChange:
     unwrap(api.gps.day[':date'].trips[':id'].$delete({ param: { date: day.date, id } })).then(onChange, (err: Error) => notify(err.message))
   const tripTitle = (t: GpsTripDTO) => {
     const rows = day.segments.filter((_, i) => tripOf[i] === t)
-    return `Trip ${clock(t.start)}–${clock(t.end)} · ${duration(t.end - t.start)}, ${km(rows.reduce((n, s) => n + s.distanceM, 0))}`
+    const when = (at: number) => (at < day.dayStart || at > day.dayEnd ? `${dayOf(at === t.end ? at - 1 : at).slice(5)} ${clock(at)}` : clock(at))
+    return `Block ${when(t.start)}–${when(t.end)} · ${duration(t.end - t.start)}, ${km(rows.reduce((n, s) => n + s.distanceM, 0))}${t.start < day.dayStart || t.end > day.dayEnd ? ' on this day' : ''}`
   }
 
   const travelled = day.segments.reduce((n, s) => n + s.distanceM, 0)
@@ -233,6 +262,10 @@ function Day({ day, theme, onChange }: { day: GpsDayDTO; theme: Theme; onChange:
                 onBlur={(e) => void setNote(selTrip, e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
               />
+              <label className={styles.through} title="A block can run over several days (a journey, a stay away): pick the last day it takes in, and it is tagged once for all of them">
+                through
+                <input type="date" key={selTrip.end} defaultValue={dayOf(selTrip.end - 1)} min={dayOf(selTrip.start)} onChange={(e) => e.target.value && e.target.value !== dayOf(selTrip.end - 1) && void through(selTrip, e.target.value)} />
+              </label>
               <button onClick={() => removeTrip(selTrip.id)} title="Ungroup these rows (the tags and the note go with the block)">
                 remove block
               </button>
@@ -240,6 +273,17 @@ function Day({ day, theme, onChange }: { day: GpsDayDTO; theme: Theme; onChange:
           ) : (
             <button onClick={addTrip} title="Group the selected rows into a block, to tag it or note what it was for">
               + block
+            </button>
+          )}
+          {one && one.end - one.start > 120_000 && (
+            <span className={styles.through} title="Cut this row in two at a time of day, so each part can go in a block of its own">
+              <input type="time" value={splitTime} onChange={(e) => setSplitTime(e.target.value)} aria-label="Time to cut the row at" />
+              <button onClick={split}>split</button>
+            </span>
+          )}
+          {joinable && (
+            <button onClick={join} title="Make one row again of the rows cut in two by hand">
+              join
             </button>
           )}
           <span className={styles.spacer} />

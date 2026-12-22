@@ -23,6 +23,7 @@ const TAB: Record<ItemKind, TabId> = {
   ai: 'digital',
   trip: 'map',
   place: 'map',
+  board: 'images',
   activity: 'activity',
 }
 /** Tabs that show one day, picked with the app's day (state/day.ts). */

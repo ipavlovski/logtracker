@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { toIsoDate } from '../shared/dates.ts'
-import type { CsvPreview, EventDTO, MessageDTO, OccurrenceDTO, ProgressItem, ScheduledPaymentDTO, TaskDTO, TaskMediaDTO, TransactionDTO, WebVisitDTO, YtWatchDTO } from '../shared/types.ts'
+import type { ContactDTO, CsvPreview, EventDTO, MessageDTO, OccurrenceDTO, PersonDTO, ProgressItem, ScheduledPaymentDTO, TaskDTO, TaskMediaDTO, TransactionDTO, WebVisitDTO, YtWatchDTO } from '../shared/types.ts'
 
 // The db client reads LOGTRACKER_DATA_DIR at import time, so the app is imported after setting it.
 const root = mkdtempSync(path.join(os.tmpdir(), 'logtracker-'))
@@ -126,6 +126,33 @@ describe('calendar repeats, reminders and files', () => {
     await expect(req('POST', '/api/events', { title: 'x', startAt: 1, endAt: 2, every: 0 })).rejects.toThrow('400')
   })
 
+  it('changes or drops one occurrence of a repeat, leaving the rest', async () => {
+    const series = await req<EventDTO>('POST', '/api/events', { title: 'Standup', startAt: local('2035-03-05', 9), endAt: local('2035-03-05', 9, 30), recurrence: 'daily', tags: ['work'] })
+    const week = async () => (await req<{ occurrences: OccurrenceDTO[] }>('GET', `/api/events/occurrences?from=${local('2035-03-05')}&to=${local('2035-03-10')}`)).occurrences.filter((o) => o.title.startsWith('Standup')).map((o) => [o.title, toIsoDate(new Date(o.startAt)), new Date(o.startAt).getHours()])
+    // Wednesday's is moved to the afternoon and renamed; Thursday's does not take place.
+    const { event } = await req<{ event: EventDTO }>('POST', `/api/events/${series.id}/except`, { startAt: local('2035-03-07', 9), replace: { title: 'Standup (late)', startAt: local('2035-03-07', 15), endAt: local('2035-03-07', 15, 30), tags: ['work'] } })
+    expect(event).toMatchObject({ recurrence: 'none', tags: ['work'] })
+    expect(await req('POST', `/api/events/${series.id}/except`, { startAt: local('2035-03-08', 9) })).toEqual({ event: null })
+    expect(await week()).toEqual([
+      ['Standup', '2035-03-05', 9],
+      ['Standup', '2035-03-06', 9],
+      ['Standup (late)', '2035-03-07', 15],
+      ['Standup', '2035-03-09', 9],
+    ])
+    await expect(req('POST', `/api/events/${series.id}/except`, { startAt: local('2035-03-06', 10) })).rejects.toThrow('400')
+    await expect(req('POST', `/api/events/${event.id}/except`, { startAt: event.startAt })).rejects.toThrow('400')
+    // The series moved to 10:00: the days left out stay left out.
+    await req('PATCH', `/api/events/${series.id}`, { startAt: local('2035-03-05', 10), endAt: local('2035-03-05', 10, 30) })
+    expect((await week()).filter((o) => o[0] === 'Standup')).toEqual([
+      ['Standup', '2035-03-05', 10],
+      ['Standup', '2035-03-06', 10],
+      ['Standup', '2035-03-09', 10],
+    ])
+    expect(await (await app.request('/api/events/export')).text()).toMatch(/EXDATE:2035030[78]T/)
+    await req('DELETE', `/api/events/${series.id}`)
+    await req('DELETE', `/api/events/${event.id}`)
+  })
+
   it('writes a calendar file other calendars read, and reads one back without doubling', async () => {
     const res = await app.request('/api/events/export')
     expect(res.headers.get('content-type')).toContain('text/calendar')
@@ -237,6 +264,60 @@ describe('finance', () => {
     expect(none.rows.map((r) => r.duplicate)).toEqual([true, true])
     await expect(upload('/api/finance/import/preview', 'card.csv', csv, { mapping: '{"date":0,"description":1}' })).rejects.toThrow('400')
   })
+  it('keeps a category as a spend/… tag, apart from the other tags, and moves the ones written as text', async () => {
+    const tx = await req<TransactionDTO>('POST', '/api/finance/transactions', { date: '2032-01-05', amount: -900, payee: 'Diner', category: 'Eating Out', tags: ['trip/halifax'] })
+    expect(tx).toMatchObject({ category: 'eating-out', tags: ['trip/halifax'] })
+    const { tagsFor } = await import('./lib/taxonomy.ts')
+    expect(tagsFor('transaction', [tx.id]).get(tx.id)).toEqual(['trip/halifax', 'spend/eating-out'])
+    // Changing the tags keeps the category; changing the category keeps the tags; a spend/… tag is the category.
+    expect(await req('PATCH', `/api/finance/transactions/${tx.id}`, { tags: ['work'] })).toMatchObject({ category: 'eating-out', tags: ['work'] })
+    expect(await req('PATCH', `/api/finance/transactions/${tx.id}`, { category: 'food/restaurants' })).toMatchObject({ category: 'food/restaurants', tags: ['work'] })
+    expect(await req('PATCH', `/api/finance/transactions/${tx.id}`, { tags: ['work', 'spend/fun'] })).toMatchObject({ category: 'fun', tags: ['work'] })
+    expect(await req('PATCH', `/api/finance/transactions/${tx.id}`, { category: '' })).toMatchObject({ category: '', tags: ['work'] })
+
+    // From before: the category as text in its column.
+    const { db } = await import('./db/client.ts')
+    db.$client.prepare("UPDATE transactions SET category = 'Car Repairs' WHERE id = ?").run(tx.id)
+    const { moveCategoriesToTags } = await import('./lib/finance/finance.ts')
+    expect(moveCategoriesToTags()).toBe(1)
+    expect(moveCategoriesToTags()).toBe(0)
+    const list = (await req<{ transactions: TransactionDTO[] }>('GET', '/api/finance/transactions?from=2032-01-01&to=2032-01-31')).transactions
+    expect(list).toMatchObject([{ id: tx.id, category: 'car-repairs', tags: ['work'] }])
+    await req('DELETE', `/api/finance/transactions/${tx.id}`)
+  })
+
+  it('lists a statement as an import and takes it out again', async () => {
+    const before = (await req<{ imports: { id: string }[] }>('GET', '/api/imports')).imports.length
+    const csv = 'Date,Description,Amount\n2034-03-02,BATCH SHOP,-10.00\n2034-03-03,BATCH CAFE,-4.00\n'
+    expect(await upload('/api/finance/import', 'march.csv', csv)).toMatchObject({ added: 2 })
+    // Nothing new: no batch.
+    expect(await upload('/api/finance/import', 'march-again.csv', csv)).toMatchObject({ added: 0 })
+    const imports = (await req<{ imports: { id: string; kind: string; name: string; added: number; left: number }[] }>('GET', '/api/imports')).imports
+    expect(imports).toHaveLength(before + 1)
+    expect(imports[0]).toMatchObject({ kind: 'finance', name: 'march.csv', added: 2, left: 2 })
+    const month = async () => (await req<{ transactions: TransactionDTO[] }>('GET', '/api/finance/transactions?from=2034-03-01&to=2034-03-31')).transactions
+    await req('DELETE', `/api/finance/transactions/${(await month())[0]!.id}`)
+    expect((await req<{ imports: { left: number }[] }>('GET', '/api/imports')).imports[0]!.left).toBe(1)
+    expect(await req('DELETE', `/api/imports/${imports[0]!.id}`)).toEqual({ removed: 1 })
+    expect(await month()).toEqual([])
+    expect((await req<{ imports: unknown[] }>('GET', '/api/imports')).imports).toHaveLength(before)
+    await expect(req('DELETE', `/api/imports/${imports[0]!.id}`)).rejects.toThrow('404')
+  })
+
+  it('totals an account kept in another currency apart', async () => {
+    const usd = await req<{ id: string; currency: string }>('POST', '/api/finance/accounts', { name: 'US card', currency: 'usd' })
+    expect(usd.currency).toBe('USD')
+    await expect(req('POST', '/api/finance/accounts', { name: 'x', currency: 'dollars' })).rejects.toThrow('400')
+    await req('POST', '/api/finance/transactions', { date: '2033-02-03', amount: -700, payee: 'Diner', accountId: usd.id })
+    await req('POST', '/api/finance/transactions', { date: '2033-02-04', amount: -300, payee: 'Bus' })
+    expect(await req('GET', '/api/finance/summary?month=2033-02&currency=CAD')).toMatchObject({ spent: 300, others: [{ currency: 'USD', spent: 700, income: 0 }] })
+    expect(await req('GET', '/api/finance/summary?month=2033-02')).toMatchObject({ spent: 1000, others: [] })
+    expect((await req<{ months: { spent: number }[] }>('GET', '/api/finance/months?to=2033-02&currency=CAD')).months.at(-1)!.spent).toBe(300)
+    expect((await req<{ months: { spent: number }[] }>('GET', '/api/finance/months?to=2033-02&currency=USD')).months.at(-1)!.spent).toBe(1000)
+    expect(await req('PATCH', `/api/finance/accounts/${usd.id}`, { currency: 'CAD' })).toMatchObject({ currency: 'CAD' })
+    expect(await req('GET', '/api/finance/summary?month=2033-02&currency=CAD')).toMatchObject({ spent: 1000, others: [] })
+  })
+
   it('leaves transfers between accounts out of the totals, and keeps budgets', async () => {
     const out = await req<TransactionDTO>('POST', '/api/finance/transactions', { date: '2031-05-10', amount: -50000, payee: 'To savings', transfer: true })
     await req('POST', '/api/finance/transactions', { date: '2031-05-11', amount: -1200, payee: 'Cafe', category: 'food' })
@@ -275,6 +356,44 @@ describe('communications', () => {
     ])
   })
 
+  it('merges a name, a number and an address into one contact, and takes one out again', async () => {
+    const log = (counterpart: string, at: number, direction = 'out') => req<MessageDTO>('POST', '/api/comms/messages', { channel: 'sms', direction, counterpart, snippet: `to ${counterpart}`, at })
+    const at = Date.UTC(2034, 4, 2, 12)
+    const range = `from=${at - 86_400_000}&to=${at + 86_400_000}`
+    for (const [i, who] of ['Robin (+1 555 0100)', 'robin@example.com', 'R. Vale', 'Someone else'].entries()) await log(who, at + i * 1000, i === 1 ? 'in' : 'out')
+    const people = async () => (await req<{ people: PersonDTO[] }>('GET', `/api/comms/people?${range}`)).people.map((p) => [p.name, p.identities, p.out, p.in, !!p.contactId])
+    expect(await people()).toHaveLength(4)
+
+    const first = await req<ContactDTO>('POST', '/api/comms/contacts', { identities: ['Robin (+1 555 0100)', 'robin@example.com'], name: 'Robin Vale' })
+    expect(first).toMatchObject({ name: 'Robin Vale', identities: ['Robin (+1 555 0100)', 'robin@example.com'] })
+    // Merging one more with either of them joins the same contact, and keeps its name.
+    const contact = await req<ContactDTO>('POST', '/api/comms/contacts', { identities: ['R. Vale', 'robin@example.com'] })
+    expect(contact).toMatchObject({ id: first.id, name: 'Robin Vale' })
+    expect(contact.identities).toHaveLength(3)
+    expect((await people()).sort()).toEqual([
+      ['Robin Vale', 3, 2, 1, true],
+      ['Someone else', 1, 1, 0, false],
+    ])
+
+    // A conversation opened from any of them shows them all; a search finds them by the contact's name.
+    const convo = await req<{ messages: MessageDTO[]; contact: ContactDTO | null }>('GET', `/api/comms/messages?${range}&with=${encodeURIComponent('R. Vale')}`)
+    expect(convo.contact?.id).toBe(contact.id)
+    expect(convo.messages.map((m) => [m.counterpart, m.contact])).toEqual([
+      ['R. Vale', 'Robin Vale'],
+      ['robin@example.com', 'Robin Vale'],
+      ['Robin (+1 555 0100)', 'Robin Vale'],
+    ])
+    expect((await req<{ messages: MessageDTO[] }>('GET', `/api/comms/messages?${range}&q=robin%20vale`)).messages).toHaveLength(3)
+
+    expect(await req('PATCH', `/api/comms/contacts/${contact.id}`, { name: 'Robin' })).toMatchObject({ name: 'Robin' })
+    await expect(req('PATCH', `/api/comms/contacts/${contact.id}`, { name: ' ' })).rejects.toThrow('400')
+    expect((await req<{ contact: ContactDTO }>('POST', `/api/comms/contacts/${contact.id}/separate`, { identity: 'R. Vale' })).contact.identities).toHaveLength(2)
+    expect(await people()).toHaveLength(3)
+    await req('DELETE', `/api/comms/contacts/${contact.id}`)
+    expect(await people()).toHaveLength(4)
+    expect((await req<{ contacts: ContactDTO[] }>('GET', '/api/comms/contacts')).contacts).toEqual([])
+  })
+
   it('knows a message again after its contact is renamed, keeps repeats apart, and pages', async () => {
     const backup = (name: string) => `<smses><sms address="+1 555-0100" contact_name="${name}" date="1761000000000" type="2" body="renamed?" /><call number="+15550100" contact_name="${name}" duration="60" date="1761000100000" type="2" /></smses>`
     expect(await upload('/api/comms/import', 'a.xml', backup('Sam'))).toMatchObject({ added: 2 })
@@ -293,9 +412,9 @@ describe('communications', () => {
     const thread = (await req<{ messages: MessageDTO[] }>('GET', `/api/comms/messages?from=1750000000000&to=${Date.now() + 86_400_000}&with=${encodeURIComponent(who)}`)).messages
     expect(thread.length).toBe(all.filter((m) => m.counterpart === who).length)
     expect(thread.every((m) => m.counterpart === who)).toBe(true)
-    const people = (await req<{ people: { counterpart: string; out: number; in: number; last: number }[] }>('GET', `/api/comms/people?from=1750000000000&to=${Date.now() + 86_400_000}`)).people
+    const people = (await req<{ people: PersonDTO[] }>('GET', `/api/comms/people?from=1750000000000&to=${Date.now() + 86_400_000}`)).people
     expect(people.reduce((n, p) => n + p.out + p.in, 0)).toBe(all.length)
-    expect(people.find((p) => p.counterpart === who)).toMatchObject({ last: Math.max(...thread.map((m) => m.at)) })
+    expect(people.find((p) => p.identity === who)).toMatchObject({ last: Math.max(...thread.map((m) => m.at)) })
     expect(people.map((p) => p.out + p.in)).toEqual(people.map((p) => p.out + p.in).sort((a, b) => b - a))
   })
 

@@ -1,3 +1,4 @@
+import { closeSync, openSync, readSync } from 'node:fs'
 import type { Channel } from '../../../shared/types.ts'
 
 // Readers for the exports Communications imports. Each returns messages in both directions; the tab leads with the
@@ -13,17 +14,85 @@ import type { Channel } from '../../../shared/types.ts'
 /** A file's messages, or why it can't be imported (said to the user as it is). */
 export type ParsedFile = { messages: ParsedMessage[] } | { refused: string }
 
+const CHUNK = 4 * 1024 * 1024
+
+function* slices(data: Uint8Array): Generator<Uint8Array> {
+  for (let i = 0; i < data.length; i += CHUNK) yield data.subarray(i, i + CHUNK)
+}
+
+/** A file's bytes, a few megabytes at a time. */
+function* fileChunks(file: string): Generator<Uint8Array> {
+  const fd = openSync(file, 'r')
+  try {
+    for (;;) {
+      const buf = Buffer.allocUnsafe(CHUNK)
+      const n = readSync(fd, buf, 0, CHUNK, null)
+      if (n <= 0) return
+      yield buf.subarray(0, n)
+    }
+  } finally {
+    closeSync(fd)
+  }
+}
+
 /** An uploaded backup or export, told apart by its name and contents. `me` tells sent from received. */
-export function parseCommsFile(name: string, data: Uint8Array, me: { names: string[]; emails: string[] }): ParsedFile {
-  const text = new TextDecoder().decode(data)
-  if (/<smses|<calls|<sms\s|<mms\s|<call\s/.test(text.slice(0, 4000))) return { messages: parseSmsBackup(text) }
-  if (/\.mbox$/i.test(name) || /^From \S+/.test(text)) {
+export const parseCommsFile = (name: string, data: Uint8Array, me: { names: string[]; emails: string[] }): ParsedFile => parseCommsChunks(name, slices(data), me)
+
+/** The same for a file on disk, which is read as it goes: a backup of any size, never held in memory whole. */
+export const parseCommsPath = (name: string, file: string, me: { names: string[]; emails: string[] }): ParsedFile => parseCommsChunks(name, fileChunks(file), me)
+
+/**
+ * Reads a backup or export piece by piece. Mail (mbox) and SMS backups run to gigabytes, more than one string can
+ * hold, so each message is read as soon as the whole of it has come; a WhatsApp chat is small and read at once.
+ */
+export function parseCommsChunks(name: string, chunks: Iterable<Uint8Array>, me: { names: string[]; emails: string[] }): ParsedFile {
+  const decoder = new TextDecoder()
+  const it = chunks[Symbol.iterator]()
+  // Enough of the start to tell what the file is.
+  let head = ''
+  for (let n = it.next(); !n.done; n = it.next()) {
+    head += decoder.decode(n.value, { stream: true })
+    if (head.length >= 4000) break
+  }
+  /** The text from the start, then piece by piece. */
+  function* text(): Generator<string> {
+    yield head
+    for (let n = it.next(); !n.done; n = it.next()) yield decoder.decode(n.value, { stream: true })
+    yield decoder.decode()
+  }
+  if (/<smses|<calls|<sms\s|<mms\s|<call\s/.test(head.slice(0, 4000))) {
+    const out: ParsedMessage[] = []
+    let buf = ''
+    for (const t of text()) {
+      buf += t
+      const r = smsElements(buf)
+      out.push(...r.messages)
+      buf = buf.slice(r.end)
+    }
+    return { messages: out.sort((x, y) => x.at - y.at) }
+  }
+  if (/\.mbox$/i.test(name) || /^From \S+/.test(head)) {
     if (!me.emails.length) return { refused: 'Set your email addresses in Communications → Settings first, so sent mail can be told apart' }
-    return { messages: parseMbox(text, me.emails) }
+    const mine = new Set(me.emails.map((a) => a.toLowerCase()))
+    const out: ParsedMessage[] = []
+    let buf = ''
+    const take = (raw: string) => {
+      const m = raw.trim() ? parseMail(raw, mine) : null
+      if (m) out.push(m)
+    }
+    for (const t of text()) {
+      buf += t
+      // Whole messages end at the next "From " line; the last piece is still coming.
+      const parts = buf.split(MBOX_FROM)
+      buf = parts.pop()!
+      parts.forEach(take)
+    }
+    take(buf)
+    return { messages: out }
   }
   if (/\.txt$/i.test(name)) {
     if (!me.names.length) return { refused: 'Set your WhatsApp name in Communications → Settings first, so your messages can be told apart' }
-    const messages = parseWhatsApp(text, name, me.names)
+    const messages = parseWhatsApp([...text()].join(''), name, me.names)
     return messages.length ? { messages } : { refused: `${name}: no WhatsApp messages found` }
   }
   return { refused: `${name}: not an SMS Backup & Restore XML, a WhatsApp chat export (.txt) or an mbox file` }
@@ -52,9 +121,14 @@ function attrs(tag: string): Record<string, string> {
 
 const who = (a: Record<string, string>, key: string) => (a.contact_name && a.contact_name !== '(Unknown)' ? `${a.contact_name} (${a[key]})` : (a[key] ?? ''))
 
-export function parseSmsBackup(xml: string): ParsedMessage[] {
+export const parseSmsBackup = (xml: string): ParsedMessage[] => smsElements(xml).messages.sort((x, y) => x.at - y.at)
+
+/** The texts, calls and picture messages that are whole in `xml`, and where the last of them ends. */
+function smsElements(xml: string): { messages: ParsedMessage[]; end: number } {
   const out: ParsedMessage[] = []
+  let end = 0
   for (const m of xml.matchAll(/<(sms|call)\s[^>]*?\/?>|<mms\s[^>]*>[\s\S]*?<\/mms>/g)) {
+    end = m.index + m[0].length
     if (!m[1]) {
       const mms = parseMms(m[0])
       if (mms) out.push(mms)
@@ -70,7 +144,7 @@ export function parseSmsBackup(xml: string): ParsedMessage[] {
       out.push({ channel: 'call', direction: a.type === '2' ? 'out' : 'in', counterpart: who(a, 'number'), subject: kind, snippet: '', at, durationS: Number(a.duration) || 0 })
     }
   }
-  return out.sort((x, y) => x.at - y.at)
+  return { messages: out, end }
 }
 
 /** One <mms>…</mms>: its text parts joined, what else it carried named ("[image]"); `address` lists a group with "~". */
@@ -225,25 +299,27 @@ export function bodyText(head: string, body: string, depth = 0): string {
   return (/^text\/html/i.test(type) ? htmlToText(text) : text.replace(/^>From /gm, 'From ')).replace(/\s+/g, ' ').trim()
 }
 
+const MBOX_FROM = /^From [^\n]*\n/m
+
 /** `myAddresses`: the addresses you send from; a message from one of them is outgoing. */
 export function parseMbox(text: string, myAddresses: string[]): ParsedMessage[] {
   const mine = new Set(myAddresses.map((a) => a.toLowerCase()))
-  const out: ParsedMessage[] = []
-  for (const raw of text.split(/^From [^\n]*\n/m)) {
-    if (!raw.trim()) continue
-    const split = raw.search(/\r?\n\r?\n/)
-    const head = (split < 0 ? raw : raw.slice(0, split)).replace(/\r?\n[ \t]+/g, ' ')
-    const headers = new Map<string, string>()
-    for (const line of head.split(/\r?\n/)) {
-      const i = line.indexOf(':')
-      if (i > 0 && !headers.has(line.slice(0, i).toLowerCase())) headers.set(line.slice(0, i).toLowerCase(), decodeHeader(line.slice(i + 1).trim()))
-    }
-    const at = Date.parse(headers.get('date') ?? '')
-    if (!Number.isFinite(at)) continue
-    const from = headers.get('from') ?? ''
-    const sent = addresses(from).some((a) => mine.has(a))
-    const body = split < 0 ? '' : bodyText(head, raw.slice(split))
-    out.push({ channel: 'email', direction: sent ? 'out' : 'in', counterpart: sent ? (headers.get('to') ?? '') : from, subject: headers.get('subject') ?? '', snippet: body.slice(0, SNIPPET), at, durationS: null })
+  return text.split(MBOX_FROM).flatMap((raw) => (raw.trim() ? (parseMail(raw, mine) ?? []) : []))
+}
+
+/** One message of an mbox (without its "From " line), or null when it has no readable date. */
+function parseMail(raw: string, mine: Set<string>): ParsedMessage | null {
+  const split = raw.search(/\r?\n\r?\n/)
+  const head = (split < 0 ? raw : raw.slice(0, split)).replace(/\r?\n[ \t]+/g, ' ')
+  const headers = new Map<string, string>()
+  for (const line of head.split(/\r?\n/)) {
+    const i = line.indexOf(':')
+    if (i > 0 && !headers.has(line.slice(0, i).toLowerCase())) headers.set(line.slice(0, i).toLowerCase(), decodeHeader(line.slice(i + 1).trim()))
   }
-  return out
+  const at = Date.parse(headers.get('date') ?? '')
+  if (!Number.isFinite(at)) return null
+  const from = headers.get('from') ?? ''
+  const sent = addresses(from).some((a) => mine.has(a))
+  const body = split < 0 ? '' : bodyText(head, raw.slice(split))
+  return { channel: 'email', direction: sent ? 'out' : 'in', counterpart: sent ? (headers.get('to') ?? '') : from, subject: headers.get('subject') ?? '', snippet: body.slice(0, SNIPPET), at, durationS: null }
 }

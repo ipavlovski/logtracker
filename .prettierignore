@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-electron
+release
+apps
+packages
+server/db/migrations
+pnpm-lock.yaml
+*.md
+extension/vendor
+android

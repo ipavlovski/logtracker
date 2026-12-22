@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
-import { and, asc, between, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm'
+import { and, asc, between, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from 'drizzle-orm'
 import { shiftDate } from '../../../shared/dates.ts'
 import type { GpsAccountedDay, GpsCorrection, GpsDayDTO, GpsKind, GpsPlaceDTO, GpsPlaceInfo, TravelDay } from '../../../shared/types.ts'
 import { DATA_DIR, db } from '../../db/client.ts'
 import { gpsDays, gpsOverrides, gpsPlaces, gpsSegments, gpsTrips } from '../../db/schema.ts'
-import { areasFor, dropItems, tagged, tagNew, tagsFor } from '../taxonomy.ts'
+import { areasFor, changeItems, dropItems, tagged, tagNew, tagsFor } from '../taxonomy.ts'
 import { getSetting, setSetting } from '../settings.ts'
 import { noUndo } from '../undo.ts'
 import { bad, notFound } from '../validate.ts'
@@ -161,17 +161,20 @@ function saidPlaces(ids: string[]): Set<string> {
   return new Set(ids.filter((id) => tags.get(id)?.length || areas.get(id)))
 }
 
+/** Blocks that take in some of the stretch start–end: one may run over several days. */
+const overlapping = (start: number, end: number) => and(lt(gpsTrips.startAt, end), gt(gpsTrips.endAt, start))
+
 export function getDay(date: string): GpsDayDTO | null {
   const day = db.select().from(gpsDays).where(eq(gpsDays.date, date)).get()
   if (!day) return null
   const rows = db.select().from(gpsSegments).where(eq(gpsSegments.date, date)).orderBy(asc(gpsSegments.idx)).all()
   const overrides = db.select().from(gpsOverrides).where(eq(gpsOverrides.date, date)).orderBy(asc(gpsOverrides.createdAt)).all()
-  const laid = layOver(rows.map(toSegment), overrides.map(toOverride), day.homebaseId)
+  const laid = layOver(rows.map(toSegment), overrides.map(toOverride), day.homebaseId, day.dayStart)
   const ids = [...new Set(laid.flatMap((s) => [s.placeId, s.fromPlaceId, s.toPlaceId]).concat(day.homebaseId).filter((x): x is string => !!x))]
   const places: GpsPlaceDTO[] = ids.length
     ? tagged('place', db.select({ id: gpsPlaces.id, lat: gpsPlaces.lat, lon: gpsPlaces.lon, name: gpsPlaces.name }).from(gpsPlaces).where(inArray(gpsPlaces.id, ids)).all())
     : []
-  const trips = tagged('trip', db.select({ id: gpsTrips.id, start: gpsTrips.startAt, end: gpsTrips.endAt, note: gpsTrips.note }).from(gpsTrips).where(eq(gpsTrips.date, date)).orderBy(asc(gpsTrips.startAt)).all())
+  const trips = tagged('trip', db.select({ id: gpsTrips.id, start: gpsTrips.startAt, end: gpsTrips.endAt, note: gpsTrips.note }).from(gpsTrips).where(overlapping(laid[0]?.start ?? day.dayStart, laid.at(-1)?.end ?? day.dayStart + 86_400_000)).orderBy(asc(gpsTrips.startAt)).all())
   const said = new Set(places.filter((p) => p.tags.length || p.area).map((p) => p.id))
   const accounted = accountedFor(laid, trips.map((t) => ({ start: t.start, end: t.end, says: !!(t.tags.length || t.area || t.note) })), said)
   const segments = laid.map((s, i) => ({ ...s, accounted: accounted[i]! }))
@@ -201,12 +204,12 @@ export function accountedDays(from: string, to: string): GpsAccountedDay[] {
   }
   const segs = group(db.select().from(gpsSegments).where(between(gpsSegments.date, from, to)).orderBy(asc(gpsSegments.date), asc(gpsSegments.idx)).all())
   const overs = group(db.select().from(gpsOverrides).where(between(gpsOverrides.date, from, to)).orderBy(asc(gpsOverrides.createdAt)).all())
-  const tripRows = tagged('trip', db.select({ id: gpsTrips.id, date: gpsTrips.date, start: gpsTrips.startAt, end: gpsTrips.endAt, note: gpsTrips.note }).from(gpsTrips).where(between(gpsTrips.date, from, to)).all())
-  const trips = group(tripRows)
+  const dayStarts = db.select({ start: gpsDays.dayStart }).from(gpsDays).where(between(gpsDays.date, from, to)).all().map((d) => d.start)
+  const tripRows = tagged('trip', db.select({ id: gpsTrips.id, start: gpsTrips.startAt, end: gpsTrips.endAt, note: gpsTrips.note }).from(gpsTrips).where(overlapping(Math.min(...dayStarts), Math.max(...dayStarts) + 2 * 86_400_000)).all())
   const said = saidPlaces(db.select({ id: gpsPlaces.id }).from(gpsPlaces).all().map((p) => p.id))
   return days.map((d) => {
     const laid = layOver((segs.get(d.date) ?? []).map(toSegment), (overs.get(d.date) ?? []).map(toOverride), d.homebaseId)
-    const ok = accountedFor(laid, (trips.get(d.date) ?? []).map((t) => ({ start: t.start, end: t.end, says: !!(t.tags.length || t.area || t.note) })), said)
+    const ok = accountedFor(laid, tripRows.map((t) => ({ start: t.start, end: t.end, says: !!(t.tags.length || t.area || t.note) })), said)
     return { date: d.date, totalMs: laid.reduce((n, s) => n + s.end - s.start, 0), accountedMs: laid.reduce((n, s, i) => n + (ok[i] ? s.end - s.start : 0), 0) }
   })
 }
@@ -238,6 +241,18 @@ export function addOverride(date: string, o: { start: number; end: number; kind:
     tx.delete(gpsOverrides).where(and(eq(gpsOverrides.date, date), gte(gpsOverrides.startAt, o.start), lte(gpsOverrides.endAt, o.end))).run()
     tx.insert(gpsOverrides).values({ id: randomUUID(), date, startAt: o.start, endAt: o.end, kind: o.kind, placeId: o.kind === 'stay' ? o.placeId : null, createdAt: Date.now() }).run()
   })
+}
+
+/** Cuts the row the moment `at` falls in in two, so each half can go in a block of its own. */
+export function splitAt(date: string, at: number) {
+  const day = getDay(date) ?? notFound('GPS day')
+  if (!day.segments.some((s) => at > s.start && at < s.end)) bad('that time is not inside a row of this day')
+  db.insert(gpsOverrides).values({ id: randomUUID(), date, startAt: at, endAt: at, kind: 'split', placeId: null, createdAt: Date.now() }).run()
+}
+
+/** Joins the rows cut by hand inside the stretch start–end again. */
+export function removeSplits(date: string, start: number, end: number): number {
+  return db.delete(gpsOverrides).where(and(eq(gpsOverrides.date, date), eq(gpsOverrides.kind, 'split'), gt(gpsOverrides.startAt, start), lt(gpsOverrides.startAt, end))).run().changes
 }
 
 /** Takes the corrections off the stretch start–end: what the GPS said shows again. */
@@ -305,11 +320,14 @@ export function setHomebase(date: string, placeId: string | null) {
   processDay(src, placeId)
 }
 
-/** Groups the stretch start–end of a day into a trip; trips it overlaps are merged into it. */
+/**
+ * Groups the stretch start–end into a block; blocks it overlaps are merged into it. `date` is the day it starts on;
+ * it may end on a later one (a journey of several days is one block, tagged once).
+ */
 export function addTrip(date: string, start: number, end: number) {
   if (!db.select().from(gpsDays).where(eq(gpsDays.date, date)).get()) notFound('GPS day')
   db.transaction((tx) => {
-    const overlap = and(eq(gpsTrips.date, date), lt(gpsTrips.startAt, end), gt(gpsTrips.endAt, start))
+    const overlap = overlapping(start, end)
     // The merged trip keeps the tags and category of the trips it takes in.
     const taken = tagged('trip', tx.select().from(gpsTrips).where(overlap).orderBy(asc(gpsTrips.startAt)).all())
     for (const t of taken) {
@@ -320,19 +338,44 @@ export function addTrip(date: string, start: number, end: number) {
     dropItems('trip', taken.map((t) => t.id))
     const id = randomUUID()
     const note = [...new Set(taken.map((t) => t.note).filter(Boolean))].join('; ')
-    tx.insert(gpsTrips).values({ id, date, startAt: start, endAt: end, note, createdAt: Date.now() }).run()
+    // It belongs to the day it starts on (one taken in may have started earlier).
+    const first = taken.find((t) => t.startAt === start)?.date ?? date
+    tx.insert(gpsTrips).values({ id, date: first, startAt: start, endAt: end, note, createdAt: Date.now() }).run()
     tagNew('trip', id, { tags: [...new Set(taken.flatMap((t) => t.tags))], area: taken.find((t) => t.area)?.area ?? null })
   })
 }
 
 /** What a block was for, in words. */
-export function noteTrip(date: string, id: string, note: string) {
-  const res = db.update(gpsTrips).set({ note }).where(and(eq(gpsTrips.date, date), eq(gpsTrips.id, id))).run()
+export function noteTrip(id: string, note: string) {
+  const res = db.update(gpsTrips).set({ note }).where(eq(gpsTrips.id, id)).run()
   if (!res.changes) notFound('trip')
 }
 
-export function deleteTrip(date: string, id: string) {
-  const res = db.delete(gpsTrips).where(and(eq(gpsTrips.date, date), eq(gpsTrips.id, id))).run()
+/**
+ * Makes a block run through the day `through` (to its last row, or to the midnight after it when there is no GPS
+ * for that day), or back to the end of the day it starts on. Blocks it comes to overlap are merged into it.
+ */
+export function extendTrip(id: string, through: string) {
+  const t = db.select().from(gpsTrips).where(eq(gpsTrips.id, id)).get() ?? notFound('trip')
+  if (through < t.date) bad('a block cannot end before the day it starts on')
+  const last = db.select({ end: sql<number | null>`max(${gpsSegments.endAt})` }).from(gpsSegments).where(eq(gpsSegments.date, through)).get()?.end
+  const end = last ?? new Date(`${shiftDate(through, 1)}T00:00:00`).getTime()
+  if (end <= t.startAt) bad('a block cannot end before it starts')
+  db.transaction((tx) => {
+    const others = tagged('trip', tx.select().from(gpsTrips).where(and(overlapping(t.startAt, end), ne(gpsTrips.id, id))).all())
+    const mine = tagged('trip', [t])[0]!
+    tx.delete(gpsTrips).where(inArray(gpsTrips.id, others.map((o) => o.id).concat('-'))).run()
+    dropItems('trip', others.map((o) => o.id))
+    tx.update(gpsTrips)
+      .set({ endAt: Math.max(end, ...others.map((o) => o.endAt)), note: [...new Set([t.note, ...others.map((o) => o.note)].filter(Boolean))].join('; ') })
+      .where(eq(gpsTrips.id, id))
+      .run()
+    if (others.length) changeItems({ kind: 'trip', ids: [id], set: [...new Set([...mine.tags, ...others.flatMap((o) => o.tags)])] })
+  })
+}
+
+export function deleteTrip(id: string) {
+  const res = db.delete(gpsTrips).where(eq(gpsTrips.id, id)).run()
   if (!res.changes) notFound('trip')
   dropItems('trip', [id])
 }

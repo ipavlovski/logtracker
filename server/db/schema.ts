@@ -81,7 +81,8 @@ export const gpsOverrides = sqliteTable(
       .references(() => gpsDays.date, { onDelete: 'cascade' }),
     startAt: integer('start_at').notNull(),
     endAt: integer('end_at').notNull(),
-    kind: text('kind', { enum: ['stay', 'move', 'gap'] }).notNull(),
+    // 'split' cuts the row it falls in in two at start_at (= end_at), changing nothing else.
+    kind: text('kind', { enum: ['stay', 'move', 'gap', 'split'] }).notNull(),
     placeId: text('place_id'), // a stay's place
     createdAt: integer('created_at').notNull(),
   },
@@ -97,7 +98,8 @@ export const activitySpans = sqliteTable(
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
     device: text('device').notNull(), // host name
-    kind: text('kind', { enum: ['input', 'tracked'] }).notNull(),
+    // 'manual': time away from the computer put in by hand (device 'manual'); it counts as input.
+    kind: text('kind', { enum: ['input', 'tracked', 'manual'] }).notNull(),
     startAt: integer('start_at').notNull(), // epoch ms
     endAt: integer('end_at').notNull(),
   },
@@ -137,6 +139,20 @@ export const checklistItems = sqliteTable(
     createdAt: integer('created_at').notNull(),
   },
   (t) => [index('checklist_items_list_idx').on(t.checklistId, t.position)],
+)
+
+// The weekdays a checklist was due on, from a day on: a row is written when they change, so the days before keep the
+// schedule they had (the checklist's own `weekdays` is the one in force now).
+export const checklistWeekdays = sqliteTable(
+  'checklist_weekdays',
+  {
+    checklistId: text('checklist_id')
+      .notNull()
+      .references(() => checklists.id, { onDelete: 'cascade' }),
+    fromDate: text('from_date').notNull(), // YYYY-MM-DD; '' for the days before the first change
+    weekdays: integer('weekdays').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.checklistId, t.fromDate] })],
 )
 
 // What was done of an item on a day (by hand; a sourced item's automatic count is added when read).
@@ -215,11 +231,14 @@ export const events = sqliteTable(
     every: integer('every').notNull().default(1), // every nth day, week, month or year
     until: text('until'), // last day a recurring event repeats
     remindMin: integer('remind_min'), // a reminder this many minutes before each start; null for none
+    // A repeat's occurrences that do not take place (deleted, or changed into an event of their own): their starts, epoch ms.
+    skip: text('skip', { mode: 'json' }).$type<number[]>().notNull().default([]),
     uid: text('uid'), // the UID it has in the calendar file it was imported from
+    batchId: text('batch_id'), // the import that brought it in (import_batches), if one did
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
   },
-  (t) => [index('events_start_idx').on(t.startAt), uniqueIndex('events_uid_idx').on(t.uid)],
+  (t) => [index('events_start_idx').on(t.startAt), uniqueIndex('events_uid_idx').on(t.uid), index('events_batch_idx').on(t.batchId)],
 )
 
 // ── Finance ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -246,9 +265,10 @@ export const transactions = sqliteTable(
     source: text('source', { enum: ['manual', 'csv', 'scheduled'] }).notNull(),
     // Statement lines: account + date + amount + description, so importing an overlapping statement adds nothing twice.
     importHash: text('import_hash'),
+    batchId: text('batch_id'), // the import that brought it in (import_batches), if one did
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [index('transactions_date_idx').on(t.date), uniqueIndex('transactions_import_idx').on(t.importHash)],
+  (t) => [index('transactions_date_idx').on(t.date), uniqueIndex('transactions_import_idx').on(t.importHash), index('transactions_batch_idx').on(t.batchId)],
 )
 
 export const scheduledPayments = sqliteTable('scheduled_payments', {
@@ -280,8 +300,27 @@ export const messages = sqliteTable(
     durationS: integer('duration_s'),
     // channel + time + counterpart + text, so importing the same backup again adds nothing twice.
     importHash: text('import_hash').notNull(),
+    batchId: text('batch_id'), // the import that brought it in (import_batches), if one did
   },
-  (t) => [index('messages_at_idx').on(t.at), uniqueIndex('messages_import_idx').on(t.importHash)],
+  (t) => [index('messages_at_idx').on(t.at), uniqueIndex('messages_import_idx').on(t.importHash), index('messages_batch_idx').on(t.batchId)],
+)
+
+// People (server/lib/comms/contacts.ts): one person's numbers, addresses and names under one name. An identity is a
+// message's counterpart, exactly as stored.
+export const contacts = sqliteTable('contacts', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+})
+
+export const contactIdentities = sqliteTable(
+  'contact_identities',
+  {
+    identity: text('identity').primaryKey(),
+    contactId: text('contact_id')
+      .notNull()
+      .references(() => contacts.id, { onDelete: 'cascade' }),
+  },
+  (t) => [index('contact_identities_contact_idx').on(t.contactId)],
 )
 
 // ── Digital activity ────────────────────────────────────────────────────────────────────────────────────────
@@ -310,9 +349,20 @@ export const ytWatches = sqliteTable(
     title: text('title').notNull(),
     channel: text('channel'), // null until known (oEmbed fills it in for Chrome visits)
     source: text('source', { enum: ['chrome', 'takeout'] }).notNull(),
+    batchId: text('batch_id'), // the import that brought it in (import_batches), if one did
   },
-  (t) => [uniqueIndex('yt_watches_video_at_idx').on(t.videoId, t.at), index('yt_watches_at_idx').on(t.at)],
+  (t) => [uniqueIndex('yt_watches_video_at_idx').on(t.videoId, t.at), index('yt_watches_at_idx').on(t.at), index('yt_watches_batch_idx').on(t.batchId)],
 )
+
+// A file imported by hand (a bank statement, a message backup, a Takeout, a calendar file) and how many rows it
+// added: Settings lists them, and one can be taken out again with everything it brought in.
+export const importBatches = sqliteTable('import_batches', {
+  id: text('id').primaryKey(),
+  kind: text('kind', { enum: ['comms', 'finance', 'youtube', 'calendar'] }).notNull(),
+  name: text('name').notNull(), // the file's name
+  at: integer('at').notNull(), // epoch ms
+  added: integer('added').notNull(),
+})
 
 // AI chats (server/lib/ai/): what each chat was and when its prompts were sent; the transcripts stay in logcadence.
 export const aiChats = sqliteTable(

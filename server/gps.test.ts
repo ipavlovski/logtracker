@@ -263,6 +263,35 @@ describe('GPS files', () => {
     expect(back.segments.map((s) => s.kind)).toEqual(['A', 'A->B', 'B', 'B->A', 'A', 'A->A', 'A'])
     expect((await req('POST', `/api/gps/day/${DATE}/corrections`, { start: 1, end: 2, kind: 'stay', placeId: null })).status).toBe(400)
 
+    // The long stay at home cut in two: the same stay twice, each half a row of its own, and one again when joined.
+    const long = back.segments[4]!
+    const at = long.start + 60 * 60_000
+    const cut = (await req<GpsDayDTO>('POST', `/api/gps/day/${DATE}/split`, { at })).json
+    expect(cut.segments.map((s) => s.kind)).toEqual(['A', 'A->B', 'B', 'B->A', 'A', 'A', 'A->A', 'A'])
+    expect([cut.segments[4]!.end, cut.segments[5]!.start, cut.segments[5]!.cut, cut.segments[5]!.end]).toEqual([at, at, true, long.end])
+    expect(cut.totals).toEqual(back.totals)
+    expect((await req('POST', `/api/gps/day/${DATE}/split`, { at: long.start })).status).toBe(400)
+    const joined = (await req<GpsDayDTO>('POST', `/api/gps/day/${DATE}/split/remove`, { start: long.start, end: long.end })).json
+    expect(joined.segments).toHaveLength(7)
+
+    // A block running through later days: one block, tagged once, on each day it takes in.
+    const { db } = await import('./db/client.ts')
+    const { gpsDays, gpsSegments } = await import('./db/schema.ts')
+    const NEXT = '2026-09-18'
+    const nextStart = first.dayStart + 86_400_000
+    db.insert(gpsDays).values({ date: NEXT, sourceStamp: 'x', dayStart: nextStart, homebaseId: home, homebaseOverride: false, pointCount: 0, processedAt: 0 }).run()
+    db.insert(gpsSegments).values({ date: NEXT, idx: 0, kind: 'gap', startAt: nextStart, endAt: nextStart + 86_400_000, placeId: null, fromPlaceId: null, toPlaceId: null, distanceM: 0, path: [] }).run()
+    const away = (await req<GpsDayDTO>('PATCH', `/api/gps/day/${DATE}/trips/${walk.id}`, { through: NEXT })).json.trips.find((t) => t.id === walk.id)!
+    expect(away).toMatchObject({ start: first.segments[5]!.start, end: nextStart + 86_400_000, tags: ['health/walk'] })
+    const next = (await req<GpsDayDTO>('GET', `/api/gps/day/${NEXT}`)).json
+    expect(next.trips.map((t) => t.id)).toEqual([walk.id])
+    expect(next.segments[0]!.accounted).toBe(true)
+    expect((await req<{ days: { date: string; accountedMs: number }[] }>('GET', `/api/gps/accounted?from=${NEXT}&to=${NEXT}`)).json.days).toEqual([{ date: NEXT, totalMs: 86_400_000, accountedMs: 86_400_000 }])
+    expect((await req('PATCH', `/api/gps/day/${DATE}/trips/${walk.id}`, { through: '2026-09-01' })).status).toBe(400)
+    // Back to the day it starts on.
+    expect((await req<GpsDayDTO>('PATCH', `/api/gps/day/${DATE}/trips/${walk.id}`, { through: DATE })).json.trips.find((t) => t.id === walk.id)!.end).toBe(first.dayEnd)
+    db.delete(gpsDays).where((await import('drizzle-orm')).eq(gpsDays.date, NEXT)).run()
+
     // The shop and home are "one place": merged, the shop's stays are home's, also when the day is read again.
     const places = (await req<{ places: { id: string; days: number; tags: string[] }[] }>('GET', '/api/gps/places')).json.places
     expect(places.map((p) => [p.id, p.days])).toEqual([[home, 1], [shop, 1]])

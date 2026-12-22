@@ -189,8 +189,23 @@ describe('activity route', () => {
   it('returns spans for a range and validates it', async () => {
     const ok = await app.request(`/api/activity/spans?from=${DAY0}&to=${DAY1}`)
     expect(ok.status).toBe(200)
-    expect((await ok.json()) as ActivitySpansDTO).toEqual({ input: [], tracked: [], recording: false })
+    expect((await ok.json()) as ActivitySpansDTO).toEqual({ input: [], tracked: [], recording: false, manual: [] })
     expect((await app.request(`/api/activity/spans?from=${DAY1}&to=${DAY0}`)).status).toBe(400)
     expect((await app.request('/api/activity/spans')).status).toBe(400)
+  })
+
+  it('takes time away from the computer by hand: it counts as input, under its tag, until removed', async () => {
+    const post = (body: unknown) => app.request('/api/activity/manual', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    const from = DAY0 + 10 * 60 * MIN
+    const made = await post({ from, to: from + 30 * MIN, tag: 'Work/Meetings' })
+    expect(made.status).toBe(201)
+    const { id } = (await made.json()) as { id: number }
+    const spans = async () => (await (await app.request(`/api/activity/spans?from=${DAY0}&to=${DAY1}`)).json()) as ActivitySpansDTO
+    expect(await spans()).toMatchObject({ manual: [{ id, startAt: from, endAt: from + 30 * MIN }], input: [{ startAt: from, endAt: from + 30 * MIN }], tracked: [] })
+    expect((await post({ from, to: from, tag: null })).status).toBe(400)
+    expect((await post({ from, to: from + 3 * (DAY1 - DAY0), tag: null })).status).toBe(400)
+    expect((await app.request(`/api/activity/manual/${id}`, { method: 'DELETE' })).status).toBe(200)
+    expect((await app.request(`/api/activity/manual/${id}`, { method: 'DELETE' })).status).toBe(404)
+    expect(await spans()).toMatchObject({ manual: [], input: [] })
   })
 })

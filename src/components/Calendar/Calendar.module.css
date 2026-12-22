@@ -157,3 +157,196 @@
   --c: var(--danger);
   color: var(--danger);
 }
+
+/* ── Week and day views: a column per day, the hours down it ─────────────────────────────────────────────── */
+
+.views {
+  display: inline-flex;
+}
+
+.timeGrid {
+  --gutter: 52px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: calc(100vh - 150px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.tgHead,
+.tgAllDay {
+  display: grid;
+  grid-template-columns: var(--gutter) repeat(var(--days), minmax(0, 1fr));
+  border-bottom: 1px solid var(--border);
+  /* As wide as the columns under it, which lose a scrollbar's width. */
+  scrollbar-gutter: stable;
+  overflow: hidden auto;
+}
+
+.tgDay {
+  border: none;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  padding: 4px 6px;
+  text-align: left;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.tgDay b {
+  font-size: 15px;
+  color: var(--text);
+}
+
+.tgDay.today b {
+  color: var(--accent);
+}
+
+.tgDay.picked {
+  background: var(--selection);
+}
+
+.tgAllDay {
+  max-height: 96px;
+}
+
+.tgAllDay > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 22px;
+  padding: 2px;
+  border-left: 1px solid var(--border);
+  min-width: 0;
+}
+
+.tgAllDay .chip {
+  border-top: none;
+  border-right: none;
+  border-bottom: none;
+  text-align: left;
+  color: var(--text);
+  min-height: 0;
+  line-height: 1.5;
+}
+
+.tgHourLabel {
+  font-size: 10px;
+  color: var(--text-faint);
+  text-align: right;
+  padding-right: 6px;
+}
+
+.tgAllDay > .tgHourLabel {
+  padding-top: 5px;
+}
+
+.tgScroll {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-gutter: stable;
+}
+
+.tgBody {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--gutter) 1fr;
+}
+
+.tgHours {
+  position: relative;
+}
+
+.tgHours .tgHourLabel {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+}
+
+.tgColumns {
+  display: grid;
+  grid-template-columns: repeat(var(--days), minmax(0, 1fr));
+  /* A line per hour. */
+  background: repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px 44px);
+}
+
+.tgColumn {
+  position: relative;
+  border-left: 1px solid var(--border);
+}
+
+.tgToday {
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+
+.tgEvent {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 1px 5px;
+  border-left: 3px solid var(--c, var(--accent));
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--c, var(--accent)) 26%, var(--surface));
+  outline: 1px solid var(--bg);
+  font-size: 11px;
+  line-height: 1.35;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.tgEvent b {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tgEvent span {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.tgDragging {
+  z-index: 3;
+  opacity: 0.85;
+  box-shadow: var(--shadow);
+  cursor: grabbing;
+}
+
+.tgResize {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.tgNow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin: 0;
+  border: none;
+  border-top: 2px solid var(--danger);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* A chip being dragged to another day in the month, and the day it is over. */
+.dropDay {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* "Change: only this one / the whole series" in the editor of a repeat. */
+.scope {
+  grid-column: 1 / -1;
+}

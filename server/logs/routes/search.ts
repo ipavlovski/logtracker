@@ -6,9 +6,10 @@ import type { NoteHit, SearchHit } from '../../../shared/logs/types.ts'
 import { db, eventsDb } from '../../db/logs/client.ts'
 import { dayNotes, entries, nodes } from '../../db/logs/content-schema.ts'
 import { events } from '../../db/logs/events-schema.ts'
+import { matchQuery } from '../../db/logs/searchIndex.ts'
 import { tagsFor } from '../lib/content.ts'
 
-const LIMIT = 60
+const LIMIT = 200
 
 /** Every whitespace-separated term must appear (case-insensitive for ASCII). */
 function allTerms(column: AnySQLiteColumn, terms: string[]): SQL | undefined {
@@ -30,10 +31,13 @@ export const searchRoutes = new Hono()
       const terms = c.req.valid('query').q.trim().split(/\s+/).filter(Boolean)
       if (!terms.length) return c.json({ hits: [] as SearchHit[], notes: [] as NoteHit[] })
 
+      // The index finds every term of three characters or more; a shorter one is looked for row by row.
+      const match = matchQuery(terms)
+      const found = (kind: 'entry' | 'node' | 'note') => sql`(SELECT m.ref FROM search_fts f JOIN search_map m ON m.id = f.rowid WHERE search_fts MATCH ${match} AND m.kind = ${kind})`
       const entryRows = db
         .select({ id: entries.id, category: entries.category, date: entries.date, title: entries.title, archived: entries.archived })
         .from(entries)
-        .where(allTerms(entries.title, terms))
+        .where(match ? sql`${entries.id} IN ${found('entry')}` : allTerms(entries.title, terms))
         .orderBy(desc(entries.date))
         .limit(LIMIT)
         .all()
@@ -50,7 +54,7 @@ export const searchRoutes = new Hono()
         })
         .from(nodes)
         .innerJoin(entries, eq(entries.id, nodes.entryId))
-        .where(allTerms(nodes.content, terms))
+        .where(match ? sql`${nodes.id} IN ${found('node')}` : allTerms(nodes.content, terms))
         .orderBy(desc(entries.date), nodes.position)
         .limit(LIMIT)
         .all()
@@ -82,7 +86,7 @@ export const searchRoutes = new Hono()
       const notes: NoteHit[] = db
         .select()
         .from(dayNotes)
-        .where(allTerms(dayNotes.content, terms))
+        .where(match ? sql`${dayNotes.date} IN ${found('note')}` : allTerms(dayNotes.content, terms))
         .orderBy(desc(dayNotes.date))
         .limit(LIMIT)
         .all()

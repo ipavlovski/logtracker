@@ -1,3 +1,4 @@
+import { newBatchId, recordBatch } from '../batches.ts'
 import { and, desc, eq, gte, isNull, like, lt, or } from 'drizzle-orm'
 import type { ScanReport, YtWatchDTO } from '../../../shared/types.ts'
 import { db } from '../../db/client.ts'
@@ -32,7 +33,7 @@ export const cleanTitle = (t: string) => t.replace(/^\(\d+\)\s*/, '').replace(/\
 // Reloads, seeks and tab restores revisit the page: visits of one video this close together are one watch.
 const SAME_WATCH_MS = 30 * 60_000
 
-function insertWatch(w: { at: number; videoId: string; title: string; channel: string | null; source: 'chrome' | 'takeout' }): boolean {
+function insertWatch(w: { at: number; videoId: string; title: string; channel: string | null; source: 'chrome' | 'takeout'; batchId?: string }): boolean {
   const near = db
     .select({ id: ytWatches.id })
     .from(ytWatches)
@@ -61,7 +62,7 @@ export function addChromeWatches(visits: ChromeVisit[]): number {
 
 export { isWatchHistory }
 
-export function addTakeout(items: TakeoutItem[]): number {
+export function addTakeout(items: TakeoutItem[], batchId?: string): number {
   let added = 0
   db.transaction(() => {
     for (const it of items) {
@@ -69,7 +70,7 @@ export function addTakeout(items: TakeoutItem[]): number {
       const at = Date.parse(it.time ?? '')
       if (!videoId || !Number.isFinite(at)) continue
       const title = (it.title ?? '').replace(/^Watched /, '')
-      added += Number(insertWatch({ at, videoId, title, channel: it.subtitles?.[0]?.name ?? null, source: 'takeout' }))
+      added += Number(insertWatch({ at, videoId, title, channel: it.subtitles?.[0]?.name ?? null, source: 'takeout', batchId }))
     }
   })
   return added
@@ -77,7 +78,9 @@ export function addTakeout(items: TakeoutItem[]): number {
 
 /** A Takeout zip, or its watch-history.json: read in the jobs worker, added here. */
 export async function importTakeout(name: string, data: Uint8Array): Promise<ScanReport> {
-  const added = addTakeout(await runJob('readTakeout', name, data))
+  const batchId = newBatchId()
+  const added = addTakeout(await runJob('readTakeout', name, data), batchId)
+  recordBatch(batchId, 'youtube', name, added)
   if (added) applyRulesToNew('youtube')
   return { added, errors: [] }
 }
