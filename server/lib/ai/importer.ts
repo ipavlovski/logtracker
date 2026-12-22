@@ -7,6 +7,8 @@ import type { AiChatDTO, AiPrompt, ChatSource, DayCount, ImportCounts, ImportRep
 import { db } from '../../db/client.ts'
 import { aiChats } from '../../db/schema.ts'
 import { runJob } from '../jobs/run.ts'
+import type { Tagged } from '../../../shared/taxonomy.ts'
+import { applyRulesToNew, tagged } from '../taxonomy.ts'
 import { noUndo } from '../undo.ts'
 import { isZip } from '../zip.ts'
 import { listAntigravity, parseAntigravity } from '@logtracker/ai-sources/antigravity.ts'
@@ -138,6 +140,12 @@ const storedStamps = (ids: string[]) =>
 
 /** An uploaded file: Claude export (zip / conversations.json), Takeout (zip / MyActivity.json) or a Claude Code .jsonl. */
 export async function importUpload(name: string, data: Uint8Array): Promise<ImportReport> {
+  const report = await readUpload(name, data)
+  applyRulesToNew('ai')
+  return report
+}
+
+async function readUpload(name: string, data: Uint8Array): Promise<ImportReport> {
   const report: ImportReport = {}
   if (name.endsWith('.jsonl')) {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'cc-'))
@@ -167,7 +175,12 @@ let running: Promise<ImportReport> | null = null
 
 /** Imports everything found on this machine. Concurrent calls share one run. */
 export function scanLocal(): Promise<ImportReport> {
-  return (running ??= doScan().finally(() => (running = null)))
+  return (running ??= doScan()
+    .then((report) => {
+      applyRulesToNew('ai')
+      return report
+    })
+    .finally(() => (running = null)))
 }
 
 async function doScan(): Promise<ImportReport> {
@@ -258,7 +271,7 @@ async function syncClaudeWeb(report: ImportReport) {
 
 // ── queries ────────────────────────────────────────────────────────────────
 
-const toDTO = (r: typeof aiChats.$inferSelect): AiChatDTO => ({
+const toDTO = (r: typeof aiChats.$inferSelect & Tagged): AiChatDTO => ({
   id: r.id,
   source: r.source as ChatSource,
   model: r.model,
@@ -270,19 +283,20 @@ const toDTO = (r: typeof aiChats.$inferSelect): AiChatDTO => ({
   appUrl: r.appUrl,
   prompts: r.prompts ?? [],
   aiLibUrl: aiLibUrl(r.id),
-  projectId: r.projectId,
+  tags: r.tags,
+  area: r.area,
 })
 
 /** Chats active in [from, to) (epoch ms), newest first; q matches the title or any prompt. */
 export function listChats(from: number, to: number, q?: string, limit = 2000): AiChatDTO[] {
-  return db
+  const rows = db
     .select()
     .from(aiChats)
     .where(and(gte(aiChats.updatedAt, from), lt(aiChats.startedAt, to), q ? or(like(aiChats.title, `%${q}%`), like(aiChats.prompts, `%${q}%`)) : undefined))
     .orderBy(desc(aiChats.startedAt))
     .limit(limit)
     .all()
-    .map(toDTO)
+  return tagged('ai', rows).map(toDTO)
 }
 
 /** Prompts sent per local day from `from` on, across all chats. */

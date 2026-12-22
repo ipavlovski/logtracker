@@ -4,9 +4,8 @@ import { formatJournalDate, shiftDate, today } from '../../../shared/dates.ts'
 import { newId } from '../../../shared/id.ts'
 import { api, unwrap } from '../../api.ts'
 import { bumpChecklists } from '../../state/checklists.ts'
-import { useProjects } from '../../state/projects.ts'
 import { Modal } from '../Modal/Modal.tsx'
-import { ProjectSelect } from '../Projects/ProjectTag.tsx'
+import { TagsField } from '../Taxonomy/Taxonomy.tsx'
 import { starterBody, STARTERS } from './starters.ts'
 import styles from './Checklists.module.css'
 
@@ -28,12 +27,13 @@ interface Draft {
   endDate: string | null
   weekdays: number
   archived: boolean
-  projectId: string | null
+  tags: string[]
+  area: string | null
   items: DraftItem[]
 }
 
 const blankItem = (): DraftItem => ({ key: newId(), label: '', target: '1', source: null })
-const newDraft = (): Draft => ({ title: '', startDate: today(), endDate: null, weekdays: EVERY_DAY, archived: false, projectId: null, items: [blankItem()] })
+const newDraft = (): Draft => ({ title: '', startDate: today(), endDate: null, weekdays: EVERY_DAY, archived: false, tags: [], area: null, items: [blankItem()] })
 const toDraft = (c: ChecklistDTO): Draft => ({
   ...c,
   items: c.items.map((i) => ({ key: i.id, id: i.id, label: i.label, target: String(i.target), source: i.source })),
@@ -56,7 +56,8 @@ function toBody(d: Draft): ChecklistBody | string {
     startDate: d.startDate,
     endDate: d.endDate,
     weekdays: d.weekdays,
-    projectId: d.projectId,
+    tags: d.tags,
+    area: d.area,
     items: items.map((i) => ({ ...(i.id && { id: i.id }), label: i.label.trim(), target: Number(i.target), source: i.source })),
   }
 }
@@ -187,7 +188,6 @@ export function ChecklistManager({ onClose, startNew }: { onClose: () => void; s
       bumpChecklists()
     })
 
-  const projects = useProjects()
   const active = lists?.filter((c) => !c.archived) ?? []
   const archived = lists?.filter((c) => c.archived) ?? []
 
@@ -197,7 +197,7 @@ export function ChecklistManager({ onClose, startNew }: { onClose: () => void; s
         <span>{c.title}</span>
         <small>
           {c.items.length} item{c.items.length === 1 ? '' : 's'} · {describeDays(c.weekdays)} · {describeRun(c)}
-          {c.projectId && ` · ${projects.find((p) => p.id === c.projectId)?.title ?? ''}`}
+          {c.tags.length > 0 && ` · ${c.tags.join(', ')}`}
         </small>
       </button>
       {!c.archived && (
@@ -314,9 +314,9 @@ function Editor({ draft, onChange }: { draft: Draft; onChange: (d: Draft) => voi
       <input className={styles.titleInput} value={draft.title} placeholder="Checklist title" onChange={(e) => set({ title: e.target.value })} autoFocus={!draft.id} aria-label="Title" />
       {draft.archived && <p className={styles.archivedNote}>Archived: hidden from the dashboard. Its history is kept.</p>}
 
-      <h3>Project</h3>
+      <h3>Tags</h3>
       <div className={styles.fieldRow}>
-        <ProjectSelect value={draft.projectId} onChange={(projectId) => set({ projectId })} />
+        <TagsField tags={draft.tags} onTags={(tags) => set({ tags })} area={draft.area} onArea={(area) => set({ area })} />
       </div>
 
       <h3>Items</h3>

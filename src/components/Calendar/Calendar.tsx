@@ -3,9 +3,9 @@ import { formatJournalDate, shiftDate, toIsoDate, today } from '../../../shared/
 import type { EventBody, EventDTO, OccurrenceDTO, Recurrence } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
 import { useFetch } from '../../hooks/useFetch.ts'
-import { projectColor, useProjects } from '../../state/projects.ts'
+import { matchesTag, tagsOf, useTagColor } from '../../state/taxonomy.ts'
 import { notify } from '../../state/ui.ts'
-import { ProjectSelect, ProjectTag } from '../Projects/ProjectTag.tsx'
+import { TagCell, TagSelect, TagsField } from '../Taxonomy/Taxonomy.tsx'
 import { Modal, ModalActions } from '../Modal/Modal.tsx'
 import tab from '../Tab/Tab.module.css'
 import { dayOfWeek, useWeekStart, weekdayNames } from '../../state/locale.ts'
@@ -13,7 +13,7 @@ import styles from './Calendar.module.css'
 
 // The Calendar tab: a month of events (recurring ones expanded by the server), the picked day's agenda next to it,
 // and an editor for adding, changing and deleting events. Double-click a day to add an event on it. Events are filed
-// under projects: coloured by theirs, and the month can show one project's events only.
+// under tags: coloured by their first, and the month can show one tag's events only.
 
 const midnight = (date: string) => new Date(date + 'T00:00:00').getTime()
 const time = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
@@ -45,9 +45,9 @@ export function Calendar() {
   const [picked, setPicked] = useState(today())
   const [editing, setEditing] = useState<EventDTO | { date: string } | null>(null)
   const [bump, setBump] = useState(0)
-  // '' = every project, 'none' = events without one.
+  // '' = every event, 'none' = events without a tag.
   const [only, setOnly] = useState('')
-  const projects = useProjects()
+  const tagColor = useTagColor()
   const weekStart = useWeekStart()
   const days = useMemo(() => monthGrid(month, weekStart), [month, weekStart])
   const from = midnight(days[0]!)
@@ -57,11 +57,11 @@ export function Calendar() {
 
   const byDay = useMemo(() => {
     const m = new Map<string, OccurrenceDTO[]>()
-    const shown = (occ.data?.occurrences ?? []).filter((o) => !only || (only === 'none' ? !o.projectId : o.projectId === only))
+    const shown = (occ.data?.occurrences ?? []).filter((o) => matchesTag(o.tags, only))
     for (const o of shown) for (const d of daysOf(o)) m.set(d, [...(m.get(d) ?? []), o])
     return m
   }, [occ.data, only])
-  const color = (o: OccurrenceDTO) => (o.projectId ? projectColor(projects.find((p) => p.id === o.projectId), projects) : 'var(--accent)')
+  const color = (o: OccurrenceDTO) => (o.tags[0] ? tagColor(o.tags[0]) : 'var(--accent)')
   const edit = (o: OccurrenceDTO) => {
     const e = all.data?.events.find((x) => x.id === o.eventId)
     if (e) setEditing(e)
@@ -90,17 +90,7 @@ export function Calendar() {
           </button>
         </div>
         <span className={tab.spacer} />
-        <select value={only} onChange={(e) => setOnly(e.target.value)} aria-label="Show the events of">
-          <option value="">all projects</option>
-          {projects
-            .filter((p) => !p.archived || p.id === only)
-            .map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.title}
-              </option>
-            ))}
-          <option value="none">no project</option>
-        </select>
+        <TagSelect value={only} onChange={setOnly} choices={tagsOf(all.data?.events ?? [])} withUntagged label="Show the events under a tag" />
         <button className={tab.primary} onClick={() => setEditing({ date: picked })}>
           + event
         </button>
@@ -148,7 +138,7 @@ export function Calendar() {
                       {o.location && <span className={tab.muted}> · {o.location}</span>}
                     </span>
                   </button>
-                  <ProjectTag value={o.projectId} onChange={(projectId) => unwrap(api.events[':id'].$patch({ param: { id: o.eventId }, json: { projectId } })).then(() => setBump((n) => n + 1), (err: Error) => notify(err.message))} />
+                  <TagCell kind="event" id={o.eventId} tags={o.tags} area={o.area} onChanged={() => setBump((n) => n + 1)} />
                 </li>
               ))}
             </ul>
@@ -178,7 +168,8 @@ function EventEditor({ initial, onClose, onSaved }: { initial: EventDTO | { date
   const [notes, setNotes] = useState(existing?.notes ?? '')
   const [recurrence, setRecurrence] = useState<Recurrence>(existing?.recurrence ?? 'none')
   const [until, setUntil] = useState(existing?.until ?? '')
-  const [projectId, setProjectId] = useState(existing?.projectId ?? null)
+  const [tags, setTags] = useState(existing?.tags ?? [])
+  const [area, setArea] = useState(existing?.area ?? null)
   const [busy, setBusy] = useState(false)
 
   const save = async () => {
@@ -188,7 +179,7 @@ function EventEditor({ initial, onClose, onSaved }: { initial: EventDTO | { date
       startAt = midnight(start.slice(0, 10))
       endAt = midnight(shiftDate(end.slice(0, 10), 1))
     }
-    const body: EventBody = { title, startAt, endAt, allDay, location, notes, recurrence, until: recurrence !== 'none' && until ? until : null, projectId }
+    const body: EventBody = { title, startAt, endAt, allDay, location, notes, recurrence, until: recurrence !== 'none' && until ? until : null, tags, area }
     setBusy(true)
     try {
       if (existing) await unwrap(api.events[':id'].$patch({ param: { id: existing.id }, json: body }))
@@ -242,9 +233,9 @@ function EventEditor({ initial, onClose, onSaved }: { initial: EventDTO | { date
             <input type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
           </label>
         )}
-        <label>
-          Project
-          <ProjectSelect value={projectId} onChange={setProjectId} />
+        <label className={tab.wide}>
+          Tags
+          <TagsField tags={tags} onTags={setTags} area={area} onArea={setArea} />
         </label>
         <label className={tab.wide}>
           Location

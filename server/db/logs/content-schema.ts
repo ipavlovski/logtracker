@@ -11,6 +11,7 @@ import type { CaptureFields } from '../../../shared/logs/types.ts'
 export const categories = sqliteTable('categories', {
   name: text('name').primaryKey(),
   position: real('position').notNull(),
+  color: text('color'), // #rrggbb; none takes one from the theme's series
   createdAt: integer('created_at').notNull(),
 })
 
@@ -58,6 +59,10 @@ export const tags = sqliteTable('tags', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   // Full slash-separated path ("system/windows/powertoys"); ancestors are implicit.
   path: text('path').notNull().unique(),
+  color: text('color'), // #rrggbb; a tag without one takes its nearest coloured ancestor's
+  archived: integer('archived', { mode: 'boolean' }).notNull().default(false), // hidden from pickers
+  // Kept though nothing carries it (made in Settings, or once a project). Other unused tags are dropped.
+  pinned: integer('pinned', { mode: 'boolean' }).notNull().default(false),
   createdAt: integer('created_at').notNull(),
 })
 
@@ -74,6 +79,46 @@ export const entryTags = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.entryId, t.tagId] }), index('entry_tags_tag_idx').on(t.tagId)],
 )
+
+// Tags and a category on what the other tabs hold (tasks, events, transactions, messages, visits, videos, chats,
+// checklists, trips, activity slots: shared/taxonomy.ts). Those rows live in tracker.db, so `itemId` is their id as
+// text and nothing here removes a link when its row goes (server/lib/taxonomy.ts drops them).
+export const itemTags = sqliteTable(
+  'item_tags',
+  {
+    kind: text('kind').notNull(),
+    itemId: text('item_id').notNull(),
+    tagId: integer('tag_id')
+      .notNull()
+      .references(() => tags.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.kind, t.itemId, t.tagId] }), index('item_tags_tag_idx').on(t.tagId)],
+)
+
+export const itemCategories = sqliteTable(
+  'item_categories',
+  {
+    kind: text('kind').notNull(),
+    itemId: text('item_id').notNull(),
+    category: text('category')
+      .notNull()
+      .references(() => categories.name, { onUpdate: 'cascade', onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.kind, t.itemId] }), index('item_categories_category_idx').on(t.category)],
+)
+
+// Rules that tag what comes in: a row of `kind` whose `field` contains `pattern` (any case) gets the tag.
+export const tagRules = sqliteTable('tag_rules', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  kind: text('kind').notNull(),
+  field: text('field').notNull(),
+  pattern: text('pattern').notNull(),
+  tagId: integer('tag_id')
+    .notNull()
+    .references(() => tags.id, { onDelete: 'cascade' }),
+  createdAt: integer('created_at').notNull(),
+})
 
 // A node's images, gifs (stored as mp4) and videos, in gallery order.
 export const images = sqliteTable(

@@ -5,7 +5,7 @@ import { Readable } from 'node:stream'
 import { isIsoDate } from '../../shared/dates.ts'
 import { addMedia, deleteMedia, MAX_MEDIA, mediaFile } from '../lib/taskMedia.ts'
 import { addProgressNote, createTask, deleteProgressNote, deleteTask, listTasks, progressItems, updateTask } from '../lib/tasks.ts'
-import { bad, date, defined, obj, optBool, optNum, optStr, str, type Obj } from '../lib/validate.ts'
+import { bad, date, defined, obj, optBool, optNum, optStr, str, taggedBody, type Obj } from '../lib/validate.ts'
 
 function due(o: Obj): string | null | undefined {
   const v = o.due
@@ -15,20 +15,20 @@ function due(o: Obj): string | null | undefined {
 }
 
 export const taskRoutes = new Hono()
-  .get('/tasks', (c) => c.json({ tasks: listTasks(c.req.query('project')) }))
+  .get('/tasks', (c) => c.json({ tasks: listTasks(c.req.query('tag')) }))
   .post(
     '/tasks',
-    validator('json', (v): { projectId: string; text: string; due?: string | null } => {
+    validator('json', (v): { text: string; due?: string | null; tags?: string[]; area?: string | null } => {
       const o = obj(v)
-      return defined({ projectId: str(o, 'projectId'), text: str(o, 'text'), due: due(o) })
+      return defined({ text: str(o, 'text'), due: due(o), ...taggedBody(o) })
     }),
     (c) => c.json(createTask(c.req.valid('json'))),
   )
   .patch(
     '/tasks/:id',
-    validator('json', (v): { text?: string; done?: boolean; due?: string | null; projectId?: string; position?: number } => {
+    validator('json', (v): { text?: string; done?: boolean; due?: string | null; position?: number } => {
       const o = obj(v)
-      return defined({ text: optStr(o, 'text'), done: optBool(o, 'done'), due: due(o), projectId: optStr(o, 'projectId'), position: optNum(o, 'position') })
+      return defined({ text: optStr(o, 'text'), done: optBool(o, 'done'), due: due(o), position: optNum(o, 'position') })
     }),
     (c) => c.json(updateTask(c.req.param('id'), c.req.valid('json'))),
   )
@@ -68,7 +68,7 @@ export const taskRoutes = new Hono()
     deleteMedia(c.req.param('mediaId'))
     return c.json({ ok: true })
   })
-  // Tasks done and progress notes, per project and day (Progress tab); from/to are optional YYYY-MM-DD.
+  // Tasks done and progress notes, each with its first tag (the Dashboard groups by it); from/to are optional YYYY-MM-DD.
   .get('/progress', (c) => {
     const from = c.req.query('from')
     const to = c.req.query('to')
@@ -79,12 +79,9 @@ export const taskRoutes = new Hono()
     '/progress/notes',
     validator('json', (v) => {
       const o = obj(v)
-      return { projectId: str(o, 'projectId'), date: date(o, 'date'), text: str(o, 'text').trim() || bad('A note needs text') }
+      return defined({ date: date(o, 'date'), text: str(o, 'text').trim() || bad('A note needs text'), ...taggedBody(o) })
     }),
-    (c) => {
-      const b = c.req.valid('json')
-      return c.json(addProgressNote(b.projectId, b.date, b.text))
-    },
+    (c) => c.json(addProgressNote(c.req.valid('json'))),
   )
   .delete('/progress/notes/:id', (c) => {
     deleteProgressNote(c.req.param('id'))

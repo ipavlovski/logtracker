@@ -4,6 +4,8 @@ import { shiftDate, toIsoDate, today } from '../../shared/dates.ts'
 import { newId } from '../../shared/id.ts'
 import { db } from '../db/client.ts'
 import { aiChats, checklistItems, checklistMarks, checklists, tasks, webVisits, ytWatches } from '../db/schema.ts'
+import type { Tagged } from '../../shared/taxonomy.ts'
+import { dropItems, retag, tagged, taggedOne, tagNew, tagsFor, untagged } from './taxonomy.ts'
 import { notFound } from './validate.ts'
 
 // Daily checklists: the lists and their items, what was done of each item per day, and the counts sourced items
@@ -12,14 +14,15 @@ import { notFound } from './validate.ts'
 type ListRow = typeof checklists.$inferSelect
 type ItemRow = typeof checklistItems.$inferSelect
 
-const toDTO = (c: ListRow, items: ItemRow[]): ChecklistDTO => ({
+const toDTO = (c: ListRow & Tagged, items: ItemRow[]): ChecklistDTO => ({
   id: c.id,
   title: c.title,
   startDate: c.startDate,
   endDate: c.endDate,
   weekdays: c.weekdays,
   archived: c.archived,
-  projectId: c.projectId,
+  tags: c.tags,
+  area: c.area,
   items: items.map((i) => ({ id: i.id, label: i.label, target: i.target, source: i.source as ChecklistSource | null })),
 })
 
@@ -33,17 +36,12 @@ const currentItems = (listId?: string) =>
 
 export function listChecklists(): ChecklistDTO[] {
   const items = currentItems()
-  return db
-    .select()
-    .from(checklists)
-    .orderBy(asc(checklists.position))
-    .all()
-    .map((c) => toDTO(c, items.filter((i) => i.checklistId === c.id)))
+  return tagged('checklist', db.select().from(checklists).orderBy(asc(checklists.position)).all()).map((c) => toDTO(c, items.filter((i) => i.checklistId === c.id)))
 }
 
 const listRow = (id: string) => db.select().from(checklists).where(eq(checklists.id, id)).get() ?? notFound('checklist')
 
-export const getChecklist = (id: string): ChecklistDTO => toDTO(listRow(id), currentItems(id))
+export const getChecklist = (id: string): ChecklistDTO => toDTO(taggedOne('checklist', listRow(id)), currentItems(id))
 
 /**
  * Saves a checklist's items in the given order: ones with a known id are updated, others added (counting from
@@ -74,7 +72,8 @@ export function createChecklist(b: ChecklistBody): ChecklistDTO {
   const now = Date.now()
   const last = db.select({ p: sql<number | null>`max(${checklists.position})` }).from(checklists).get()
   db.transaction(() => {
-    const { items, ...cols } = b
+    const [{ items, ...cols }, tags] = untagged(b)
+    tagNew('checklist', id, tags)
     db.insert(checklists)
       .values({ id, ...cols, position: (last?.p ?? 0) + 1, createdAt: now, updatedAt: now })
       .run()
@@ -87,7 +86,8 @@ export function createChecklist(b: ChecklistBody): ChecklistDTO {
 export function updateChecklist(id: string, b: Partial<ChecklistBody> & { archived?: boolean }): ChecklistDTO {
   const before = listRow(id)
   db.transaction(() => {
-    const { items, ...cols } = b
+    const [{ items, ...cols }, tags] = untagged(b)
+    retag('checklist', id, tags)
     db.update(checklists)
       .set({ ...cols, updatedAt: Date.now() })
       .where(eq(checklists.id, id))
@@ -112,6 +112,7 @@ export function reorderChecklists(ids: string[]) {
 export function deleteChecklist(id: string) {
   listRow(id)
   db.delete(checklists).where(eq(checklists.id, id)).run()
+  dropItems('checklist', [id])
 }
 
 /** What was done of an item on a day, by hand. */
@@ -200,6 +201,7 @@ export function checklistDays(from: string, to: string): ChecklistDayDTO[] {
       marks.set(`${m.itemId}|${m.date}`, m.count)
   const auto = autoCounts(new Set(items.map((i) => i.source).filter((s) => s != null)), from, to)
 
+  const listTags = tagsFor('checklist', lists.map((c) => c.id))
   const days: ChecklistDayDTO[] = []
   for (let date = from; date <= to; date = shiftDate(date, 1)) {
     const dayLists = lists
@@ -207,7 +209,7 @@ export function checklistDays(from: string, to: string): ChecklistDayDTO[] {
       .map((c) => ({
         id: c.id,
         title: c.title,
-        projectId: c.projectId,
+        tags: listTags.get(c.id) ?? [],
         items: items
           .filter((i) => i.checklistId === c.id && (i.removedDate == null || date < i.removedDate) && (date >= i.addedDate || marks.has(`${i.id}|${date}`)))
           .map((i) => ({

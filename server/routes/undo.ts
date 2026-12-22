@@ -20,9 +20,11 @@ const NOUNS: [RegExp, string, toast?: boolean][] = [
   [/^\/tasks\/[^/]+\/media/, 'attachment'],
   [/^\/tasks/, 'task', true],
   [/^\/progress/, 'progress note', true],
-  [/^\/projects\/assign/, 'project tag'],
-  [/^\/activity\/projects/, 'activity tag'],
-  [/^\/projects/, 'project', true],
+  [/^\/taxonomy\/items/, 'tags'],
+  [/^\/taxonomy\/activity/, 'activity tag'],
+  [/^\/taxonomy\/rules/, 'rule', true],
+  [/^\/taxonomy\/categories/, 'category colour'],
+  [/^\/taxonomy/, 'tag'],
   [/^\/events/, 'event', true],
   [/^\/finance\/transactions/, 'transaction', true],
   [/^\/finance\/scheduled\/[^/]+\/paid/, 'payment'],
@@ -51,7 +53,7 @@ export function stepLabel(method: string, path: string): { label: string; toast:
   const noun = found?.[1] ?? path.split('/').filter(Boolean)[0] ?? 'change'
   if (/^\/logs\/tags\//.test(path)) return { label: `${path.split('/')[3]![0]!.toUpperCase()}${path.split('/')[3]!.slice(1)} tag`, toast: true }
   if (path === '/logs/bulk-delete') return { label: 'Delete entries', toast: true }
-  if (noun === 'tick' || noun === 'homebase' || noun === 'place name' || noun.endsWith(' tag') || noun === 'payment') return { label: `${noun[0]!.toUpperCase()}${noun.slice(1)}`, toast: false }
+  if (noun === 'tick' || noun === 'homebase' || noun === 'place name' || noun.endsWith(' tag') || noun === 'payment' || path === '/taxonomy/items') return { label: `${noun[0]!.toUpperCase()}${noun.slice(1)}`, toast: false }
   return { label: `${VERBS[method] ?? 'Change'} ${noun}`, toast: method === 'DELETE' && !!found?.[2] }
 }
 

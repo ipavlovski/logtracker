@@ -4,7 +4,7 @@ import { handlerFor, hostOf } from '../../../shared/logs/handlers.ts'
 import type { CategoryInfo, EntryDTO, EntrySource, ImageDTO, NodeDTO } from '../../../shared/logs/types.ts'
 import { isUnder, normalizeTag, TAG_SEP, withoutCategory } from '../../../shared/logs/tags.ts'
 import { db } from '../../db/logs/client.ts'
-import { categories, entries, entryTags, images, nodes, tags } from '../../db/logs/content-schema.ts'
+import { categories, entries, entryTags, images, itemCategories, itemTags, nodes, tagRules, tags } from '../../db/logs/content-schema.ts'
 import { dropCategoryTagsIn } from './categoryTags.ts'
 import { logEvent } from './events.ts'
 import { bad, notFound } from '../../lib/validate.ts'
@@ -152,6 +152,8 @@ export function listCategories(): CategoryInfo[] {
       name: categories.name,
       active: sql<number>`coalesce(sum(${entries.archived} = 0), 0)`,
       archived: sql<number>`coalesce(sum(${entries.archived} = 1), 0)`,
+      color: categories.color,
+      items: sql<number>`(select count(*) from ${itemCategories} where ${itemCategories.category} = ${categories.name})`,
     })
     .from(categories)
     .leftJoin(entries, eq(entries.category, categories.name))
@@ -253,10 +255,12 @@ export function setEntryTags(entryId: string, paths: string[]): string[] {
 /** Every entry's tags without its category, over the whole library (categoryTags.ts). Returns the days changed. */
 export const dropCategoryTags = () => dropCategoryTagsIn(db)
 
-/** Drops tags no entry uses any more (typos, removed tags). */
+/** Drops tags nothing carries any more (typos, removed tags), but for the pinned ones and those a rule gives. */
 export function pruneTags() {
   db.delete(tags)
-    .where(sql`${tags.id} not in (select ${entryTags.tagId} from ${entryTags})`)
+    .where(
+      sql`${tags.pinned} = 0 and ${tags.id} not in (select ${entryTags.tagId} from ${entryTags}) and ${tags.id} not in (select ${itemTags.tagId} from ${itemTags}) and ${tags.id} not in (select ${tagRules.tagId} from ${tagRules})`,
+    )
     .run()
 }
 
@@ -303,6 +307,13 @@ export function moveTag(from: string, to: string): string[] {
         .where(and(eq(entryTags.tagId, row.id), inArray(entryTags.entryId, already)))
         .run()
     db.update(entryTags).set({ tagId: existing.id }).where(eq(entryTags.tagId, row.id)).run()
+    // What the other tabs hold under it follows, and its rules; the target keeps its own colour, or takes this one.
+    db.run(sql`insert or ignore into item_tags (kind, item_id, tag_id, position) select kind, item_id, ${existing.id}, position from item_tags where tag_id = ${row.id}`)
+    db.update(tagRules).set({ tagId: existing.id }).where(eq(tagRules.tagId, row.id)).run()
+    db.update(tags)
+      .set({ color: existing.color ?? row.color, pinned: existing.pinned || row.pinned })
+      .where(eq(tags.id, existing.id))
+      .run()
     db.delete(tags).where(eq(tags.id, row.id)).run()
   }
   // Moved onto (or under) an entry's category: that part goes.

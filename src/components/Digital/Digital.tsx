@@ -5,10 +5,9 @@ import { api, unwrap } from '../../api.ts'
 import { useDebounced, useFetch } from '../../hooks/useFetch.ts'
 import { useRevision } from '../../state/bus.ts'
 import { openDay, useDay } from '../../state/day.ts'
-import { assignProject } from '../../state/projects.ts'
 import { persistedStore, useStore } from '../../state/store.ts'
 import { inform, notify } from '../../state/ui.ts'
-import { ProjectTag } from '../Projects/ProjectTag.tsx'
+import { TagCell } from '../Taxonomy/Taxonomy.tsx'
 import tab from '../Tab/Tab.module.css'
 import { useFileDrop } from '../Tab/useFileDrop.ts'
 import styles from './Digital.module.css'
@@ -17,7 +16,7 @@ import styles from './Digital.module.css'
 // own History files; YouTube videos watched (timestamp, channel, title, url), from those visits and Takeout's watch
 // history; AI chats (timestamp, AI/model, title and every prompt; the title and each prompt open the chat in its app,
 // Claude Desktop or Antigravity, and a transcript link opens it in ai-lib, at ai.localhost). Chrome and AI scan in the
-// background every 15 minutes; Scan does it now. Each row can be tagged with a project.
+// background every 15 minutes; Scan does it now. Each row can be tagged (rules in Settings → Tags tag what comes in).
 
 type View = 'chrome' | 'youtube' | 'ai'
 
@@ -35,7 +34,6 @@ export function openDigital(view: View, date: string) {
 
 const clock = (t: number) => new Date(t).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 const midnight = (date: string) => new Date(date + 'T00:00:00').getTime()
-const fail = (err: Error) => notify(err.message)
 
 export function Digital() {
   const view = useStore(viewStore, (s) => s.view)
@@ -194,7 +192,7 @@ function ChromeTable({ range, bump }: { range: Range; bump: number }) {
       {profiles.data && !profiles.data.profiles.length && <p className={tab.error}>No Chrome profiles found on this machine (Chrome’s History files are read from each Windows and Linux home).</p>}
       <ByDay
         rows={data?.visits}
-        cols={['Time', 'Title', 'Url', 'Project']}
+        cols={['Time', 'Title', 'Url', 'Tags']}
         empty="No pages visited in this range."
         render={(v) => (
           <tr key={v.id}>
@@ -208,7 +206,7 @@ function ChromeTable({ range, bump }: { range: Range; bump: number }) {
               </a>
             </td>
             <td>
-              <ProjectTag value={v.projectId} onChange={(id) => void assignProject('web', [v.id], id).catch(fail)} />
+              <TagCell kind="web" id={v.id} tags={v.tags} area={v.area} />
             </td>
           </tr>
         )}
@@ -225,7 +223,7 @@ function YoutubeTable({ range, bump }: { range: Range; bump: number }) {
       {error && <p className={tab.error}>{error.message}</p>}
       <ByDay
         rows={data?.watches}
-        cols={['Time', 'Channel', 'Video', 'Url', 'Project']}
+        cols={['Time', 'Channel', 'Video', 'Url', 'Tags']}
         empty="No YouTube videos watched in this range."
         render={(w) => (
           <tr key={w.id}>
@@ -240,7 +238,7 @@ function YoutubeTable({ range, bump }: { range: Range; bump: number }) {
               </a>
             </td>
             <td>
-              <ProjectTag value={w.projectId} onChange={(id) => void assignProject('youtube', [w.id], id).catch(fail)} />
+              <TagCell kind="youtube" id={w.id} tags={w.tags} area={w.area} />
             </td>
           </tr>
         )}
@@ -271,7 +269,7 @@ function AiTable({ range, bump, prompts }: { range: Range; bump: number; prompts
       {error && <p className={tab.error}>{error.message}</p>}
       <ByDay
         rows={rows}
-        cols={['Time', 'AI / model', 'Title', 'Url', 'Project']}
+        cols={['Time', 'AI / model', 'Title', 'Url', 'Tags']}
         empty="No AI chats in this range."
         render={(c) => (
           <Fragment key={c.id}>
@@ -300,7 +298,7 @@ function AiTable({ range, bump, prompts }: { range: Range; bump: number; prompts
                 )}
               </td>
               <td>
-                <ProjectTag value={c.projectId} onChange={(id) => void assignProject('ai', [c.id], id).catch(fail)} />
+                <TagCell kind="ai" id={c.id} tags={c.tags} area={c.area} />
               </td>
             </tr>
             {prompts &&

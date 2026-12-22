@@ -30,12 +30,15 @@ export function categoryOrder(list: CategoryInfo[]): (name: string | null) => nu
   return (name) => (name === null ? -1 : (order.get(name) ?? list.length))
 }
 
-/** The default categories, each with a color of its own (--cat-<name> in global.css). */
-const COLORED = new Set(['design', 'build', 'fab', 'dev', 'notes'])
+/** The default categories have a colour per theme (--cat-<name> in global.css) until one is picked in Settings. */
+const THEMED = new Set(['design', 'build', 'fab', 'dev', 'notes'])
 
-/** Sets --cat to the category's color, for CSS that reads `var(--cat, var(--date))`; others keep the default. */
+/** Sets --cat to the category's colour, for CSS that reads `var(--cat, var(--date))`: the one picked in Settings →
+ *  Categories, else the theme's for the default five; others keep the default. */
 export function categoryStyle(name: string | null | undefined): CSSProperties | undefined {
-  return name && COLORED.has(name) ? ({ '--cat': `var(--cat-${name})` } as CSSProperties) : undefined
+  if (!name) return undefined
+  const own = categoriesStore.get().find((c) => c.name === name)?.color
+  return own ? ({ '--cat': own } as CSSProperties) : THEMED.has(name) ? ({ '--cat': `var(--cat-${name})` } as CSSProperties) : undefined
 }
 
 /** How a category reads: capitalized ("Design", "Fab"). */

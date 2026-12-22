@@ -5,9 +5,8 @@ import { api, unwrap } from '../../api.ts'
 import { useFetch, useTicker } from '../../hooks/useFetch.ts'
 import { useHistoryTick } from '../../state/history.ts'
 import { bumpChecklists, checklistsVersion, writeMark } from '../../state/checklists.ts'
-import { useProjects } from '../../state/projects.ts'
 import { useStore } from '../../state/store.ts'
-import { ProjectLabel } from '../Projects/ProjectTag.tsx'
+import { TagLabel } from '../Taxonomy/Taxonomy.tsx'
 import { ChecklistManager } from './ChecklistManager.tsx'
 import { starterBody, STARTERS } from './starters.ts'
 import tab from '../Tab/Tab.module.css'
@@ -97,14 +96,13 @@ function ChecklistsSection({ tick }: { tick: number }) {
   }
 
   const lists = byDate.get(date)
-  const projects = useProjects()
-  // The day's lists under their projects; without any project, no headings.
+  // The day's lists under their first tag (untagged ones last); without any tag, no headings.
   const groups = useMemo(() => {
     const out = new Map<string | null, Lists>()
-    const order = [...projects.map((p) => p.id), null]
-    for (const l of [...(lists ?? [])].sort((a, b) => order.indexOf(a.projectId) - order.indexOf(b.projectId))) out.set(l.projectId, [...(out.get(l.projectId) ?? []), l])
+    const key = (l: Lists[number]) => l.tags[0] ?? null
+    for (const l of [...(lists ?? [])].sort((a, b) => Number(!key(a)) - Number(!key(b)) || (key(a) ?? '').localeCompare(key(b) ?? ''))) out.set(key(l), [...(out.get(key(l)) ?? []), l])
     return [...out]
-  }, [lists, projects])
+  }, [lists])
   const doneCount = lists?.filter((l) => listProgress(l.items) >= 1).length ?? 0
   const none = all.data && !all.data.checklists.length
   const archivedOnly = all.data && all.data.checklists.length > 0 && all.data.checklists.every((c) => c.archived)
@@ -155,11 +153,11 @@ function ChecklistsSection({ tick }: { tick: number }) {
       ) : lists && !lists.length ? (
         <p className={styles.muted}>{archivedOnly ? 'Every checklist is archived.' : `No checklists are due on ${date === t ? 'today' : formatJournalDate(date)}.`}</p>
       ) : (
-        groups.map(([projectId, group]) => (
-          <div key={projectId ?? 'none'} className={styles.group}>
-            {(groups.length > 1 || projectId) && (
+        groups.map(([tag, group]) => (
+          <div key={tag ?? 'none'} className={styles.group}>
+            {(groups.length > 1 || tag) && (
               <h4 className={styles.groupHead}>
-                <ProjectLabel project={projects.find((p) => p.id === projectId)} list={projects} />
+                <TagLabel tag={tag} />
               </h4>
             )}
             <div className={styles.cards}>

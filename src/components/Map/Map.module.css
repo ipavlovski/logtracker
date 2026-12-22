@@ -286,7 +286,7 @@
   border-color: var(--accent);
 }
 
-.tripProject {
+.tripTags {
   display: inline-flex;
   align-items: center;
   gap: 6px;

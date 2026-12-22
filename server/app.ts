@@ -11,7 +11,7 @@ import { digitalRoutes } from './routes/digital.ts'
 import { financeRoutes } from './routes/finance.ts'
 import { gpsRoutes } from './routes/gps.ts'
 import { logsAssets, logsRoutes } from './logs/app.ts'
-import { projectRoutes } from './routes/projects.ts'
+import { taxonomyRoutes } from './routes/taxonomy.ts'
 import { taskRoutes } from './routes/tasks.ts'
 import { themeRoutes } from './routes/themes.ts'
 import { recordSteps, undoRoutes } from './routes/undo.ts'
@@ -34,7 +34,7 @@ const routes = app
   .route('/api', activityRoutes)
   .route('/api', gpsRoutes)
   .route('/api', checklistRoutes)
-  .route('/api', projectRoutes)
+  .route('/api', taxonomyRoutes)
   .route('/api', taskRoutes)
   .route('/api', calendarRoutes)
   .route('/api', financeRoutes)

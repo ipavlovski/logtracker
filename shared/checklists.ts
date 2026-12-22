@@ -31,8 +31,9 @@ export interface ChecklistDTO {
   endDate: string | null
   weekdays: number
   archived: boolean
-  /** The project it is filed under, if any. */
-  projectId: string | null
+  /** What it is tagged with and filed under (shared/taxonomy.ts). */
+  tags: string[]
+  area: string | null
   items: ChecklistItemDTO[]
 }
 
@@ -49,7 +50,8 @@ export interface ChecklistBody {
   startDate: string
   endDate: string | null
   weekdays: number
-  projectId?: string | null
+  tags?: string[]
+  area?: string | null
   items: ChecklistItemBody[]
 }
 
@@ -63,7 +65,7 @@ export interface ChecklistDayItem extends ChecklistItemDTO {
 /** A day's due checklists, with the items they had that day. */
 export interface ChecklistDayDTO {
   date: string
-  lists: { id: string; title: string; projectId: string | null; items: ChecklistDayItem[] }[]
+  lists: { id: string; title: string; tags: string[]; items: ChecklistDayItem[] }[]
 }
 
 export function isDue(c: Pick<ChecklistDTO, 'startDate' | 'endDate' | 'weekdays'>, date: string): boolean {

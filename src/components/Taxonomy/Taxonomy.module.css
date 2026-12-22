@@ -67,3 +67,68 @@
   gap: 6px;
   min-width: 0;
 }
+
+/* A row's tags: chips in a button that opens the editor. */
+.cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.cell .tag {
+  max-width: 12em;
+}
+
+.cell:hover .tag {
+  border-color: color-mix(in srgb, var(--c) 60%, transparent);
+}
+
+.area {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.more {
+  color: var(--text-faint);
+}
+
+.cell.unset,
+.cell.unsetShown {
+  padding: 1px 6px;
+}
+
+/* The editor: over everything, where the cell is. */
+.panel {
+  position: fixed;
+  z-index: 60;
+  width: min(360px, calc(100vw - 16px));
+  padding: 8px;
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: var(--radius);
+  background: var(--bg-1, var(--bg));
+  box-shadow: 0 8px 28px var(--scrim);
+}
+
+.field {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field > :last-child {
+  flex: 1;
+  min-width: 0;
+}

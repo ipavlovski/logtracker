@@ -45,8 +45,9 @@ export interface GpsTripDTO {
   id: string
   start: number
   end: number
-  /** The project it is tagged with (Projects), if any. */
-  projectId: string | null
+  /** What it is tagged with and filed under (shared/taxonomy.ts). */
+  tags: string[]
+  area: string | null
 }
 
 export interface GpsDayDTO {
@@ -125,8 +126,9 @@ export interface AiChatDTO {
   prompts: AiPrompt[]
   /** The same chat in ai-lib (ai.localhost), with its transcript. */
   aiLibUrl: string
-  /** The project it is tagged with (Projects), if any. */
-  projectId: string | null
+  /** What it is tagged with and filed under (shared/taxonomy.ts). */
+  tags: string[]
+  area: string | null
 }
 
 // ── Digital tab: browsing and YouTube ───────────────────────────────────────
@@ -138,8 +140,9 @@ export interface WebVisitDTO {
   url: string
   /** Chrome profile the visit came from ("Default", "Profile 1"…). */
   profile: string
-  /** The project it is tagged with (Projects), if any. */
-  projectId: string | null
+  /** What it is tagged with and filed under (shared/taxonomy.ts). */
+  tags: string[]
+  area: string | null
 }
 
 export interface YtWatchDTO {
@@ -151,8 +154,9 @@ export interface YtWatchDTO {
   channel: string | null
   url: string
   source: 'chrome' | 'takeout'
-  /** The project it is tagged with (Projects), if any. */
-  projectId: string | null
+  /** What it is tagged with and filed under (shared/taxonomy.ts). */
+  tags: string[]
+  area: string | null
 }
 
 export interface ScanReport {
@@ -160,17 +164,13 @@ export interface ScanReport {
   errors: string[]
 }
 
-// ── Projects ────────────────────────────────────────────────────────────────
+// ── Tags on computer time ───────────────────────────────────────────────────
 
-/** What can be tagged with a project by id (PUT /api/projects/assign); activity slots are tagged by time instead. */
-export const PROJECT_KINDS = ['checklist', 'trip', 'web', 'youtube', 'ai', 'message', 'transaction', 'event'] as const
-export type ProjectKind = (typeof PROJECT_KINDS)[number]
-
-/** A 5-minute slot of computer activity and the project it went to. */
-export interface ActivityProjectDTO {
+/** A 5-minute slot of computer activity and the tag it went to. */
+export interface ActivityTagDTO {
   /** Start of the slot, epoch ms. */
   at: number
-  projectId: string
+  tag: string
 }
 
 // ── Backups (server/db/backup.ts) ───────────────────────────────────────────
@@ -188,17 +188,11 @@ export interface BackupDTO {
 
 // ── Tasks and progress ──────────────────────────────────────────────────────
 
-export interface ProjectDTO {
-  id: string
-  title: string
-  color: string | null
-  archived: boolean
-  position: number
-}
-
 export interface TaskDTO {
   id: string
-  projectId: string
+  /** What it is tagged with and filed under (shared/taxonomy.ts); the Tasks tab groups by the first tag. */
+  tags: string[]
+  area: string | null
   text: string
   done: boolean
   /** Epoch ms it was ticked; null while open. */
@@ -221,17 +215,18 @@ export interface TaskMediaDTO {
   size: number
 }
 
-/** A line of progress on a project, written for a day (Progress tab). */
+/** A line of progress written for a day, under a tag. */
 export interface ProgressNoteDTO {
   id: string
-  projectId: string
+  tags: string[]
+  area: string | null
   date: string
   text: string
 }
 
-/** A day's progress on a project: the tasks done that day and the notes written for it. */
+/** A day's progress: a task done that day or a note written for it, under its first tag. */
 export interface ProgressItem {
-  projectId: string
+  tag: string | null
   date: string
   kind: 'task' | 'note'
   id: string
@@ -254,8 +249,9 @@ export interface EventDTO {
   recurrence: Recurrence
   /** Last day a recurring event repeats (YYYY-MM-DD); null runs on. */
   until: string | null
-  /** The project it is tagged with (Projects), if any. */
-  projectId: string | null
+  /** What it is tagged with and filed under (shared/taxonomy.ts). */
+  tags: string[]
+  area: string | null
 }
 
 /** One showing of an event in a range: recurring events have one per repeat. */
@@ -267,7 +263,8 @@ export interface OccurrenceDTO {
   allDay: boolean
   location: string
   recurring: boolean
-  projectId: string | null
+  tags: string[]
+  area: string | null
 }
 
 export type EventBody = Omit<EventDTO, 'id'>
@@ -290,8 +287,9 @@ export interface TransactionDTO {
   category: string
   notes: string
   source: 'manual' | 'csv' | 'scheduled'
-  /** The project it is tagged with (Projects), if any. */
-  projectId: string | null
+  /** What it is tagged with and filed under (shared/taxonomy.ts). */
+  tags: string[]
+  area: string | null
 }
 
 export type Cadence = 'weekly' | 'monthly' | 'quarterly' | 'yearly'
@@ -351,8 +349,9 @@ export interface MessageDTO {
   at: number
   /** Calls only. */
   durationS: number | null
-  /** The project it is tagged with (Projects), if any. */
-  projectId: string | null
+  /** What it is tagged with and filed under (shared/taxonomy.ts). */
+  tags: string[]
+  area: string | null
 }
 
 export interface CommsImportResult {

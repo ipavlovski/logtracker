@@ -80,3 +80,10 @@ export function optDate(o: Obj, k: string): string | undefined {
 export function defined<T extends object>(o: T): T {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
 }
+
+/** The tags and category a new item may come with (shared/taxonomy.ts). */
+export function taggedBody(o: Obj): { tags?: string[]; area?: string | null } {
+  const tags = optStrArr(o, 'tags')
+  const area = optStrOrNull(o, 'area')
+  return { ...(tags !== undefined && { tags }), ...(area !== undefined && { area }) }
+}

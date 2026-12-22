@@ -5,6 +5,7 @@ import { ytWatches } from '../../db/schema.ts'
 import { runJob } from '../jobs/run.ts'
 import type { ChromeVisit } from './chromeHistory.ts'
 import { isWatchHistory, type TakeoutItem } from './takeout.ts'
+import { applyRulesToNew, tagged } from '../taxonomy.ts'
 
 // YouTube history, kept apart from youtube-lib (apps/youtube-lib: videos saved to playlists and annotated): what was
 // watched. It comes from Chrome visits to watch pages (no channel: filled in from YouTube's oEmbed, which needs no API
@@ -76,7 +77,9 @@ export function addTakeout(items: TakeoutItem[]): number {
 
 /** A Takeout zip, or its watch-history.json: read in the jobs worker, added here. */
 export async function importTakeout(name: string, data: Uint8Array): Promise<ScanReport> {
-  return { added: addTakeout(await runJob('readTakeout', name, data)), errors: [] }
+  const added = addTakeout(await runJob('readTakeout', name, data))
+  if (added) applyRulesToNew('youtube')
+  return { added, errors: [] }
 }
 
 const OEMBED = 'https://www.youtube.com/oembed?format=json&url='
@@ -104,12 +107,12 @@ export async function fillChannels(fetchFn: typeof fetch = fetch): Promise<numbe
 
 export function listWatches(from: number, to: number, q?: string, limit = 2000): YtWatchDTO[] {
   const text = q ? `%${q}%` : undefined
-  return db
+  const rows = db
     .select()
     .from(ytWatches)
     .where(and(gte(ytWatches.at, from), lt(ytWatches.at, to), text ? or(like(ytWatches.title, text), like(ytWatches.channel, text)) : undefined))
     .orderBy(desc(ytWatches.at))
     .limit(limit)
     .all()
-    .map((w) => ({ ...w, url: `https://www.youtube.com/watch?v=${w.videoId}` }))
+  return tagged('youtube', rows).map((w) => ({ ...w, url: `https://www.youtube.com/watch?v=${w.videoId}` }))
 }

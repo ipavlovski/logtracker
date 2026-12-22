@@ -346,3 +346,31 @@ label.row {
 .archived .projectTitle {
   color: var(--text-faint);
 }
+
+/* Tags: a long list scrolls inside its group. */
+.tagList {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.tagList .hint,
+.project .hint {
+  flex: none;
+  white-space: nowrap;
+}
+
+.ruleText {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ruleForm {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ruleForm .code {
+  flex: 1;
+  min-width: 8em;
+}

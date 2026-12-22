@@ -4,7 +4,7 @@ import { validator } from 'hono/validator'
 import { normalizeTag } from '../../../shared/logs/tags.ts'
 import type { MetaDTO, TagInfo } from '../../../shared/logs/types.ts'
 import { db } from '../../db/logs/client.ts'
-import { entries, entryTags, tags } from '../../db/logs/content-schema.ts'
+import { entries, entryTags, itemTags, tags } from '../../db/logs/content-schema.ts'
 import { branchTag, createCategory, deleteCategory, deleteTag, listCategories, loadEntries, moveTag, orderCategories, renameCategory, tagSubtree } from '../lib/content.ts'
 import { logEvent } from '../lib/events.ts'
 import { touchDates } from '../lib/journalFiles.ts'
@@ -27,10 +27,15 @@ function tagInfos(): TagInfo[] {
         path: tags.path,
         active: sql<number>`coalesce(sum(${entries.archived} = 0), 0)`,
         archived: sql<number>`coalesce(sum(${entries.archived} = 1), 0)`,
+        items: sql<number>`(select count(*) from ${itemTags} where ${itemTags.tagId} = ${tags.id})`,
+        color: tags.color,
+        hidden: tags.archived,
+        pinned: tags.pinned,
       })
       .from(tags)
-      .innerJoin(entryTags, eq(entryTags.tagId, tags.id))
-      .innerJoin(entries, eq(entries.id, entryTags.entryId))
+      // Every tag: those only the other tabs use, and the pinned ones nothing carries yet.
+      .leftJoin(entryTags, eq(entryTags.tagId, tags.id))
+      .leftJoin(entries, eq(entries.id, entryTags.entryId))
       .groupBy(tags.id)
       .orderBy(asc(tags.path))
       .all()

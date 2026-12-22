@@ -458,3 +458,84 @@ button.entryCategory:hover {
   font-size: 11px;
 }
 
+
+/* Under a tag's entries: what the other tabs hold under it. */
+.elsewhere {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.elsewhere h3 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.elsewhereKind {
+  margin-bottom: 12px;
+}
+
+.elsewhereKind h4 {
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.elsewhereKind h4 button,
+.elsewhereKind li button,
+.elsewhereMore {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.elsewhereKind h4 button:hover,
+.elsewhereMore:hover {
+  color: var(--accent);
+}
+
+.elsewhereKind ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.elsewhereKind li button {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  padding: 2px 4px;
+  border-radius: var(--radius);
+}
+
+.elsewhereKind li button:hover {
+  background: var(--bg-2);
+}
+
+.elsewhereKind time {
+  flex: none;
+  width: 8.5em;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.elsewhereKind li span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.elsewhereMore {
+  padding-left: 4px;
+  color: var(--text-faint);
+  font-size: 12px;
+}

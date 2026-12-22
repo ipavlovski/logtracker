@@ -74,7 +74,7 @@ describe('checklists', () => {
     await mark(review!.id, '2026-10-08', 25)
     await mark(save!.id, '2026-10-08', 2)
     const { db } = await import('./db/client.ts')
-    const { aiChats, projects, tasks, ytWatches } = await import('./db/schema.ts')
+    const { aiChats, tasks, ytWatches } = await import('./db/schema.ts')
     const at = (h: number) => new Date(`2026-10-08T${String(h).padStart(2, '0')}:00:00`).getTime()
     db.insert(ytWatches)
       .values([
@@ -93,12 +93,11 @@ describe('checklists', () => {
     expect(listProgress(list.items)).toBeCloseTo((1 + 5 / 50) / 2)
 
     // Tasks ticked that day, and AI prompts sent that day (a chat started the day before counts its later prompts).
-    db.insert(projects).values({ id: 'p', title: 'P', position: 1, createdAt: 0 }).run()
     db.insert(tasks)
       .values([
-        { id: 't1', projectId: 'p', text: 'a', doneAt: at(9), position: 1, createdAt: 0, updatedAt: 0 },
-        { id: 't2', projectId: 'p', text: 'b', doneAt: at(9) - 86_400_000, position: 2, createdAt: 0, updatedAt: 0 },
-        { id: 't3', projectId: 'p', text: 'c', doneAt: null, position: 3, createdAt: 0, updatedAt: 0 },
+        { id: 't1', text: 'a', doneAt: at(9), position: 1, createdAt: 0, updatedAt: 0 },
+        { id: 't2', text: 'b', doneAt: at(9) - 86_400_000, position: 2, createdAt: 0, updatedAt: 0 },
+        { id: 't3', text: 'c', doneAt: null, position: 3, createdAt: 0, updatedAt: 0 },
       ])
       .run()
     db.insert(aiChats)

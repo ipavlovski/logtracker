@@ -65,7 +65,7 @@ export interface TagTreeNode {
 }
 
 /** Builds the tag hierarchy; ancestors that no entry uses directly appear as virtual nodes. */
-export function buildTagTree(infos: TagInfo[]): TagTreeNode[] {
+export function buildTagTree(infos: Pick<TagInfo, 'path' | 'active' | 'archived'>[]): TagTreeNode[] {
   const byPath = new Map<string, TagTreeNode>()
   const roots: TagTreeNode[] = []
   const get = (path: string): TagTreeNode => {
@@ -96,7 +96,7 @@ export function buildTagTree(infos: TagInfo[]): TagTreeNode[] {
 }
 
 /** Every path in the hierarchy, including virtual ancestors. */
-export function allTagPaths(infos: TagInfo[]): string[] {
+export function allTagPaths(infos: Pick<TagInfo, 'path'>[]): string[] {
   const set = new Set<string>()
   for (const t of infos) for (const p of [...ancestors(t.path), t.path]) set.add(p)
   return [...set].sort()

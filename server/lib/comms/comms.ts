@@ -5,6 +5,8 @@ import type { Channel, CommsImportResult, MessageDTO } from '../../../shared/typ
 import { db } from '../../db/client.ts'
 import { messages } from '../../db/schema.ts'
 import { getIdentity } from '../settings.ts'
+import type { Tagged } from '../../../shared/taxonomy.ts'
+import { applyRulesToNew, dropItems, tagged, taggedOne, tagNew, untagged } from '../taxonomy.ts'
 import { bad, notFound } from '../validate.ts'
 import { runJob } from '../jobs/run.ts'
 import type { ParsedMessage } from './parsers.ts'
@@ -12,7 +14,7 @@ import type { ParsedMessage } from './parsers.ts'
 // Communications: messages and calls imported from backups and exports, plus ones logged by hand.
 
 type Row = typeof messages.$inferSelect
-const toDTO = ({ importHash: _h, ...r }: Row): MessageDTO => r
+const toDTO = ({ importHash: _h, ...r }: Row & Tagged): MessageDTO => r
 
 const hashOf = (m: ParsedMessage) => createHash('sha256').update(`${m.channel}|${m.direction}|${m.at}|${m.counterpart}|${m.subject}|${m.snippet}`).digest('hex').slice(0, 32)
 
@@ -31,6 +33,7 @@ export function addMessages(list: ParsedMessage[]): CommsImportResult {
       added++
     })
   })
+  if (added) applyRulesToNew('message')
   return { added, duplicates: list.length - added, errors: [] }
 }
 
@@ -51,7 +54,7 @@ export interface MessageQuery {
 
 export function listMessages({ from, to, direction, channel, q }: MessageQuery, limit = 1000): MessageDTO[] {
   const text = q ? `%${q}%` : undefined
-  return db
+  const rows = db
     .select()
     .from(messages)
     .where(
@@ -66,17 +69,20 @@ export function listMessages({ from, to, direction, channel, q }: MessageQuery, 
     .orderBy(desc(messages.at))
     .limit(limit)
     .all()
-    .map(toDTO)
+  return tagged('message', rows).map(toDTO)
 }
 
 /** A message or call logged by hand. */
-export function logMessage(m: ParsedMessage & { projectId?: string | null }): MessageDTO {
-  const row = { id: newId(), projectId: null, ...m, importHash: `manual:${newId()}` }
+export function logMessage(m: ParsedMessage & Partial<Tagged>): MessageDTO {
+  const [cols, tags] = untagged(m)
+  const row = { id: newId(), ...cols, importHash: `manual:${newId()}` }
   db.insert(messages).values(row).run()
-  return toDTO(row)
+  tagNew('message', row.id, tags)
+  return toDTO(taggedOne('message', row))
 }
 
 export function deleteMessage(id: string) {
   db.select({ id: messages.id }).from(messages).where(eq(messages.id, id)).get() ?? notFound('message')
   db.delete(messages).where(eq(messages.id, id)).run()
+  dropItems('message', [id])
 }

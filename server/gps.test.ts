@@ -178,12 +178,11 @@ describe('GPS files', () => {
     expect(day.trips).toEqual([])
     const [out, , back] = day.segments.slice(1, 4) // A->B, B, B->A: the morning errand
     const { json: one } = await req<GpsDayDTO>('POST', `/api/gps/day/${DATE}/trips`, { start: out!.start, end: day.segments[2]!.end })
-    expect(one.trips).toEqual([{ id: expect.any(String), start: out!.start, end: day.segments[2]!.end, projectId: null }])
-    const { json: p } = await req<{ id: string }>('POST', '/api/projects', { title: 'Errands' })
-    await req('PUT', '/api/projects/assign', { kind: 'trip', ids: [one.trips[0]!.id], projectId: p.id })
-    // Overlapping the first one: one trip over both, keeping its project.
+    expect(one.trips).toEqual([{ id: expect.any(String), start: out!.start, end: day.segments[2]!.end, tags: [], area: null }])
+    await req('PUT', '/api/taxonomy/items', { kind: 'trip', ids: [one.trips[0]!.id], set: ['errands'] })
+    // Overlapping the first one: one trip over both, keeping its tags.
     const { json: merged } = await req<GpsDayDTO>('POST', `/api/gps/day/${DATE}/trips`, { start: day.segments[2]!.start, end: back!.end })
-    expect(merged.trips).toEqual([{ id: expect.any(String), start: out!.start, end: back!.end, projectId: p.id }])
+    expect(merged.trips).toEqual([{ id: expect.any(String), start: out!.start, end: back!.end, tags: ['errands'], area: null }])
     const { json: later } = await req<GpsDayDTO>('PUT', `/api/gps/day/${DATE}/homebase`, { placeId: null })
     expect(later.trips).toEqual(merged.trips)
     expect((await req('POST', `/api/gps/day/${DATE}/trips`, { start: back!.end, end: out!.start })).status).toBe(400)

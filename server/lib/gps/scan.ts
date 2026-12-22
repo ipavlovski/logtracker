@@ -5,6 +5,7 @@ import { and, asc, between, eq, gt, inArray, lt } from 'drizzle-orm'
 import type { GpsDayDTO, GpsKind, GpsPlaceDTO, TravelDay } from '../../../shared/types.ts'
 import { DATA_DIR, db } from '../../db/client.ts'
 import { gpsDays, gpsPlaces, gpsSegments, gpsTrips } from '../../db/schema.ts'
+import { dropItems, tagged, tagNew } from '../taxonomy.ts'
 import { noUndo } from '../undo.ts'
 import { bad, notFound } from '../validate.ts'
 import { withZip } from '../zip.ts'
@@ -165,12 +166,7 @@ export function getDay(date: string): GpsDayDTO | null {
     pointCount: day.pointCount,
     segments,
     places,
-    trips: db
-      .select({ id: gpsTrips.id, start: gpsTrips.startAt, end: gpsTrips.endAt, projectId: gpsTrips.projectId })
-      .from(gpsTrips)
-      .where(eq(gpsTrips.date, date))
-      .orderBy(asc(gpsTrips.startAt))
-      .all(),
+    trips: tagged('trip', db.select({ id: gpsTrips.id, start: gpsTrips.startAt, end: gpsTrips.endAt }).from(gpsTrips).where(eq(gpsTrips.date, date)).orderBy(asc(gpsTrips.startAt)).all()),
     totals: totals(segments),
   }
 }
@@ -192,19 +188,22 @@ export function addTrip(date: string, start: number, end: number) {
   if (!db.select().from(gpsDays).where(eq(gpsDays.date, date)).get()) notFound('GPS day')
   db.transaction((tx) => {
     const overlap = and(eq(gpsTrips.date, date), lt(gpsTrips.startAt, end), gt(gpsTrips.endAt, start))
-    // The merged trip keeps the project of the first trip it takes in that had one.
-    let projectId: string | null = null
-    for (const t of tx.select().from(gpsTrips).where(overlap).orderBy(asc(gpsTrips.startAt)).all()) {
+    // The merged trip keeps the tags and category of the trips it takes in.
+    const taken = tagged('trip', tx.select().from(gpsTrips).where(overlap).orderBy(asc(gpsTrips.startAt)).all())
+    for (const t of taken) {
       start = Math.min(start, t.startAt)
       end = Math.max(end, t.endAt)
-      projectId ??= t.projectId
     }
     tx.delete(gpsTrips).where(overlap).run()
-    tx.insert(gpsTrips).values({ id: randomUUID(), date, startAt: start, endAt: end, projectId, createdAt: Date.now() }).run()
+    dropItems('trip', taken.map((t) => t.id))
+    const id = randomUUID()
+    tx.insert(gpsTrips).values({ id, date, startAt: start, endAt: end, createdAt: Date.now() }).run()
+    tagNew('trip', id, { tags: [...new Set(taken.flatMap((t) => t.tags))], area: taken.find((t) => t.area)?.area ?? null })
   })
 }
 
 export function deleteTrip(date: string, id: string) {
   const res = db.delete(gpsTrips).where(and(eq(gpsTrips.date, date), eq(gpsTrips.id, id))).run()
   if (!res.changes) notFound('trip')
+  dropItems('trip', [id])
 }

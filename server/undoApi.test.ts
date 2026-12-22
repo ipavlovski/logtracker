@@ -2,7 +2,7 @@ import { mkdtempSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { ProjectDTO, TaskDTO } from '../shared/types.ts'
+import type { TaskDTO } from '../shared/types.ts'
 
 // Undo over HTTP: a change sent with x-undo-scope is one step on that tab's stack, in whichever database it lands.
 const root = mkdtempSync(path.join(os.tmpdir(), 'logtracker-undo-'))
@@ -24,15 +24,15 @@ async function send(method: string, url: string, body?: unknown, scope?: string)
   const res = await app.request(url, { method, headers, body: body ? JSON.stringify(body) : undefined })
   return { status: res.status, json: (await res.json()) as any, step: res.headers.has('x-undo') ? decodeURIComponent(res.headers.get('x-undo')!) : null, toast: res.headers.has('x-undo-toast') }
 }
-const tasksOf = async (project: string) => ((await send('GET', `/api/tasks?project=${project}`)).json.tasks as TaskDTO[]).map((t) => t.text)
+const tasksOf = async (tag: string) => ((await send('GET', `/api/tasks?tag=${tag}`)).json.tasks as TaskDTO[]).map((t) => t.text)
 
 describe('undo over the API', () => {
   it('undoes and redoes a tab’s changes, and leaves unscoped callers alone', async () => {
-    const p = (await send('POST', '/api/projects', { title: 'House' })).json as ProjectDTO
-    const a = await send('POST', '/api/tasks', { projectId: p.id, text: 'roof' }, 'tasks')
+    const p = { id: 'project/house' }
+    const a = await send('POST', '/api/tasks', { tags: [p.id], text: 'roof' }, 'tasks')
     expect([a.step, a.toast]).toEqual(['Add task', false])
     // No scope (the MCP server, the extension): not a step.
-    const b = await send('POST', '/api/tasks', { projectId: p.id, text: 'walls' })
+    const b = await send('POST', '/api/tasks', { tags: [p.id], text: 'walls' })
     expect(b.step).toBeNull()
 
     const del = await send('DELETE', `/api/tasks/${a.json.id}`, undefined, 'tasks')
@@ -47,10 +47,12 @@ describe('undo over the API', () => {
     expect(await tasksOf(p.id)).toEqual(['walls'])
     expect((await send('GET', '/api/undo/state?scope=tasks')).json).toMatchObject({ undo: 'Delete task' })
 
-    // A project goes with its tasks, and comes back with them.
+    // A deleted task comes back with its tags: the step spans both databases.
     await send('POST', '/api/undo', { scope: 'tasks' })
-    await send('DELETE', `/api/projects/${p.id}`, undefined, 'tasks')
-    expect((await send('GET', '/api/projects')).json.projects).toEqual([])
+    expect((await tasksOf(p.id)).sort()).toEqual(['roof', 'walls'])
+    // Deleting a tag untags the tasks; undoing that tags them again.
+    await send('POST', '/api/logs/tags/delete', { tag: 'project/house' }, 'tasks')
+    expect(await tasksOf(p.id)).toEqual([])
     await send('POST', '/api/undo', { scope: 'tasks' })
     expect((await tasksOf(p.id)).sort()).toEqual(['roof', 'walls'])
   })

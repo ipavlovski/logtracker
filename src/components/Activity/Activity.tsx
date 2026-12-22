@@ -2,13 +2,12 @@ import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, typ
 import { bin, BIN_MS, dayBounds, partOfDay, sessions, union, type ActivitySpansDTO, type Session, type Span } from '../../../shared/activity.ts'
 import { formatJournalDate, shiftDate, today, weekday } from '../../../shared/dates.ts'
 import { api, unwrap } from '../../api.ts'
-import type { ProjectDTO } from '../../../shared/types.ts'
 import { useFetch, useTicker } from '../../hooks/useFetch.ts'
 import { emitChange, useRevision } from '../../state/bus.ts'
 import { useDay } from '../../state/day.ts'
-import { projectColor, useProjects } from '../../state/projects.ts'
+import { useTagColor } from '../../state/taxonomy.ts'
 import { notify } from '../../state/ui.ts'
-import { ProjectLabel, ProjectSelect, ProjectTag } from '../Projects/ProjectTag.tsx'
+import { TagLabel, TagPick } from '../Taxonomy/Taxonomy.tsx'
 import { clock, duration } from '../Map/kinds.ts'
 import styles from './Activity.module.css'
 
@@ -27,7 +26,7 @@ interface Day {
   sessions: Session[]
   activeMs: number
   input: Span[]
-  /** The project each slot is tagged with. */
+  /** The tag each slot went to. */
   projects: (string | null)[]
 }
 
@@ -48,11 +47,11 @@ function buildDay(date: string, data: ActivitySpansDTO, tags: Map<number, string
   }
 }
 
-/** Tags the slots [from, to) touches with a project (null untags them). */
-const tagSlots = (from: number, to: number, projectId: string | null) =>
-  unwrap(api.activity.projects.$put({ json: { from, to, projectId } })).then(() => emitChange('activity'), (err: Error) => notify(err.message))
+/** Tags the slots [from, to) touches (null untags them). */
+const tagSlots = (from: number, to: number, tag: string | null) =>
+  unwrap(api.taxonomy.activity.$put({ json: { from, to, tag } })).then(() => emitChange('activity'), (err: Error) => notify(err.message))
 
-/** Input time per project (tagged slots only), most first. */
+/** Input time per tag (tagged slots only), most first. */
 function projectTotals(day: Day, i0 = 0, i1 = day.bins.length): [string, number][] {
   const m = new Map<string, number>()
   for (let i = i0; i < i1; i++) {
@@ -62,13 +61,13 @@ function projectTotals(day: Day, i0 = 0, i1 = day.bins.length): [string, number]
   return [...m].sort((a, b) => b[1] - a[1])
 }
 
-/** The project most of a session's input went to, if any of it is tagged. */
+/** The tag most of a session's input went to, if any of it is tagged. */
 function sessionProject(day: Day, s: Session): string | null {
   return projectTotals(day, Math.floor((s.startAt - day.start) / BIN_MS), Math.ceil((s.endAt - day.start) / BIN_MS))[0]?.[0] ?? null
 }
 
 /** The Activity tab: keyboard/mouse activity of a day in 5-minute slots, grouped into sessions. The day is shared with the Map tab.
- *  Slots are tagged with projects: drag across the bars to pick a stretch, or tag a whole session. */
+ *  Slots are tagged: drag across the bars to pick a stretch, or tag a whole session. */
 export function Activity() {
   const [date, setDate] = useDay()
   const isToday = date === today()
@@ -82,8 +81,8 @@ export function Activity() {
 
   const rev = useRevision()
   const dayFrom = dayBounds(date)[0]
-  const tagged = useFetch(`activity-projects|${dayFrom}|${to}|${rev}`, (signal) => unwrap(api.activity.projects.$get({ query: { from: String(dayFrom), to: String(to) } }, { init: { signal } })))
-  const tags = useMemo(() => new Map(tagged.data?.slots.map((s) => [s.at, s.projectId])), [tagged.data])
+  const tagged = useFetch(`activity-projects|${dayFrom}|${to}|${rev}`, (signal) => unwrap(api.taxonomy.activity.$get({ query: { from: String(dayFrom), to: String(to) } }, { init: { signal } })))
+  const tags = useMemo(() => new Map(tagged.data?.slots.map((s) => [s.at, s.tag])), [tagged.data])
   const days = useMemo(
     () => (data ? Array.from({ length: OVERVIEW_DAYS }, (_, i) => buildDay(shiftDate(first, i), data, tags)).reverse() : []),
     [data, first, tags],
@@ -130,7 +129,6 @@ export function Activity() {
 }
 
 function DayView({ day }: { day: Day }) {
-  const projects = useProjects()
   const totals = projectTotals(day)
   // The zoomed session, by its start (the live session's end moves on every refresh).
   const [zoomAt, setZoomAt] = useState<number | null>(null)
@@ -148,17 +146,17 @@ function DayView({ day }: { day: Day }) {
         <Stat label="First – last input" value={firstInput != null && lastInput != null ? `${clock(firstInput)} – ${clock(lastInput)}` : '—'} />
       </section>
       {totals.length > 0 && (
-        <section className={styles.projectTotals} aria-label="Input per project">
+        <section className={styles.projectTotals} aria-label="Input per tag">
           {totals.map(([id, ms]) => (
             <span key={id}>
-              <ProjectLabel project={projects.find((p) => p.id === id)} list={projects} /> <b>{duration(ms)}</b>
+              <TagLabel tag={id} /> <b>{duration(ms)}</b>
             </span>
           ))}
           <span className={styles.muted}>untagged {duration(day.activeMs - totals.reduce((n, [, ms]) => n + ms, 0))}</span>
         </section>
       )}
 
-      <Chart key={zoom?.startAt ?? 'day'} day={day} zoom={zoom} projects={projects} onBand={toggleZoom} onUnzoom={() => setZoomAt(null)} />
+      <Chart key={zoom?.startAt ?? 'day'} day={day} zoom={zoom} onBand={toggleZoom} onUnzoom={() => setZoomAt(null)} />
 
       {day.sessions.length > 0 && (
         <section className={styles.sessions}>
@@ -169,7 +167,7 @@ function DayView({ day }: { day: Day }) {
                 <th>Time</th>
                 <th className={styles.num}>Length</th>
                 <th className={styles.num}>Input</th>
-                <th>Project</th>
+                <th>Tag</th>
               </tr>
             </thead>
             <tbody>
@@ -185,7 +183,7 @@ function DayView({ day }: { day: Day }) {
                     {duration(s.activeMs)} <span className={styles.muted}>{Math.round((s.activeMs / (s.endAt - s.startAt)) * 100)}%</span>
                   </td>
                   <td>
-                    <ProjectTag value={sessionProject(day, s)} onChange={(id) => void tagSlots(s.startAt, s.endAt, id)} />
+                    <TagPick value={sessionProject(day, s)} onChange={(tag) => tagSlots(s.startAt, s.endAt, tag)} />
                   </td>
                 </tr>
               ))}
@@ -216,9 +214,9 @@ function zoomRange(day: Day, s: Session): [number, number] {
   return [i0, i1]
 }
 
-/** Bars, project lane, session lane and time axis of the whole day, or of the slots around one session (`zoom`).
- *  Dragging across the bars selects slots, to tag with a project. */
-function Chart({ day, zoom, projects, onBand, onUnzoom }: { day: Day; zoom?: Session; projects: ProjectDTO[]; onBand: (s: Session) => void; onUnzoom: () => void }) {
+/** Bars, tag lane, session lane and time axis of the whole day, or of the slots around one session (`zoom`).
+ *  Dragging across the bars selects slots, to tag. */
+function Chart({ day, zoom, onBand, onUnzoom }: { day: Day; zoom?: Session; onBand: (s: Session) => void; onUnzoom: () => void }) {
   const [hover, setHover] = useState<number | null>(null)
   // Selected slots, by index: the slot the drag started on and the one it is over.
   const [sel, setSel] = useState<{ a: number; b: number } | null>(null)
@@ -234,7 +232,8 @@ function Chart({ day, zoom, projects, onBand, onUnzoom }: { day: Day; zoom?: Ses
   const selTo = Math.min(day.end, day.start + s1 * BIN_MS)
   const selProjects = sel ? new Set(day.projects.slice(s0, s1)) : null
   const selValue = selProjects?.size === 1 ? [...selProjects][0]! : null
-  const colorOf = (id: string | null) => (id ? projectColor(projects.find((p) => p.id === id), projects) : undefined)
+  const tagColor = useTagColor()
+  const colorOf = (tag: string | null) => (tag ? tagColor(tag) : undefined)
   const lane = useRef<HTMLDivElement>(null)
   const laneWidth = useWidth(lane)
   const [i0, i1] = zoom ? zoomRange(day, zoom) : [0, day.bins.length]
@@ -266,14 +265,8 @@ function Chart({ day, zoom, projects, onBand, onUnzoom }: { day: Day; zoom?: Ses
               {clock(selFrom)}–{clock(selTo)}
             </b>{' '}
             {duration(day.bins.slice(s0, s1).reduce((a, b) => a + b, 0))} of input ·
-            <ProjectSelect
-              value={selValue}
-              none={selProjects!.size > 1 ? 'Several projects…' : 'No project'}
-              onChange={(id) => {
-                void tagSlots(selFrom, selTo, id)
-                setSel(null)
-              }}
-            />
+            <TagPick always value={selValue} onChange={(tag) => (setSel(null), tagSlots(selFrom, selTo, tag))} />
+            {selProjects!.size > 1 && <span className={styles.muted}>several tags</span>}
             {[...selProjects!].some(Boolean) && (
               <button className={styles.unzoom} onClick={() => (void tagSlots(selFrom, selTo, null), setSel(null))} title="Untag these slots">
                 untag
@@ -289,7 +282,7 @@ function Chart({ day, zoom, projects, onBand, onUnzoom }: { day: Day; zoom?: Ses
               {clock(day.start + hover * BIN_MS)}–{clock(Math.min(day.end, day.start + (hover + 1) * BIN_MS))}
             </b>{' '}
             {day.tracked[hover] ? `${duration(day.bins[hover]!)} of input` : 'not recorded'}
-            {day.projects[hover] && <> · {projects.find((p) => p.id === day.projects[hover])?.title}</>}
+            {day.projects[hover] && <> · {day.projects[hover]}</>}
           </span>
         ) : zoom ? (
           <span>
@@ -299,7 +292,7 @@ function Chart({ day, zoom, projects, onBand, onUnzoom }: { day: Day; zoom?: Ses
             {duration(zoom.activeMs)} of input in {duration(zoom.endAt - zoom.startAt)}
           </span>
         ) : (
-          <span className={styles.muted}>Input per 5-minute slot · blank: not recorded · click a session to zoom in · drag across the bars to tag a project</span>
+          <span className={styles.muted}>Input per 5-minute slot · blank: not recorded · click a session to zoom in · drag across the bars to tag them</span>
         )}
       </div>
       <div className={zoom ? styles.scroll : ''}>

@@ -6,6 +6,7 @@ import { db } from '../../db/client.ts'
 import { webVisits } from '../../db/schema.ts'
 import { homes } from '@logtracker/ai-sources/sources.ts'
 import { runJob } from '../jobs/run.ts'
+import { applyRulesToNew, tagged } from '../taxonomy.ts'
 import { noUndo } from '../undo.ts'
 import { getSetting, setSetting } from '../settings.ts'
 import { addChromeWatches } from './youtube.ts'
@@ -65,6 +66,7 @@ async function doScan(files: HistoryFile[]): Promise<ScanReport> {
         })
         addChromeWatches(visits)
       })
+      applyRulesToNew('web', 'youtube')
     } catch (err) {
       report.errors.push(`${profile}: ${(err as Error).message}`)
     }
@@ -94,15 +96,14 @@ const hostOf = (url: string) => {
 
 export function listVisits(from: number, to: number, q?: string, limit = 2000): WebVisitDTO[] {
   const text = q ? `%${q}%` : undefined
-  return collapseRepeats(
-    db
-    .select({ id: webVisits.id, at: webVisits.at, title: webVisits.title, url: webVisits.url, profile: webVisits.profile, projectId: webVisits.projectId })
+  const rows = db
+    .select({ id: webVisits.id, at: webVisits.at, title: webVisits.title, url: webVisits.url, profile: webVisits.profile })
     .from(webVisits)
     .where(and(gte(webVisits.at, from), lt(webVisits.at, to), text ? or(like(webVisits.title, text), like(webVisits.url, text)) : undefined))
-      .orderBy(desc(webVisits.at))
-      .limit(limit)
-      .all(),
-  )
+    .orderBy(desc(webVisits.at))
+    .limit(limit)
+    .all()
+  return collapseRepeats(tagged('web', rows))
 }
 
 export { chromeTimeToMs, readVisits, type ChromeVisit } from './chromeHistory.ts'

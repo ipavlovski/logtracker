@@ -4,9 +4,9 @@ import { formatJournalDate, shiftDate, today, weekday } from '../../../shared/da
 import type { DayCount } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
 import { useFetch, useTicker } from '../../hooks/useFetch.ts'
-import { groupProgress, sortProjects } from '../../progress.ts'
+import { groupProgress, progressRows } from '../../progress.ts'
 import { openDay } from '../../state/day.ts'
-import { projectColor, useProjects } from '../../state/projects.ts'
+import { useTagColor } from '../../state/taxonomy.ts'
 import { openTab } from '../../state/ui.ts'
 import { openDigital } from '../Digital/Digital.tsx'
 import { Heatmap } from '../Heatmap/Heatmap.tsx'
@@ -174,14 +174,14 @@ function TasksCard({ week, tick }: { week: string[]; tick: number }) {
   )
 }
 
-/** One row per project with progress in the last four weeks, one dot per day (bigger with more done that day). */
+/** One row per tag with progress in the last four weeks, one dot per day (bigger with more done that day). */
 function ProgressCard({ end, tick }: { end: string; tick: number }) {
   const from = shiftDate(end, -(PROGRESS_DAYS - 1))
   const days = useMemo(() => Array.from({ length: PROGRESS_DAYS }, (_, i) => shiftDate(from, i)), [from])
-  const projects = useProjects()
+  const color = useTagColor()
   const { data, error } = useFetch(`dash-progress|${from}|${tick}`, (signal) => unwrap(api.progress.$get({ query: { from, to: end } }, { init: { signal } })))
   const progress = useMemo(() => groupProgress(data?.items ?? []), [data])
-  const rows = sortProjects(projects).filter((p) => progress.has(p.id))
+  const rows = progressRows(progress)
   const total = data?.items.length ?? 0
 
   return (
@@ -196,7 +196,7 @@ function ProgressCard({ end, tick }: { end: string; tick: number }) {
       {error ? (
         <p className={styles.error}>{error.message}</p>
       ) : data && !rows.length ? (
-        <p className={styles.empty}>No progress in the last four weeks. Tick tasks or write a progress note in the Tasks tab: each project gets a row, each day with something done a dot.</p>
+        <p className={styles.empty}>No progress in the last four weeks. Tick tasks or write a progress note in the Tasks tab: each tag gets a row, each day with something done a dot.</p>
       ) : (
         <div className={styles.progress} style={{ '--days': PROGRESS_DAYS } as CSSProperties}>
           <span />
@@ -205,8 +205,8 @@ function ProgressCard({ end, tick }: { end: string; tick: number }) {
               {d === end || weekday(d) === 'Monday' ? (d === end ? 'today' : d.slice(5).replace('-', '/')) : ''}
             </span>
           ))}
-          {rows.map((p) => (
-            <ProgressRow key={p.id} title={p.title} color={projectColor(p, projects)} days={days} byDay={progress.get(p.id)!} />
+          {rows.map((tag) => (
+            <ProgressRow key={tag} title={tag || 'untagged'} color={color(tag || null)} days={days} byDay={progress.get(tag)!} />
           ))}
         </div>
       )}

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { CsvPreview, EventDTO, MessageDTO, OccurrenceDTO, ProgressItem, ProjectDTO, ScheduledPaymentDTO, TaskDTO, TaskMediaDTO, TransactionDTO, WebVisitDTO, YtWatchDTO } from '../shared/types.ts'
+import type { CsvPreview, EventDTO, MessageDTO, OccurrenceDTO, ProgressItem, ScheduledPaymentDTO, TaskDTO, TaskMediaDTO, TransactionDTO, WebVisitDTO, YtWatchDTO } from '../shared/types.ts'
 
 // The db client reads LOGTRACKER_DATA_DIR at import time, so the app is imported after setting it.
 const root = mkdtempSync(path.join(os.tmpdir(), 'logtracker-'))
@@ -40,39 +40,38 @@ const local = (date: string, h = 0, m = 0) => new Date(`${date}T${String(h).padS
 
 describe('tasks and progress', () => {
   it('keeps tasks in order, ticks them, and reports progress by the day they were done', async () => {
-    const p = await req<ProjectDTO>('POST', '/api/projects', { title: 'Coop', color: '#5fb878' })
-    const q = await req<ProjectDTO>('POST', '/api/projects', { title: 'Garden' })
-    await req<TaskDTO>('POST', '/api/tasks', { projectId: p.id, text: 'frame' })
-    await req<TaskDTO>('POST', '/api/tasks', { projectId: q.id, text: 'weed' })
-    await req<TaskDTO>('POST', '/api/tasks', { projectId: p.id, text: 'roof' })
-    const b = await req<TaskDTO>('POST', '/api/tasks', { projectId: p.id, text: 'walls' })
-    // In the order they were added, whatever their project.
+    const coop = ['project/coop']
+    await req<TaskDTO>('POST', '/api/tasks', { tags: coop, text: 'frame' })
+    await req<TaskDTO>('POST', '/api/tasks', { tags: ['project/garden'], text: 'weed' })
+    await req<TaskDTO>('POST', '/api/tasks', { tags: ['Project/Coop/Roof'], text: 'roof' })
+    const b = await req<TaskDTO>('POST', '/api/tasks', { tags: coop, text: 'walls' })
+    expect(b.tags).toEqual(coop)
+    // In the order they were added, whatever their tags; a tag lists what is under it too.
     expect((await req<{ tasks: TaskDTO[] }>('GET', '/api/tasks')).tasks.map((t) => t.text)).toEqual(['frame', 'weed', 'roof', 'walls'])
-    expect((await req<{ tasks: TaskDTO[] }>('GET', `/api/tasks?project=${p.id}`)).tasks.map((t) => t.text)).toEqual(['frame', 'roof', 'walls'])
+    expect((await req<{ tasks: TaskDTO[] }>('GET', '/api/tasks?tag=project/coop')).tasks.map((t) => t.text)).toEqual(['frame', 'roof', 'walls'])
 
     const done = await req<TaskDTO>('PATCH', `/api/tasks/${b.id}`, { done: true })
     expect(done.done).toBe(true)
     // Ticking again keeps the first time it was done.
     expect((await req<TaskDTO>('PATCH', `/api/tasks/${b.id}`, { done: true })).doneAt).toBe(done.doneAt)
-    await req('POST', '/api/progress/notes', { projectId: p.id, date: '2026-10-01', text: 'poured footings' })
+    await req('POST', '/api/progress/notes', { tags: coop, date: '2026-10-01', text: 'poured footings' })
     const items = (await req<{ items: ProgressItem[] }>('GET', '/api/progress')).items
-    expect(items.map((i) => [i.kind, i.text])).toEqual([
-      ['task', 'walls'],
-      ['note', 'poured footings'],
+    expect(items.map((i) => [i.kind, i.text, i.tag])).toEqual([
+      ['task', 'walls', 'project/coop'],
+      ['note', 'poured footings', 'project/coop'],
     ])
     expect((await req<{ items: ProgressItem[] }>('GET', '/api/progress?from=2026-10-02&to=2026-10-02')).items).toEqual([])
   })
 
   it('attaches pasted pictures and videos to a task, serves them with ranges, and sweeps their files once they are deleted', async () => {
-    const p = await req<ProjectDTO>('POST', '/api/projects', { title: 'Shed' })
-    const t = await req<TaskDTO>('POST', '/api/tasks', { projectId: p.id, text: 'see screenshot' })
+    const t = await req<TaskDTO>('POST', '/api/tasks', { tags: ['project/shed'], text: 'see screenshot' })
     expect(t.media).toEqual([])
     // A screenshot comes with its type; a file without one is typed by its extension.
     const png = await upload<TaskMediaDTO>(`/api/tasks/${t.id}/media`, 'image.png', 'PNGDATA')
     const clip = await upload<TaskMediaDTO>(`/api/tasks/${t.id}/media`, 'clip.mp4', '0123456789')
     expect([png.mime, clip.mime]).toEqual(['image/png', 'video/mp4'])
     await expect(upload(`/api/tasks/${t.id}/media`, 'notes.txt', 'hello')).rejects.toThrow(/not a picture or a video/)
-    expect((await req<{ tasks: TaskDTO[] }>('GET', `/api/tasks?project=${p.id}`)).tasks[0]!.media.map((m) => m.name)).toEqual(['image.png', 'clip.mp4'])
+    expect((await req<{ tasks: TaskDTO[] }>('GET', '/api/tasks?tag=project/shed')).tasks[0]!.media.map((m) => m.name)).toEqual(['image.png', 'clip.mp4'])
 
     const whole = await app.request(`/api/tasks/media/${png.id}`)
     expect([whole.status, whole.headers.get('content-type'), await whole.text()]).toEqual([200, 'image/png', 'PNGDATA'])
@@ -86,7 +85,7 @@ describe('tasks and progress', () => {
     expect((await import('./lib/taskMedia.ts')).sweepMedia()).toBe(1)
     expect(readdirSync(dir)).toEqual([`${clip.id}.mp4`])
     // Deleting the project deletes its tasks and their files.
-    await req('DELETE', `/api/projects/${p.id}`)
+    await req('DELETE', `/api/tasks/${t.id}`)
     expect((await import('./lib/taskMedia.ts')).sweepMedia()).toBe(1)
     expect(readdirSync(dir)).toEqual([])
     expect((await app.request(`/api/tasks/media/${clip.id}`)).status).toBe(404)
@@ -204,7 +203,7 @@ describe('digital activity', () => {
   it('shows visits that look the same within a minute once', async () => {
     const { collapseRepeats } = await import('./lib/digital/chrome.ts')
     const t = Date.parse('2026-10-22T20:57:00Z')
-    const v = (id: number, at: number, title: string, url: string): WebVisitDTO => ({ id, at, title, url, profile: 'ip/Default', projectId: null })
+    const v = (id: number, at: number, title: string, url: string): WebVisitDTO => ({ id, at, title, url, profile: 'ip/Default', tags: [], area: null })
     const visits = [
       v(1, t + 50_000, 'Library', 'http://localhost:5173/b'),
       v(2, t + 20_000, 'Library', 'http://localhost:5173/a'),
@@ -226,47 +225,77 @@ describe('digital activity', () => {
   })
 })
 
-describe('projects', () => {
-  it('tags items of each kind, and untags them when the project is deleted', async () => {
-    const p = await req<ProjectDTO>('POST', '/api/projects', { title: 'House', color: '#d9a25f' })
-    const ev = await req<EventDTO>('POST', '/api/events', { title: 'Plumber', startAt: local('2026-11-02', 9), endAt: local('2026-11-02', 10), projectId: p.id })
-    expect(ev.projectId).toBe(p.id)
+describe('tags on everything', () => {
+  it('tags items of each kind; renaming and deleting a tag in Logs carries to them', async () => {
+    const ev = await req<EventDTO>('POST', '/api/events', { title: 'Plumber', startAt: local('2026-11-02', 9), endAt: local('2026-11-02', 10), tags: ['Project/House'] })
+    expect(ev.tags).toEqual(['project/house'])
     const occ = (await req<{ occurrences: OccurrenceDTO[] }>('GET', `/api/events/occurrences?from=${local('2026-11-01')}&to=${local('2026-11-03')}`)).occurrences
-    expect(occ.find((o) => o.eventId === ev.id)?.projectId).toBe(p.id)
+    expect(occ.find((o) => o.eventId === ev.id)?.tags).toEqual(['project/house'])
 
     const tx = await req<TransactionDTO>('POST', '/api/finance/transactions', { date: '2026-11-02', amount: -12000, payee: 'Plumber' })
-    expect(tx.projectId).toBeNull()
-    expect(await req('PUT', '/api/projects/assign', { kind: 'transaction', ids: [tx.id], projectId: p.id })).toEqual({ changed: 1 })
-    const txs = (await req<{ transactions: TransactionDTO[] }>('GET', '/api/finance/transactions?from=2026-11-01&to=2026-11-30')).transactions
-    expect(txs.find((t) => t.id === tx.id)?.projectId).toBe(p.id)
+    expect(tx.tags).toEqual([])
+    expect(await req('PUT', '/api/taxonomy/items', { kind: 'transaction', ids: [tx.id], add: ['project/house', 'repairs'] })).toEqual({ changed: 1 })
+    await req('PUT', '/api/taxonomy/items', { kind: 'transaction', ids: [tx.id], remove: ['repairs'] })
+    const txs = async () => (await req<{ transactions: TransactionDTO[] }>('GET', '/api/finance/transactions?from=2026-11-01&to=2026-11-30')).transactions.find((t) => t.id === tx.id)!
+    expect((await txs()).tags).toEqual(['project/house'])
 
-    const msg = await req<MessageDTO>('POST', '/api/comms/messages', { channel: 'call', counterpart: 'Plumber', at: local('2026-11-01', 15), projectId: p.id })
-    expect(msg.projectId).toBe(p.id)
+    const msg = await req<MessageDTO>('POST', '/api/comms/messages', { channel: 'call', counterpart: 'Plumber', at: local('2026-11-01', 15), tags: ['project/house'] })
+    expect(msg.tags).toEqual(['project/house'])
+    await expect(req('PUT', '/api/taxonomy/items', { kind: 'bogus', ids: [], set: [] })).rejects.toThrow('400')
 
-    await expect(req('PUT', '/api/projects/assign', { kind: 'event', ids: [ev.id], projectId: 'nope' })).rejects.toThrow('404')
-    await expect(req('PUT', '/api/projects/assign', { kind: 'bogus', ids: [], projectId: null })).rejects.toThrow('400')
+    // The tag is the Logs' own: it lists what the tabs hold under it.
+    const tagList = async () => (await req<{ tags: { path: string; items: number; color: string | null }[] }>('GET', '/api/logs/tags')).tags
+    expect((await tagList()).find((t) => t.path === 'project/house')).toMatchObject({ items: 3 })
+    const held = await req<{ items: { kind: string; title: string }[]; counts: Record<string, number> }>('GET', '/api/taxonomy/items?tag=project/house')
+    expect(held.counts).toMatchObject({ event: 1, transaction: 1, message: 1 })
+    expect(held.items.map((i) => i.kind).sort()).toEqual(['event', 'message', 'transaction'])
 
-    await req('DELETE', `/api/projects/${p.id}`)
-    expect((await req<{ events: EventDTO[] }>('GET', '/api/events')).events.find((e) => e.id === ev.id)?.projectId).toBeNull()
-    const after = (await req<{ transactions: TransactionDTO[] }>('GET', '/api/finance/transactions?from=2026-11-01&to=2026-11-30')).transactions
-    expect(after.find((t) => t.id === tx.id)?.projectId).toBeNull()
+    // A category, and a colour for the tag.
+    await req('POST', '/api/logs/categories', { name: 'home' })
+    await req('PUT', '/api/taxonomy/items', { kind: 'event', ids: [ev.id], area: 'home' })
+    await req('PATCH', '/api/taxonomy/tags', { tag: 'project/house', color: '#d9a25f' })
+    expect((await req<{ events: EventDTO[] }>('GET', '/api/events')).events.find((e) => e.id === ev.id)).toMatchObject({ area: 'home', tags: ['project/house'] })
+    expect((await tagList()).find((t) => t.path === 'project/house')?.color).toBe('#d9a25f')
+
+    await req('POST', '/api/logs/tags/rename', { from: 'project/house', to: 'project/home' })
+    expect((await txs()).tags).toEqual(['project/home'])
+    await req('POST', '/api/logs/tags/delete', { tag: 'project/home' })
+    expect((await txs()).tags).toEqual([])
+    expect((await req<{ events: EventDTO[] }>('GET', '/api/events')).events.find((e) => e.id === ev.id)?.tags).toEqual([])
+
+    // Deleting something takes its links along.
+    await req('PUT', '/api/taxonomy/items', { kind: 'transaction', ids: [tx.id], set: ['one-off'] })
+    await req('DELETE', `/api/finance/transactions/${tx.id}`)
+    expect((await tagList()).find((t) => t.path === 'one-off')).toBeUndefined()
+  })
+
+  it('tags what a rule matches, what is there and what comes in', async () => {
+    const mk = (payee: string) => req<TransactionDTO>('POST', '/api/finance/transactions', { date: '2026-11-05', amount: -500, payee })
+    const a = await mk('HOME DEPOT #12')
+    await mk('Cafe')
+    const made = await req<{ rule: { id: number }; tagged: number }>('POST', '/api/taxonomy/rules', { kind: 'transaction', field: 'payee', pattern: 'home depot', tag: 'project/house' })
+    expect(made.tagged).toBe(1)
+    const list = async () => (await req<{ transactions: TransactionDTO[] }>('GET', '/api/finance/transactions?from=2026-11-05&to=2026-11-05')).transactions
+    expect((await list()).find((t) => t.id === a.id)?.tags).toEqual(['project/house'])
+    // A statement line that comes in later.
+    const csv = 'Date,Description,Amount\n2026-11-05,Home Depot 99,-20.00\n'
+    await upload('/api/finance/import', 'statement.csv', csv)
+    expect((await list()).filter((t) => t.tags.includes('project/house')).length).toBe(2)
+    await expect(req('POST', '/api/taxonomy/rules', { kind: 'transaction', field: 'nope', pattern: 'x', tag: 'y' })).rejects.toThrow('400')
+    await req('DELETE', `/api/taxonomy/rules/${made.rule.id}`)
+    expect((await req<{ rules: unknown[] }>('GET', '/api/taxonomy/rules')).rules).toEqual([])
   })
 
   it('tags computer activity per 5-minute slot', async () => {
-    const p = await req<ProjectDTO>('POST', '/api/projects', { title: 'Writing' })
-    const q = await req<ProjectDTO>('POST', '/api/projects', { title: 'Admin' })
     // 9:02–9:13 touches the 9:00, 9:05 and 9:10 slots.
-    expect(await req('PUT', '/api/activity/projects', { from: local('2026-11-03', 9, 2), to: local('2026-11-03', 9, 13), projectId: p.id })).toEqual({ slots: 3 })
-    await req('PUT', '/api/activity/projects', { from: local('2026-11-03', 9, 10), to: local('2026-11-03', 9, 20), projectId: q.id })
-    await req('PUT', '/api/activity/projects', { from: local('2026-11-03', 9, 0), to: local('2026-11-03', 9, 5), projectId: null })
-    const slots = (await req<{ slots: { at: number; projectId: string }[] }>('GET', `/api/activity/projects?from=${local('2026-11-03')}&to=${local('2026-11-04')}`)).slots
-    expect(slots).toEqual([
-      { at: local('2026-11-03', 9, 5), projectId: p.id },
-      { at: local('2026-11-03', 9, 10), projectId: q.id },
-      { at: local('2026-11-03', 9, 15), projectId: q.id },
+    expect(await req('PUT', '/api/taxonomy/activity', { from: local('2026-11-03', 9, 2), to: local('2026-11-03', 9, 13), tag: 'writing' })).toEqual({ slots: 3 })
+    await req('PUT', '/api/taxonomy/activity', { from: local('2026-11-03', 9, 10), to: local('2026-11-03', 9, 20), tag: 'admin' })
+    await req('PUT', '/api/taxonomy/activity', { from: local('2026-11-03', 9, 0), to: local('2026-11-03', 9, 5), tag: null })
+    const slots = (await req<{ slots: { at: number; tag: string }[] }>('GET', `/api/taxonomy/activity?from=${local('2026-11-03')}&to=${local('2026-11-04')}`)).slots
+    expect(slots.map((s) => [new Date(s.at).getMinutes(), s.tag])).toEqual([
+      [5, 'writing'],
+      [10, 'admin'],
+      [15, 'admin'],
     ])
-    // Deleting a project drops its slots.
-    await req('DELETE', `/api/projects/${q.id}`)
-    expect((await req<{ slots: unknown[] }>('GET', `/api/activity/projects?from=${local('2026-11-03')}&to=${local('2026-11-04')}`)).slots).toHaveLength(1)
   })
 })

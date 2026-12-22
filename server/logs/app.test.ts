@@ -71,7 +71,7 @@ describe('entries and nodes', () => {
     expect(visible.entries.map((x) => x.id)).not.toContain(e.id)
     const all = await req<{ entries: EntryDTO[] }>('GET', '/api/logs/tags/entries?tag=dev&archived=1')
     expect(all.entries[0]!.id).toBe(e.id) // newest day first
-    expect((await tagList()).find((t) => t.path === 'dev/old')).toEqual({ path: 'dev/old', active: 0, archived: 1 })
+    expect((await tagList()).find((t) => t.path === 'dev/old')).toMatchObject({ path: 'dev/old', active: 0, archived: 1 })
   })
 
   it('counts entries per day for the dashboard, leaving out archived ones', async () => {

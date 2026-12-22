@@ -68,6 +68,10 @@ export interface CategoryInfo {
   /** Unarchived entries filed under it. */
   active: number
   archived: number
+  /** #rrggbb, or null: one of the theme's. */
+  color: string | null
+  /** Rows of the other tabs filed under it. */
+  items: number
 }
 
 /** GET /meta: what entries can be filtered by, with counts. */
@@ -96,6 +100,14 @@ export interface TagInfo {
   /** Unarchived entries tagged with exactly this path. */
   active: number
   archived: number
+  /** Rows of the other tabs (tasks, events, visits…) tagged with exactly this path. */
+  items: number
+  /** #rrggbb, or null: its nearest coloured ancestor's, or one of the theme's. */
+  color: string | null
+  /** Left out of pickers. */
+  hidden: boolean
+  /** Kept though nothing carries it. */
+  pinned: boolean
 }
 
 export interface SearchHit {

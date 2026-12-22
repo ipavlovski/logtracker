@@ -5,6 +5,8 @@ import { newId } from '../../../shared/id.ts'
 import type { AccountDTO, Cadence, CsvMapping, CsvPreview, MonthSummary, ScheduledPaymentDTO, TransactionDTO } from '../../../shared/types.ts'
 import { db } from '../../db/client.ts'
 import { accounts, scheduledPayments, transactions } from '../../db/schema.ts'
+import type { Tagged } from '../../../shared/taxonomy.ts'
+import { applyRulesToNew, dropItems, retag, tagged, taggedOne, tagNew, untagged } from '../taxonomy.ts'
 import { notFound } from '../validate.ts'
 import { readStatement, type StatementLine } from './csv.ts'
 
@@ -12,7 +14,7 @@ import { readStatement, type StatementLine } from './csv.ts'
 // being paid) and scheduled payments (rent, subscriptions…), with a month's totals by category.
 
 type TxRow = typeof transactions.$inferSelect
-const toTx = ({ importHash: _h, createdAt: _c, ...r }: TxRow): TransactionDTO => r
+const toTx = ({ importHash: _h, createdAt: _c, ...r }: TxRow & Tagged): TransactionDTO => r
 
 type ScheduledRow = typeof scheduledPayments.$inferSelect
 const toScheduled = ({ createdAt: _c, ...r }: ScheduledRow): ScheduledPaymentDTO => r
@@ -35,34 +37,41 @@ export function deleteAccount(id: string) {
 // ── transactions ───────────────────────────────────────────────────────────
 
 export function listTransactions(from: string, to: string): TransactionDTO[] {
-  return db
-    .select()
-    .from(transactions)
-    .where(and(gte(transactions.date, from), lte(transactions.date, to)))
-    .orderBy(desc(transactions.date), desc(transactions.createdAt))
-    .all()
-    .map(toTx)
+  return tagged(
+    'transaction',
+    db
+      .select()
+      .from(transactions)
+      .where(and(gte(transactions.date, from), lte(transactions.date, to)))
+      .orderBy(desc(transactions.date), desc(transactions.createdAt))
+      .all(),
+  ).map(toTx)
 }
 
-export type TransactionBody = Omit<TransactionDTO, 'id' | 'source'>
+export type TransactionBody = Omit<TransactionDTO, 'id' | 'source' | 'tags' | 'area'> & Partial<Tagged>
 
 export function createTransaction(b: TransactionBody, source: TransactionDTO['source'] = 'manual'): TransactionDTO {
-  const row = { id: newId(), ...b, source, importHash: null, createdAt: Date.now() }
+  const [cols, tags] = untagged(b)
+  const row = { id: newId(), ...cols, source, importHash: null, createdAt: Date.now() }
   db.insert(transactions).values(row).run()
-  return toTx(row)
+  tagNew('transaction', row.id, tags)
+  return toTx(taggedOne('transaction', row))
 }
 
 const txRow = (id: string) => db.select().from(transactions).where(eq(transactions.id, id)).get() ?? notFound('transaction')
 
 export function updateTransaction(id: string, b: Partial<TransactionBody>): TransactionDTO {
   txRow(id)
-  if (Object.keys(b).length) db.update(transactions).set(b).where(eq(transactions.id, id)).run()
-  return toTx(txRow(id))
+  const [cols, tags] = untagged(b)
+  if (Object.keys(cols).length) db.update(transactions).set(cols).where(eq(transactions.id, id)).run()
+  retag('transaction', id, tags)
+  return toTx(taggedOne('transaction', txRow(id)))
 }
 
 export function deleteTransaction(id: string) {
   txRow(id)
   db.delete(transactions).where(eq(transactions.id, id)).run()
+  dropItems('transaction', [id])
 }
 
 /** Same account, day, amount and description: the same statement line (the nth such line, for genuine repeats). */
@@ -112,6 +121,7 @@ export function importStatement(text: string, accountId: string | null, mapping?
       added++
     })
   })
+  if (added) applyRulesToNew('transaction')
   return { added, duplicates: r.lines.length - added, skipped: r.skipped }
 }
 
@@ -187,7 +197,7 @@ export function nextDueAfter(date: string, cadence: Cadence): string {
 export function markPaid(id: string, date = today()): { transaction: TransactionDTO; scheduled: ScheduledPaymentDTO } {
   const s = scheduledRow(id)
   const transaction = db.transaction(() => {
-    const tx = createTransaction({ accountId: s.accountId, date, amount: s.amount, payee: s.payee, category: s.category, notes: '', projectId: null }, 'scheduled')
+    const tx = createTransaction({ accountId: s.accountId, date, amount: s.amount, payee: s.payee, category: s.category, notes: '' }, 'scheduled')
     db.update(scheduledPayments).set({ nextDue: nextDueAfter(s.nextDue, s.cadence) }).where(eq(scheduledPayments.id, id)).run()
     return tx
   })

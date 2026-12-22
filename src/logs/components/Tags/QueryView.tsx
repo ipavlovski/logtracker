@@ -19,6 +19,7 @@ import { gridItems, ImageGrid } from '../ImageGrid/ImageGrid.tsx'
 import { Markdown, mark } from '../Markdown/Markdown.tsx'
 import { SourceLine, SourceTitle } from '../Source/Source.tsx'
 import { TagChip } from '../TagChip/TagChip.tsx'
+import { Elsewhere } from './Elsewhere.tsx'
 import { startTagOp } from './tagOps.ts'
 import styles from './Tags.module.css'
 
@@ -273,6 +274,7 @@ export function QueryView({ tabKey, query, find }: { tabKey: string; query: Quer
             })}
           </section>
         ))}
+      {tag && !q && <Elsewhere tag={tag} sub={includeSub} />}
     </div>
   )
 }

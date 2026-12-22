@@ -3,9 +3,8 @@ import { formatJournalDate, today } from '../../../shared/dates.ts'
 import type { AccountDTO, Cadence, CsvPreview, ScheduledPaymentDTO, TransactionDTO } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
 import { useFetch } from '../../hooks/useFetch.ts'
-import { assignProject, useProjects } from '../../state/projects.ts'
 import { inform, notify } from '../../state/ui.ts'
-import { ProjectLabel, ProjectSelect, ProjectTag } from '../Projects/ProjectTag.tsx'
+import { TagCell, TagLabel, TagsField } from '../Taxonomy/Taxonomy.tsx'
 import { Modal, ModalActions } from '../Modal/Modal.tsx'
 import tab from '../Tab/Tab.module.css'
 import { money, useCurrency } from '../../state/locale.ts'
@@ -14,7 +13,7 @@ import styles from './Finance.module.css'
 // The Finance tab: a month of transactions with its totals by category, expenses logged by hand, bank statements
 // imported from CSV (with a preview, and lines imported before left out), and scheduled payments, which log a
 // transaction and move to their next due date when marked paid. Amounts are cents; negative is money out. Transactions
-// can be tagged with a project; the month's spending is also totalled per project.
+// can be tagged; the month's spending is also totalled per tag.
 
 const CADENCES: Cadence[] = ['weekly', 'monthly', 'quarterly', 'yearly']
 
@@ -78,7 +77,7 @@ export function Finance() {
                   <th>Date</th>
                   <th>Payee</th>
                   <th>Category</th>
-                  <th>Project</th>
+                  <th>Tags</th>
                   <th className={tab.num}>Amount</th>
                   <th />
                 </tr>
@@ -116,7 +115,7 @@ export function Finance() {
               </>
             )}
           </section>
-          <ByProject transactions={txs.data?.transactions ?? []} />
+          <ByTag transactions={txs.data?.transactions ?? []} />
           <Scheduled list={scheduled.data?.scheduled ?? []} accounts={accountList} onChanged={reload} />
           <Accounts list={accountList} onChanged={reload} />
         </div>
@@ -133,11 +132,11 @@ function ExpenseForm({ accounts, onAdded }: { accounts: AccountDTO[]; onAdded: (
   const [amount, setAmount] = useState('')
   const [income, setIncome] = useState(false)
   const [accountId, setAccountId] = useState('')
-  const [projectId, setProjectId] = useState<string | null>(null)
+  const [tags, setTags] = useState<string[]>([])
   const add = () => {
     const cents = toCents(amount)
     if (cents == null) return notify('The amount isn’t a number')
-    unwrap(api.finance.transactions.$post({ json: { date, payee, category, amount: income ? Math.abs(cents) : -Math.abs(cents), accountId: accountId || null, projectId } })).then(() => {
+    unwrap(api.finance.transactions.$post({ json: { date, payee, category, amount: income ? Math.abs(cents) : -Math.abs(cents), accountId: accountId || null, tags } })).then(() => {
       setPayee('')
       setAmount('')
       onAdded()
@@ -175,8 +174,8 @@ function ExpenseForm({ accounts, onAdded }: { accounts: AccountDTO[]; onAdded: (
         </label>
       )}
       <label>
-        Project
-        <ProjectSelect value={projectId} onChange={setProjectId} none="—" />
+        Tags
+        <TagsField tags={tags} onTags={setTags} />
       </label>
       <button className={income ? tab.on : ''} onClick={() => setIncome((v) => !v)} title="Money in rather than out">
         income
@@ -202,7 +201,7 @@ function TxRow({ tx, onChanged }: { tx: TransactionDTO; onChanged: () => void })
         <input className={styles.cat} value={category} onChange={(e) => setCategory(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} placeholder="—" />
       </td>
       <td>
-        <ProjectTag value={tx.projectId} onChange={(id) => assignProject('transaction', [tx.id], id).then(onChanged, fail)} />
+        <TagCell kind="transaction" id={tx.id} tags={tx.tags} area={tx.area} onChanged={onChanged} />
       </td>
       <td className={`${tab.num} ${tx.amount < 0 ? tab.neg : tab.pos}`}>{money(tx.amount)}</td>
       <td className={tab.row}>
@@ -214,28 +213,28 @@ function TxRow({ tx, onChanged }: { tx: TransactionDTO; onChanged: () => void })
   )
 }
 
-/** The month's money out and in per project (shown once something is tagged). */
-function ByProject({ transactions }: { transactions: TransactionDTO[] }) {
-  const projects = useProjects()
+/** The month's money out and in per tag, a transaction under each of its tags (shown once something is tagged). */
+function ByTag({ transactions }: { transactions: TransactionDTO[] }) {
   const rows = useMemo(() => {
     const m = new Map<string | null, { out: number; in: number }>()
-    for (const t of transactions) {
-      const r = m.get(t.projectId) ?? { out: 0, in: 0 }
-      if (t.amount < 0) r.out -= t.amount
-      else r.in += t.amount
-      m.set(t.projectId, r)
-    }
+    for (const t of transactions)
+      for (const tag of t.tags.length ? t.tags : [null]) {
+        const r = m.get(tag) ?? { out: 0, in: 0 }
+        if (t.amount < 0) r.out -= t.amount
+        else r.in += t.amount
+        m.set(tag, r)
+      }
     return [...m].sort(([a, x], [b, y]) => Number(a === null) - Number(b === null) || y.out - x.out)
   }, [transactions])
   if (!rows.some(([id]) => id)) return null
   return (
     <section className={tab.card}>
-      <h3>By project</h3>
+      <h3>By tag</h3>
       <ul className={styles.scheduled}>
         {rows.map(([id, r]) => (
           <li key={id ?? 'none'}>
             <span className={styles.payee}>
-              <ProjectLabel project={projects.find((p) => p.id === id)} list={projects} />
+              <TagLabel tag={id} />
             </span>
             {r.in > 0 && <span className={tab.pos}>{money(r.in)}</span>}
             <b className={tab.neg}>{money(-r.out)}</b>
