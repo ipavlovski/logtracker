@@ -37,7 +37,10 @@ function Picker() {
   // The highlighted theme is tried on right away; closing without choosing puts the chosen one back.
   useEffect(() => previewTheme(row?.id ?? null), [row?.id])
   useEffect(() => () => previewTheme(null), [])
-  useEffect(() => list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }), [row?.id])
+  // In braces: scrollIntoView returns a promise in newer Chromium, and an effect may only return its cleanup.
+  useEffect(() => {
+    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [row?.id])
 
   const close = () => openThemes(false)
   const keep = (id: string) => {

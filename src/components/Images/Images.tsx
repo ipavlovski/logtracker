@@ -115,7 +115,9 @@ function Canvas({ board, active, history, onCount }: { board: BoardDTO; active: 
   const stage = useRef<HTMLDivElement>(null)
   const { data, error } = useFetch(`board|${board.id}`, (signal) => unwrap(api.boards[':id'].$get({ param: { id: board.id } }, { init: { signal } })))
   const [items, setItems] = useState<BoardItemDTO[]>([])
-  useEffect(() => data && setItems(data.items), [data])
+  useEffect(() => {
+    if (data) setItems(data.items)
+  }, [data])
   const [sel, setSel] = useState<Set<string>>(new Set())
   // After an undo or redo, what was selected may be gone.
   useEffect(() => setSel(new Set()), [history])

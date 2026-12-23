@@ -68,7 +68,7 @@ function Box() {
 
   const commands = useMemo<Row[]>(
     () => [
-      ...TABS.map((t, i) => ({ key: `tab:${t}`, title: `Go to ${TAB_TITLES[t]}`, note: `Ctrl+${(i + 1) % 10}`, run: () => openTab(t) })),
+      ...TABS.map((t, i) => ({ key: `tab:${t}`, title: `Go to ${TAB_TITLES[t]}`, note: `Ctrl+${i}`, run: () => openTab(t) })),
       { key: 'settings', title: 'Settings', note: 'Ctrl+,', run: () => openSettings(true) },
       { key: 'themes', title: 'Change the theme…', note: 'Ctrl+Shift+T', run: () => openThemes(true) },
       { key: 'shortcuts', title: 'Keyboard shortcuts', note: 'Ctrl+/', run: () => openShortcuts(true) },
@@ -96,7 +96,10 @@ function Box() {
   }, [q, asked, commands, search.data])
   const row = rows[Math.min(at, rows.length - 1)]
   const list = useRef<HTMLUListElement>(null)
-  useEffect(() => list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }), [row?.key])
+  // In braces: scrollIntoView returns a promise in newer Chromium, and an effect may only return its cleanup.
+  useEffect(() => {
+    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [row?.key])
   const run = (r: Row) => {
     close()
     r.run()
