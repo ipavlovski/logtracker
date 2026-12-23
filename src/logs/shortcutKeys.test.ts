@@ -4,7 +4,7 @@ import { clashes, comboId, formatCombo, parseCombo, parseShortcuts, shortcutApps
 
 const entry = (id: string, tags: string[], nodes: string[]): EntryDTO => ({
   id,
-  category: null,
+  category: null, project: null,
   source: null,
   date: '2026-09-30',
   title: `title ${id}`,

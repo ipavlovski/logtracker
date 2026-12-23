@@ -247,11 +247,6 @@ export function QueryView({ tabKey, query, find }: { tabKey: string; query: Quer
                   <div className={styles.entryHead}>
                     <div className={styles.entryMain}>
                       <div className={styles.entryTitle} title={entry.title || undefined}>
-                        {entry.category && (
-                          <button className={styles.entryCategory} style={categoryStyle(entry.category)} title={byCategory ? `Only the ones filed under ${categoryLabel(entry.category)} (Ctrl+click: everything filed under it)` : `Everything filed under ${categoryLabel(entry.category)}`} onClick={(e) => (byCategory && !(e.ctrlKey || e.metaKey) ? setTabQuery(tabKey, { ...base, category: entry.category! }) : openQuery({ category: entry.category! }, { newTab: e.ctrlKey || e.metaKey }))}>
-                            {categoryLabel(entry.category)}
-                          </button>
-                        )}
                         {entry.source ? (
                           <SourceTitle source={entry.source}>{entry.title ? mark(entry.title, q) : entry.source.url}</SourceTitle>
                         ) : entry.title ? (
@@ -262,6 +257,16 @@ export function QueryView({ tabKey, query, find }: { tabKey: string; query: Quer
                       </div>
                       {entry.source && <SourceLine source={entry.source} createdAt={entry.createdAt} />}
                       <div className={styles.entryTags}>
+                        {entry.category && (
+                          <button className={styles.entryCategory} style={categoryStyle(entry.category)} title={byCategory ? `Only the ones filed under ${categoryLabel(entry.category)} (Ctrl+click: everything filed under it)` : `Everything filed under ${categoryLabel(entry.category)}`} onClick={(e) => (byCategory && !(e.ctrlKey || e.metaKey) ? setTabQuery(tabKey, { ...base, category: entry.category! }) : openQuery({ category: entry.category! }, { newTab: e.ctrlKey || e.metaKey }))}>
+                            {categoryLabel(entry.category)}
+                          </button>
+                        )}
+                        {entry.project && (
+                          <button className={styles.entryProject} title={`Everything of the project ${entry.project} (Ctrl+click: in a new tab)`} onClick={(e) => (e.stopPropagation(), openQuery({ project: entry.project! }, { newTab: e.ctrlKey || e.metaKey }))}>
+                            {entry.project}
+                          </button>
+                        )}
                         {entry.tags.map((t) => (
                           <TagChip key={t} tag={t} />
                         ))}
@@ -336,6 +341,7 @@ function Facets({ tabKey, query, withoutCategory }: { tabKey: string; query: Que
   const facets: { label: string; without: Query }[] = [
     ...(query.category && !withoutCategory ? [{ label: categoryLabel(query.category), without: { ...query, category: undefined } }] : []),
     ...(query.uncategorized && !withoutCategory ? [{ label: 'uncategorized', without: { ...query, uncategorized: undefined } }] : []),
+    ...(query.project ? [{ label: query.project, without: { ...query, project: undefined } }] : []),
     ...(query.tags ?? []).map((t) => ({ label: `#${t}`, without: { ...query, tags: query.tags!.filter((x) => x !== t) } })),
     ...(query.untagged ? [{ label: 'untagged', without: { ...query, untagged: undefined } }] : []),
   ]

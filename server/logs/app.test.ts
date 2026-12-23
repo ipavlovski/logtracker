@@ -188,6 +188,25 @@ describe('images', () => {
 })
 
 describe('categories and tags', () => {
+  it("keeps an entry's project, one spelling per project", async () => {
+    const D = '2026-07-03'
+    const a = await req<EntryDTO>('POST', '/api/logs/entries', { date: D, title: 'Views', project: '  Content   Catalog ' })
+    expect(a.project).toBe('Content Catalog')
+    // Typed in another case: the project as it is spelled already.
+    const b = await req<EntryDTO>('POST', '/api/logs/entries', { date: D, title: 'Search', project: 'content catalog' })
+    expect(b.project).toBe('Content Catalog')
+    const c = await req<EntryDTO>('POST', '/api/logs/entries', { date: D, title: 'Else' })
+    expect(c.project).toBeNull()
+    expect((await req<{ projects: unknown[] }>('GET', '/api/logs/projects')).projects).toContainEqual({ name: 'Content Catalog', active: 2, archived: 0 })
+    const found = await req<{ entries: EntryDTO[] }>('GET', '/api/logs/entries?project=CONTENT%20catalog')
+    expect(found.entries.map((e) => e.id).sort()).toEqual([a.id, b.id].sort())
+    // Changed, then cleared (null or empty); other fields leave it alone.
+    expect((await req<EntryDTO>('PATCH', `/api/logs/entries/${b.id}`, { project: 'Shed' })).project).toBe('Shed')
+    expect((await req<EntryDTO>('PATCH', `/api/logs/entries/${b.id}`, { title: 'Roof' })).project).toBe('Shed')
+    expect((await req<EntryDTO>('PATCH', `/api/logs/entries/${b.id}`, { project: '' })).project).toBeNull()
+    expect((await req<EntryDTO>('PATCH', `/api/logs/entries/${a.id}`, { project: null })).project).toBeNull()
+  })
+
   it("stores an entry's tags without its category, however they get there", async () => {
     const D = '2026-07-01'
     const e = await req<EntryDTO>('POST', '/api/logs/entries', { date: D, title: 'Filed', category: 'dev', tags: ['dev', 'dev/react', 'shop'] })

@@ -1,7 +1,7 @@
 import path from 'node:path'
-import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, sql, type SQL } from 'drizzle-orm'
 import { handlerFor, hostOf } from '../../../shared/logs/handlers.ts'
-import type { CategoryInfo, EntryDTO, EntrySource, ImageDTO, NodeDTO } from '../../../shared/logs/types.ts'
+import type { CategoryInfo, EntryDTO, ProjectInfo, EntrySource, ImageDTO, NodeDTO } from '../../../shared/logs/types.ts'
 import { isUnder, normalizeTag, TAG_SEP, withoutCategory } from '../../../shared/logs/tags.ts'
 import { db } from '../../db/logs/client.ts'
 import { categories, entries, entryTags, images, itemCategories, itemTags, nodes, tagRules, tags } from '../../db/logs/content-schema.ts'
@@ -98,6 +98,7 @@ export function loadEntries(ids: string[]): EntryDTO[] {
       {
         id: e.id,
         category: e.category,
+        project: e.project,
         date: e.date,
         title: e.title,
         position: e.position,
@@ -228,6 +229,34 @@ function datesForCategory(name: string): string[] {
     .where(eq(entries.category, name))
     .all()
     .map((r) => r.date)
+}
+
+// ── projects ───────────────────────────────────────────────────────────────
+
+/** The projects entries carry, by name, with how many entries each has. */
+export function listProjects(): ProjectInfo[] {
+  return db
+    .select({
+      name: sql<string>`${entries.project}`,
+      active: sql<number>`coalesce(sum(${entries.archived} = 0), 0)`,
+      archived: sql<number>`coalesce(sum(${entries.archived} = 1), 0)`,
+    })
+    .from(entries)
+    .where(isNotNull(entries.project))
+    .groupBy(entries.project)
+    .orderBy(sql`${entries.project} collate nocase`)
+    .all()
+}
+
+/**
+ * A project's name as stored: trimmed, on one line, single spaces; null for none. A name that differs from a
+ * project's only by case is that project, spelled as it already is.
+ */
+export function projectName(raw: string | null | undefined): string | null {
+  const name = (raw ?? '').replace(/\s+/g, ' ').trim()
+  if (!name) return null
+  const known = db.select({ project: entries.project }).from(entries).where(sql`${entries.project} = ${name} collate nocase`).limit(1).get()
+  return known?.project ?? name
 }
 
 // ── tags ───────────────────────────────────────────────────────────────────

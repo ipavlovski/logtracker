@@ -1,12 +1,14 @@
 import type { PaneId } from './panes.ts'
 import { createStore, persistedStore } from '../../state/store.ts'
 
-export type SpotlightMode = 'tags' | 'search'
+/** What the spotlight looks through: tags, projects, the text of entries and notes, or all three. */
+export type SpotlightMode = 'tags' | 'projects' | 'search' | 'all'
 export type SettingsSection = 'general' | 'journal' | PaneId
 
 export interface NewEntryDefaults {
   date: string
   category?: string | null
+  project?: string | null
   tags: string[]
   afterEntryId?: string
   title?: string
@@ -15,7 +17,7 @@ export interface NewEntryDefaults {
   filing?: boolean
   /** With `filing`: the text taken from the notes of `date`, so that undoing the entry can put it back. */
   filed?: { date: string; text: string }
-  onCreated?: (made: { category: string | null; tags: string[] }) => void
+  onCreated?: (made: { category: string | null; project: string | null; tags: string[] }) => void
 }
 
 interface UiState {

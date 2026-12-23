@@ -1,7 +1,7 @@
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type { CaptureFields } from '../../../shared/logs/types.ts'
 
-// content.db: the notes. Every item is an entry, on a day, with one category, any number of tags and its child
+// content.db: the notes. Every item is an entry, on a day, with one category, one project, any number of tags and its child
 // nodes, which hold its content (text, images, gifs and videos). An entry captured from a page with the Chrome
 // extension (extension/, server/lib/captures.ts) also has the page's url and what its handler read from it.
 // (Bookmarks and the image board became plain entries in 0018_entries_only; videos and AI chats moved out to
@@ -20,6 +20,7 @@ export const entries = sqliteTable(
   {
     id: text('id').primaryKey(),
     category: text('category').references(() => categories.name, { onUpdate: 'cascade', onDelete: 'set null' }),
+    project: text('project'), // what it is part of, by name as typed (at most one); free-form, unlike the categories
     date: text('date').notNull(), // YYYY-MM-DD journal day
     title: text('title').notNull().default(''),
     position: real('position').notNull(), // fractional order within the day, so inserts never renumber neighbours
@@ -34,7 +35,7 @@ export const entries = sqliteTable(
     createdAt: integer('created_at').notNull(), // epoch ms
     updatedAt: integer('updated_at').notNull(),
   },
-  (t) => [index('entries_date_idx').on(t.date, t.position), index('entries_category_idx').on(t.category), uniqueIndex('entries_link_key_idx').on(t.linkKey)],
+  (t) => [index('entries_date_idx').on(t.date, t.position), index('entries_category_idx').on(t.category), index('entries_project_idx').on(t.project), uniqueIndex('entries_link_key_idx').on(t.linkKey)],
 )
 
 export const nodes = sqliteTable(

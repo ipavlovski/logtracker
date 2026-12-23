@@ -12,7 +12,7 @@ import { panesStore, PANES } from './state/panes.ts'
 import { useStore } from '../state/store.ts'
 import { useTabActive } from '../state/tabActive.ts'
 import { watchServerChanges } from './state/bus.ts'
-import { openSettings, openSpotlight, prefsStore, toggleHelp, toggleImageMode, uiStore } from './state/ui.ts'
+import { openSettings, prefsStore, toggleHelp, toggleImageMode, uiStore } from './state/ui.ts'
 import styles from './Logs.module.css'
 
 // The Logs tab (logcadence, merged in): the canvas and tags panes, their tab bars right under the app's top bar, which
@@ -59,30 +59,15 @@ export function Logs() {
   )
 }
 
-/** The logs' part of the app's top bar (App.tsx shows it while the Logs tab is open): search in the space the tabs
- *  leave, then image mode, the shortcut list and the Logs settings, next to the app's own Settings. */
+/** The logs' part of the app's top bar (App.tsx shows it while the Logs tab is open): image mode, the shortcut list
+ *  and the Logs settings, next to the app's own Settings. Search has no button: Ctrl+Shift+K for everything, Ctrl+K for tags, Ctrl+P for projects. */
 export function LogsTools() {
   return (
     <div className={styles.tools}>
-      <SearchBox />
       <ImageModeButton />
       <HelpButton />
       <SettingsButton />
     </div>
-  )
-}
-
-/** Looks like a search field; opens the search spotlight, where the typing happens. */
-function SearchBox() {
-  return (
-    <button className={styles.search} onClick={() => openSpotlight('search')} title="Search everything (Ctrl+Shift+F)">
-      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-        <circle cx="11" cy="11" r="7" />
-        <path d="m20 20-3.5-3.5" />
-      </svg>
-      <span className={styles.searchText}>Search entries and notes…</span>
-      <kbd>{formatCombo('mod+shift+f')}</kbd>
-    </button>
   )
 }
 
@@ -143,7 +128,7 @@ function Help() {
           ))}
         </section>
       ))}
-      <p className={styles.helpNote}>These work while the Logs tab is open. Ctrl+1…9 switch the app's tabs, Ctrl+, opens its Settings and Ctrl+/ lists its shortcuts. Browsers reserve Ctrl+W / Ctrl+N / Ctrl+T / Ctrl+Tab; use the Alt variants on the web where there are some.</p>
+      <p className={styles.helpNote}>These work while the Logs tab is open. Ctrl+1…9 switch the app's tabs (Ctrl+0 or Ctrl+Space: the Dashboard), Ctrl+, opens its Settings and Ctrl+/ lists its shortcuts. Browsers reserve Ctrl+W / Ctrl+N / Ctrl+T / Ctrl+Tab; use the Alt variants on the web where there are some.</p>
     </Modal>
   )
 }

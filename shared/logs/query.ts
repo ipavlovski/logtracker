@@ -1,12 +1,14 @@
 import { normalizeTag } from './tags.ts'
 
 // What a tags pane tab shows: entries narrowed by any of their metadata. Written into the tab's key (and GET
-// /entries' query string) as URL parameters: "category=build&tag=dev/react".
+// /entries' query string) as URL parameters: "category=build&project=Workshop&tag=dev/react".
 
 export interface Query {
   category?: string
   /** Only entries without a category. */
   uncategorized?: boolean
+  /** Entries of this project. */
+  project?: string
   /** Entries with every one of them (and their subtrees). */
   tags?: string[]
   /** Only entries without tags. */
@@ -18,6 +20,7 @@ export function queryToString(q: Query): string {
   const p = new URLSearchParams()
   if (q.category) p.set('category', q.category)
   if (q.uncategorized) p.set('uncategorized', '1')
+  if (q.project) p.set('project', q.project)
   for (const t of q.tags ?? []) p.append('tag', t)
   if (q.untagged) p.set('untagged', '1')
   return p.toString()
@@ -33,6 +36,8 @@ export function parseQuery(s: string): Query {
   const category = p.get('category')?.trim()
   if (category) q.category = category
   else if (p.get('uncategorized') === '1') q.uncategorized = true
+  const project = p.get('project')?.replace(/\s+/g, ' ').trim()
+  if (project) q.project = project
   const typeTags = p.getAll('type').flatMap((t) => TYPE_TAGS[t] ?? [])
   const tags = [...new Set([...p.getAll('tag'), ...typeTags].map(normalizeTag).filter(Boolean))]
   if (tags.length) q.tags = tags
@@ -49,6 +54,7 @@ export const isEmptyQuery = (q: Query) => queryToString(q) === ''
 export function queryLabel(q: Query): string {
   const parts = [
     ...(q.category ? [q.category.charAt(0).toUpperCase() + q.category.slice(1)] : q.uncategorized ? ['uncategorized'] : []),
+    ...(q.project ? [q.project] : []),
     ...(q.tags ?? []).map((t) => `#${t}`),
     ...(q.untagged ? ['untagged'] : []),
   ]

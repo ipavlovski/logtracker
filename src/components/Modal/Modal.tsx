@@ -15,10 +15,19 @@ interface Props {
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'
 
+/** The dialogs open, in the order they opened: Escape closes only the last (a question asked over another dialog). */
+const stack: object[] = []
+
 export function Modal({ title, onClose, children, spotlight, large, className }: Props) {
+  const me = useRef({})
+  useEffect(() => {
+    const token = me.current
+    stack.push(token)
+    return () => void stack.splice(stack.indexOf(token), 1)
+  }, [])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && stack.at(-1) === me.current) {
         e.stopPropagation()
         onClose()
       }

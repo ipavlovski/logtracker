@@ -3,6 +3,7 @@ import { allTagPaths, normalizeTag, TAG_SEP } from '../../../../shared/logs/tags
 import { openTag } from '../../state/panes.ts'
 import { useAllTags } from '../../state/tags.ts'
 import { suggestTags, tagQuery, type TagSuggestion } from '../../tagSearch.ts'
+import { ConfirmNew } from '../ConfirmNew/ConfirmNew.tsx'
 import styles from './TagInput.module.css'
 
 interface Props {
@@ -23,7 +24,7 @@ interface Props {
 }
 
 /** Tag chips + an input with autocomplete, a level at a time: Tab (or → at the end) completes the next segment of the
- *  path, Enter adds the tag. */
+ *  path, Enter adds the tag. A tag that doesn't exist yet is asked about first (ConfirmNew). */
 export function TagInput({ value, onChange, placeholder = 'add tag…', autoFocus, single, onSubmit, onKeyDown, onFocus, className, paths: ownPaths, onOpen = openTag }: Props) {
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
@@ -41,13 +42,20 @@ export function TagInput({ value, onChange, placeholder = 'add tag…', autoFocu
   // The rest of the top suggestion, shown faint after the caret (when the typed text lines up with it as is).
   const ghost = top && query && query === text && completion(top).startsWith(query) ? completion(top).slice(query.length) : ''
 
+  // A new tag's path, waiting for a yes, and the text it was typed as (a no puts it back, to be corrected).
+  const [asking, setAsking] = useState<{ tag: string; typed: string } | null>(null)
+  const known = useMemo(() => new Set([...journalPaths, ...(ownPaths ?? [])]), [journalPaths, ownPaths])
+  const put = (t: string) => {
+    if (single) onChange([t])
+    else if (!value.includes(t)) onChange([...value, t])
+  }
   const add = (raw: string) => {
     const t = normalizeTag(raw)
     setText('')
     setSel(-1)
     if (!t) return
-    if (single) onChange([t])
-    else if (!value.includes(t)) onChange([...value, t])
+    if (known.has(t) || value.includes(t)) put(t)
+    else setAsking({ tag: t, typed: raw })
   }
   const remove = (t: string) => onChange(value.filter((x) => x !== t))
   const chipTitle = (t: string) => (single ? t : `${t} · click to open`)
@@ -161,6 +169,22 @@ export function TagInput({ value, onChange, placeholder = 'add tag…', autoFocu
             </ul>
           )}
         </span>
+      )}
+      {asking && (
+        <ConfirmNew
+          kind="tag"
+          name={asking.tag}
+          onYes={() => {
+            setAsking(null)
+            put(asking.tag)
+          }}
+          onNo={() => {
+            setAsking(null)
+            setText(asking.typed)
+            // After the dialog has given the focus back to wherever it was.
+            requestAnimationFrame(() => inputRef.current?.focus())
+          }}
+        />
       )}
     </div>
   )

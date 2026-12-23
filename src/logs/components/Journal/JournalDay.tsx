@@ -74,7 +74,7 @@ export function JournalDay({ date, find }: Props) {
   useEffect(() => {
     const c = journalStore.get().cursor
     const e = c?.date === date ? entries?.find((x) => x.id === c.entryId) : undefined
-    if (e) setCursor({ date, entryId: e.id, category: e.category, tags: e.tags })
+    if (e) setCursor({ date, entryId: e.id, category: e.category, project: e.project, tags: e.tags })
   }, [entries, date])
 
   // Reveal requests: a new entry to type into, or an item to scroll to (from the tags pane / search).
@@ -189,7 +189,7 @@ export function JournalDay({ date, find }: Props) {
       },
       touch(entryId) {
         const e = entriesRef.current?.find((x) => x.id === entryId)
-        if (e) setCursor({ date, entryId, category: e.category, tags: e.tags })
+        if (e) setCursor({ date, entryId, category: e.category, project: e.project, tags: e.tags })
       },
       toggleFold: (entryId) => fold([entryId], !foldStore.get().folded.includes(entryId)),
     }),

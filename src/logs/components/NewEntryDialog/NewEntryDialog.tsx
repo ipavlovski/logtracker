@@ -5,6 +5,9 @@ import { useStore } from '../../../state/store.ts'
 import { openNewEntry, uiStore, type NewEntryDefaults } from '../../state/ui.ts'
 import { AutoTextarea } from '../AutoTextarea/AutoTextarea.tsx'
 import { CategoryPicker } from '../CategoryPicker/CategoryPicker.tsx'
+import { ConfirmNew } from '../ConfirmNew/ConfirmNew.tsx'
+import { cleanProject, isNewProject, ProjectInput } from '../ProjectInput/ProjectInput.tsx'
+import { useProjects } from '../../state/projects.ts'
 import { Modal, ModalActions } from '../../../components/Modal/Modal.tsx'
 import { TagInput } from '../TagInput/TagInput.tsx'
 import styles from './NewEntryDialog.module.css'
@@ -15,23 +18,31 @@ export function NewEntryDialog() {
 }
 
 /**
- * Ctrl+Shift+N: new entry with date, title, category and tags (pre-filled from the cursor) and first note.
- * Ctrl+Shift+E in a day's notes: the same for the text being filed, which leaves the notes once the entry exists.
+ * Ctrl+Shift+N: new entry with date, title, category, project and tags (pre-filled from the cursor) and first note.
+ * Ctrl+Shift+E in a day's notes (or Ctrl+Enter with text selected): the same for the text being filed, which leaves the notes once the entry exists.
  */
 function Dialog({ defaults }: { defaults: NewEntryDefaults }) {
   const [date, setDate] = useState(defaults.date)
   const [title, setTitle] = useState(defaults.title ?? '')
   const [category, setCategory] = useState(defaults.category ?? null)
+  const [project, setProject] = useState(defaults.project ?? null)
   const [tags, setTags] = useState(defaults.tags)
   const [content, setContent] = useState(defaults.content ?? '')
   const close = () => openNewEntry(null)
 
-  const submit = () => {
+  const projects = useProjects()
+  // A project no entry has yet is asked about before the entry is made.
+  const [asking, setAsking] = useState<string | null>(null)
+
+  const submit = (sure = false) => {
     if (!isIsoDate(date)) return
+    const name = cleanProject(project)
+    if (name && !sure && isNewProject(projects, name)) return setAsking(name)
     close()
     void createEntry({
       date,
       category,
+      project,
       tags,
       title: title.trim(),
       content,
@@ -39,7 +50,7 @@ function Dialog({ defaults }: { defaults: NewEntryDefaults }) {
       filed: defaults.filed,
       // Filing goes on in the notes: the new entry is only shown.
       focus: defaults.filing ? 'flash' : 'node',
-    }).then((entry) => entry && defaults.onCreated?.({ category: entry.category, tags: entry.tags }))
+    }).then((entry) => entry && defaults.onCreated?.({ category: entry.category, project: entry.project, tags: entry.tags }))
   }
 
   return (
@@ -65,10 +76,18 @@ function Dialog({ defaults }: { defaults: NewEntryDefaults }) {
           <span>Title</span>
           <input value={title} autoFocus onChange={(e) => setTitle(e.target.value)} placeholder="What is this about?" />
         </label>
-        <div className={styles.field}>
-          <span>Category</span>
-          <div>
-            <CategoryPicker value={category} onChange={setCategory} />
+        <div className={styles.row}>
+          <div className={styles.field}>
+            <span>Category</span>
+            <div>
+              <CategoryPicker value={category} onChange={setCategory} />
+            </div>
+          </div>
+          <div className={`${styles.field} ${styles.grow}`}>
+            <span>Project</span>
+            <div>
+              <ProjectInput value={project} onChange={setProject} placeholder="none" live />
+            </div>
           </div>
         </div>
         <div className={styles.field}>
@@ -91,6 +110,7 @@ function Dialog({ defaults }: { defaults: NewEntryDefaults }) {
           </button>
         </ModalActions>
       </form>
+      {asking && <ConfirmNew kind="project" name={asking} onYes={() => submit(true)} onNo={() => setAsking(null)} />}
     </Modal>
   )
 }

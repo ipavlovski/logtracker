@@ -117,4 +117,19 @@ export function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]) {
   prefsStore.set((s) => ({ ...s, [key]: value }))
 }
 
-export const openTab = (tab: TabId) => setPref('tab', tab)
+/** The tab the Dashboard was opened from (however it was), to go back to. */
+let beforeDashboard: TabId = 'logs'
+
+export function openTab(tab: TabId) {
+  const from = prefsStore.get().tab
+  if (tab === 'dashboard' && from !== 'dashboard') beforeDashboard = from
+  setPref('tab', tab)
+}
+
+/** A tab's digit: Ctrl+1…9 for the nine tabs in their order, Ctrl+0 for the Dashboard. */
+export const tabDigit = (tab: TabId) => TABS.indexOf(tab)
+
+/** Ctrl+Space: to the Dashboard, and from it back to the tab that was open. */
+export function toggleDashboard() {
+  openTab(prefsStore.get().tab === 'dashboard' ? beforeDashboard : 'dashboard')
+}

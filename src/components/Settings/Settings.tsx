@@ -105,7 +105,7 @@ function SettingsWindow() {
             </Row>
           </Group>
           <Group title="Keyboard">
-            <p className={styles.note}>Ctrl+1 … Ctrl+9 and Ctrl+0 switch tabs; Ctrl+, opens Settings; Ctrl+/ lists every shortcut.</p>
+            <p className={styles.note}>Ctrl+1 … Ctrl+9 switch tabs; Ctrl+0 is the Dashboard, Ctrl+Space goes to it and back; Ctrl+, opens Settings; Ctrl+/ lists every shortcut.</p>
           </Group>
         </article>
       </div>

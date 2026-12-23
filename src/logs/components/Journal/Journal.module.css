@@ -111,7 +111,7 @@ kbd {
   width: 100%;
   font-family: var(--font-serif);
   font-size: 19px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 28px;
   min-height: 28px;
   cursor: text;
@@ -133,7 +133,7 @@ kbd {
   font-weight: 400;
 }
 
-/* The category, then the title, centered on one line; a long title ends in "…" (its whole text on hover). */
+/* The title, on its own line; a long one ends in "…" (its whole text on hover). */
 .titleRow {
   display: flex;
   align-items: center;
@@ -148,15 +148,18 @@ kbd {
   text-overflow: ellipsis;
 }
 
-.titleCategory {
-  flex: none;
-}
-
+/* Under the title: the category, the project, then the tags. */
 .entryMeta {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  /* A long project name takes the line it needs: the tags go under it. */
+  flex-wrap: wrap;
+  gap: 4px 6px;
   margin: 2px 0 4px;
+}
+
+.metaFixed {
+  flex: none;
 }
 
 .entryMeta > select {
@@ -166,7 +169,7 @@ kbd {
 
 .entryTags {
   flex: 1;
-  min-width: 0;
+  min-width: 160px;
 }
 
 /* A day's entries of one category, under its name. */

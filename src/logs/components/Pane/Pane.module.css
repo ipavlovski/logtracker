@@ -103,6 +103,26 @@
   white-space: nowrap;
 }
 
+/* A query tab says what it shows by colour: a project's (as its label on an entry), a tag's. */
+.projectFacet {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.tagFacet {
+  color: var(--tag);
+}
+
+.facetDot {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+
+.tab:not(.active) .projectFacet,
+.tab:not(.active) .tagFacet {
+  opacity: 0.8;
+}
+
 .close {
   border: none;
   background: none;

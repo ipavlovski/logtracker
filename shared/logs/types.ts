@@ -47,6 +47,8 @@ export interface EntryDTO {
   id: string
   /** At most one; null when uncategorized. */
   category: string | null
+  /** What it is part of, by name (at most one); null when it has none. */
+  project: string | null
   /** Journal day, YYYY-MM-DD. */
   date: string
   title: string
@@ -74,11 +76,20 @@ export interface CategoryInfo {
   items: number
 }
 
+/** A project: a name some entries carry. */
+export interface ProjectInfo {
+  name: string
+  /** Unarchived entries of it. */
+  active: number
+  archived: number
+}
+
 /** GET /entries: a query over every entry. Each field narrows it; tags (repeated) match all. */
 export interface EntryQuery {
   category?: string
   /** Only entries without a category. */
   uncategorized?: boolean
+  project?: string
   /** Every one of them (with its subtree, unless `exact`). */
   tags?: string[]
   /** Only entries without tags. */
@@ -144,6 +155,7 @@ export interface CreateEntryBody {
   title?: string
   tags?: string[]
   category?: string | null
+  project?: string | null
   /** Place right after this entry; otherwise appended to the day. */
   afterEntryId?: string
   /** Initial child nodes; defaults to one empty node. */
@@ -155,6 +167,8 @@ export interface UpdateEntryBody {
   tags?: string[]
   /** null: uncategorized. */
   category?: string | null
+  /** null (or empty): none. */
+  project?: string | null
   archived?: boolean
   date?: string
   position?: number

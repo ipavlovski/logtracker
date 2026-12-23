@@ -104,22 +104,9 @@
   pointer-events: none;
 }
 
-/* On the Logs tab its search and buttons (LogsTools) take the leftover space instead. */
-.tabs.packed {
-  flex: 0 1 auto;
-}
-
-/* Narrower windows: icons only, except the open tab's name. Sooner on the Logs tab, to leave room for search. */
-@media (max-width: 1220px) {
-  .tabs button:not(.active) span {
-    display: none;
-  }
-}
-
-@media (max-width: 1640px) {
-  .tabs.packed button:not(.active) span {
-    display: none;
-  }
+/* Icons only, except the open tab's name. */
+.tabs button:not(.active) span {
+  display: none;
 }
 
 .toasts {

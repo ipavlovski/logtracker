@@ -19,6 +19,25 @@
   color: var(--text-muted);
 }
 
+/* The category, and beside it the project, which takes the rest of the line. */
+.row {
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+}
+
+/* The category's label sits in the line as tall as the project's field, centered on it. */
+.row > .field > div {
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
 .form input,
 .note,
 .box {

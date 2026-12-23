@@ -13,7 +13,9 @@ const GROUPS: Group[] = [
   {
     title: 'App',
     keys: [
-      ...TABS.map((t, i): [string, string] => [`Ctrl+${(i + 1) % 10}`, t === 'dashboard' ? 'Dashboard (the logo)' : TAB_TITLES[t]]),
+      ...TABS.slice(1).map((t, i): [string, string] => [`Ctrl+${i + 1}`, TAB_TITLES[t]]),
+      ['Ctrl+0', 'Dashboard (the logo)'],
+      ['Ctrl+Space', 'To the Dashboard, and back to the tab you were on'],
       ['Ctrl+Z', 'Undo the last change in the open tab'],
       ['Ctrl+Shift+Z  Ctrl+Y', 'Redo'],
       ['Ctrl+,', 'Settings'],

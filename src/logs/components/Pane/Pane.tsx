@@ -53,8 +53,28 @@ function TabLabel({ tabKey }: { tabKey: string }) {
       #
     </span>
   ) : (
-    <span className={styles.tabLabel}>{tabLabel(tabKey)}</span>
+    <span className={styles.tabLabel}>{isQueryTab(tabKey) ? <QueryFacets tabKey={tabKey} /> : tabLabel(tabKey)}</span>
   )
+}
+
+const isQueryTab = (key: string) => ['preview', 'query'].includes(parseKey(key).kind)
+
+/** A query tab's label (as queryLabel's), each part in its kind's colour: a project's, a tag's; the category plain. */
+function QueryFacets({ tabKey }: { tabKey: string }) {
+  const q = parseQuery(tabQuery(panesStore.get(), tabKey))
+  const parts: { text: string; className?: string }[] = [
+    ...(q.category ? [{ text: q.category.charAt(0).toUpperCase() + q.category.slice(1) }] : q.uncategorized ? [{ text: 'uncategorized' }] : []),
+    ...(q.project ? [{ text: q.project, className: styles.projectFacet }] : []),
+    ...(q.tags ?? []).map((t) => ({ text: `#${t}`, className: styles.tagFacet })),
+    ...(q.untagged ? [{ text: 'untagged' }] : []),
+  ]
+  if (!parts.length) return 'Browse'
+  return parts.map((p, i) => (
+    <span key={p.text + i} className={p.className}>
+      {i > 0 && <span className={styles.facetDot}> · </span>}
+      {p.text}
+    </span>
+  ))
 }
 
 /** A tab's tooltip: what it shows, and for a preview, how it's kept. */

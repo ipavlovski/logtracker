@@ -35,6 +35,13 @@
   white-space: nowrap;
 }
 
+.project {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .meta {
   margin-left: auto;
   font-size: 11px;

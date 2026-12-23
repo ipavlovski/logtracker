@@ -3,6 +3,7 @@ import type { EntryDTO } from '../../../../shared/logs/types.ts'
 import { AutoTextarea } from '../AutoTextarea/AutoTextarea.tsx'
 import { CategoryPicker } from '../CategoryPicker/CategoryPicker.tsx'
 import { mark } from '../Markdown/Markdown.tsx'
+import { ProjectInput } from '../ProjectInput/ProjectInput.tsx'
 import { SourceLine, SourceTitle } from '../Source/Source.tsx'
 import { TagInput } from '../TagInput/TagInput.tsx'
 import { useDayApi, type FocusTarget } from './dayContext.ts'
@@ -28,7 +29,7 @@ function foldOnShiftClick(e: MouseEvent, toggle: () => void) {
 export const EntryCard = memo(function EntryCard({ entry, focus, find, flashId, folded }: Props) {
   const day = useDayApi()
   const titleFocus = focus?.kind === 'title' && focus.entryId === entry.id ? focus : null
-  const isEmpty = !entry.title && !entry.tags.length && !entry.category && entry.nodes.every((n) => !n.content && !n.images.length)
+  const isEmpty = !entry.title && !entry.tags.length && !entry.category && !entry.project && entry.nodes.every((n) => !n.content && !n.images.length)
   const toggleFold = () => day.toggleFold(entry.id)
 
   return (
@@ -39,11 +40,12 @@ export const EntryCard = memo(function EntryCard({ entry, focus, find, flashId, 
       <header className={styles.entryHead}>
         <div className={styles.entryHeadMain}>
           <div className={styles.titleRow}>
-            <CategoryPicker className={styles.titleCategory} value={entry.category} onChange={(category) => day.updateEntry(entry.id, { category })} />
             <EntryTitle entry={entry} focus={titleFocus} find={find} isEmpty={isEmpty} toggleFold={toggleFold} />
           </div>
           {entry.source && <SourceLine source={entry.source} createdAt={entry.createdAt} />}
           <div className={styles.entryMeta}>
+            <CategoryPicker className={styles.metaFixed} value={entry.category} onChange={(category) => day.updateEntry(entry.id, { category })} />
+            <ProjectInput value={entry.project} onChange={(project) => day.updateEntry(entry.id, { project })} onFocus={() => day.touch(entry.id)} />
             <TagInput
               className={styles.entryTags}
               value={entry.tags}

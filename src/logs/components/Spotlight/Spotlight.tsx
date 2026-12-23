@@ -6,7 +6,8 @@ import { api, unwrap } from '../../api.ts'
 import { useDebounced, useFetch } from '../../../hooks/useFetch.ts'
 import { categoryLabel } from '../../state/categories.ts'
 import { requestNoteReveal, requestReveal } from '../../state/journal.ts'
-import { openDate, openTag } from '../../state/panes.ts'
+import { openDate, openQuery, openTag } from '../../state/panes.ts'
+import { useProjects } from '../../state/projects.ts'
 import { useStore } from '../../../state/store.ts'
 import { useAllTags } from '../../state/tags.ts'
 import { openSpotlight, uiStore, type SpotlightMode } from '../../state/ui.ts'
@@ -21,7 +22,7 @@ export function Spotlight() {
   return <SpotlightDialog key={mode} mode={mode} />
 }
 
-type Item = { kind: 'tag'; path: string; count: number } | { kind: 'hit'; hit: SearchHit } | { kind: 'note'; note: NoteHit }
+type Item = { kind: 'tag'; path: string; count: number } | { kind: 'project'; name: string; count: number } | { kind: 'hit'; hit: SearchHit } | { kind: 'note'; note: NoteHit }
 
 /** Entries whose title matches first; then, newest day first, the days' raw notes and the entries' nodes. */
 function searchItems(hits: SearchHit[], notes: NoteHit[]): Item[] {
@@ -32,7 +33,24 @@ function searchItems(hits: SearchHit[], notes: NoteHit[]): Item[] {
   return [...hits.filter((h) => !h.nodeId).map((hit) => ({ kind: 'hit' as const, hit })), ...rest.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))]
 }
 
-const itemKey = (item: Item) => (item.kind === 'tag' ? item.path : item.kind === 'note' ? `note:${item.note.date}` : `${item.hit.entryId}:${item.hit.nodeId}`)
+/** Projects whose name has every word typed: the ones that start with it first, then by name. */
+function rankProjects<P extends { name: string }>(list: P[], query: string, limit: number): P[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const starts = (p: P) => (words[0] && p.name.toLowerCase().startsWith(words[0]) ? 0 : 1)
+  return list
+    .filter((p) => words.every((w) => p.name.toLowerCase().includes(w)))
+    .sort((a, b) => starts(a) - starts(b))
+    .slice(0, limit)
+}
+
+const PLACEHOLDER: Record<SpotlightMode, string> = {
+  tags: 'Jump to tag…',
+  projects: 'Jump to project…',
+  search: 'Search all entries and the days’ notes…',
+  all: 'Search everything: text, projects, tags…',
+}
+
+const itemKey = (item: Item) => (item.kind === 'tag' ? `tag:${item.path}` : item.kind === 'project' ? `project:${item.name}` : item.kind === 'note' ? `note:${item.note.date}` : `${item.hit.entryId}:${item.hit.nodeId}`)
 
 function SpotlightDialog({ mode }: { mode: SpotlightMode }) {
   const [query, setQuery] = useState('')
@@ -49,17 +67,19 @@ function SpotlightDialog({ mode }: { mode: SpotlightMode }) {
   const paths = useMemo(() => allTagPaths(tags), [tags])
 
   const q = useDebounced(query.trim(), 150)
-  const search = useFetch(mode === 'search' && q ? `search:${q}` : null, (signal) => unwrap(api.search.$get({ query: { q } }, { init: { signal } })))
+  const projects = useProjects()
+  const text = mode === 'search' || mode === 'all'
+  const search = useFetch(text && q ? `search:${q}` : null, (signal) => unwrap(api.search.$get({ query: { q } }, { init: { signal } })))
 
-  const items: Item[] = useMemo(
-    () =>
-      mode === 'tags'
-        ? rankTags(paths, query, 60).map((path) => ({ kind: 'tag', path, count: counts.get(path) ?? 0 }))
-        : q
-          ? searchItems(search.data?.hits ?? [], search.data?.notes ?? [])
-          : [],
-    [mode, paths, query, counts, q, search.data],
-  )
+  const items: Item[] = useMemo(() => {
+    // Everything: a few projects and tags (once something is typed), then the text's matches.
+    const all = mode === 'all'
+    if (all && !query.trim()) return []
+    const tagItems: Item[] = mode === 'tags' || all ? rankTags(paths, query, all ? 8 : 60).map((path) => ({ kind: 'tag', path, count: counts.get(path) ?? 0 })) : []
+    const projectItems: Item[] = mode === 'projects' || all ? rankProjects(projects, query, all ? 6 : 60).map((p) => ({ kind: 'project', name: p.name, count: p.active })) : []
+    const textItems = text && q ? searchItems(search.data?.hits ?? [], search.data?.notes ?? []) : []
+    return [...projectItems, ...tagItems, ...textItems]
+  }, [mode, text, paths, projects, query, counts, q, search.data])
 
   useEffect(() => setSel(0), [items])
   useEffect(() => {
@@ -70,6 +90,7 @@ function SpotlightDialog({ mode }: { mode: SpotlightMode }) {
     if (!item) return
     close()
     if (item.kind === 'tag') openTag(item.path, { newTab, focus: true })
+    else if (item.kind === 'project') openQuery({ project: item.name }, { newTab, focus: true })
     else if (item.kind === 'note') {
       openDate(item.note.date, { newTab, focus: true })
       requestNoteReveal({ date: item.note.date, text: q.split(/\s+/)[0] ?? '' })
@@ -100,7 +121,7 @@ function SpotlightDialog({ mode }: { mode: SpotlightMode }) {
         autoFocus
         value={query}
         spellCheck={false}
-        placeholder={mode === 'tags' ? 'Jump to tag…' : 'Search all entries and the days’ notes…'}
+        placeholder={PLACEHOLDER[mode]}
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={onKeyDown}
       />
@@ -115,6 +136,12 @@ function SpotlightDialog({ mode }: { mode: SpotlightMode }) {
             {item.kind === 'tag' ? (
               <>
                 <span className={styles.tag}>#{mark(item.path, query.replace(/^#/, ''))}</span>
+                <span className={styles.meta}>{item.count}</span>
+              </>
+            ) : item.kind === 'project' ? (
+              <>
+                <span className={styles.project}>{mark(item.name, query.trim().split(/\s+/)[0] ?? '')}</span>
+                <span className={styles.notes}>project</span>
                 <span className={styles.meta}>{item.count}</span>
               </>
             ) : item.kind === 'note' ? (
@@ -142,8 +169,9 @@ function SpotlightDialog({ mode }: { mode: SpotlightMode }) {
             )}
           </li>
         ))}
-        {mode === 'search' && q && search.data && !items.length && <li className={styles.empty}>No matches.</li>}
+        {text && q && search.data && !items.length && <li className={styles.empty}>No matches.</li>}
         {mode === 'tags' && !items.length && <li className={styles.empty}>No tags match.</li>}
+        {mode === 'projects' && !items.length && <li className={styles.empty}>{projects.length ? 'No projects match.' : 'No entry has a project yet.'}</li>}
       </ul>
       <div className={styles.footer}>
         <span>↑↓ select</span>

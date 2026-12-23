@@ -1,0 +1,169 @@
+/* In an entry's line: a filled label with the project's whole name, as a tag's; × (on hover) takes it off. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  max-width: 100%;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 20px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.label {
+  border: none;
+  background: none;
+  color: var(--accent);
+  padding: 0 8px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.label:hover {
+  text-decoration: underline;
+}
+
+.remove {
+  display: none;
+  border: none;
+  background: none;
+  color: var(--text-faint);
+  padding: 0 5px 0 0;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.chip:hover .label {
+  padding-right: 3px;
+}
+
+.chip:hover .remove {
+  display: inline;
+}
+
+.remove:hover {
+  color: var(--text);
+}
+
+/* No project: a faint place to type one, as wide as its text (the input lies over a hidden copy of it). */
+.none {
+  display: inline-grid;
+  background: none;
+  border-color: var(--border);
+  border-style: dashed;
+}
+
+.none:hover,
+.none:focus-within {
+  border-color: var(--accent);
+  border-style: solid;
+}
+
+.sizer,
+.none input {
+  grid-area: 1 / 1;
+  font: inherit;
+  padding: 0 8px;
+  white-space: pre;
+}
+
+.sizer {
+  visibility: hidden;
+}
+
+.none input {
+  width: 100%;
+  min-width: 0;
+  color: var(--accent);
+  background: none;
+  border: none;
+  outline: none;
+}
+
+.none input::placeholder {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+
+/* A form's field: the input as the form styles it, with the suggestions over and under it. */
+.field {
+  position: relative;
+  display: block;
+  /* The whole line, where the form lays it out in a row. */
+  flex: 1;
+  min-width: 0;
+}
+
+.field input {
+  width: 100%;
+}
+
+.none {
+  position: relative;
+}
+
+/* The rest of the best match, after the typed text (which is kept invisible, to line it up with the input's). */
+.ghost {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  font: inherit;
+  color: var(--text-faint);
+  white-space: pre;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* As the inputs: the entry line's padding, and a form field's with its border. */
+.none .ghost {
+  padding: 0 8px;
+}
+
+.field .ghost {
+  padding: 0 9px;
+}
+
+.typed {
+  visibility: hidden;
+}
+
+.suggest {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 50;
+  min-width: 220px;
+  max-width: 420px;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.option {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 3px 8px;
+  border-radius: 4px;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selected {
+  background: var(--selection);
+}

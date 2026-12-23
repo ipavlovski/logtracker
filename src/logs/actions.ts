@@ -16,6 +16,7 @@ export async function createEntry(opts: NewEntryDefaults & { title?: string; con
           title: opts.title ?? '',
           tags: opts.tags,
           ...(opts.category ? { category: opts.category } : {}),
+          ...(opts.project ? { project: opts.project } : {}),
           ...(opts.afterEntryId ? { afterEntryId: opts.afterEntryId } : {}),
           ...(opts.content ? { nodes: [{ content: opts.content }] } : {}),
           ...(opts.filed ? { filed: opts.filed } : {}),
@@ -33,17 +34,17 @@ export async function createEntry(opts: NewEntryDefaults & { title?: string; con
 
 /**
  * Defaults for a new entry, inherited from where the user is: the journal cursor's entry
- * (same day, category and tags, placed right after it) or the query open in the tags pane (its category and tags), when that has focus.
+ * (same day, category, project and tags, placed right after it) or the query open in the tags pane (its category, project and tags), when that has focus.
  */
 export function newEntryDefaults(): NewEntryDefaults {
   const s = panesStore.get()
   const date = activeJournalDate()
   if (s.focus === 'tags') {
     const q = parseQuery(tabQuery(s, s.panes.tags.active))
-    return { date, category: q.category ?? null, tags: q.tags ?? [] }
+    return { date, category: q.category ?? null, project: q.project ?? null, tags: q.tags ?? [] }
   }
   const cursor = journalStore.get().cursor
-  if (cursor && cursor.date === date) return { date, category: cursor.category, tags: cursor.tags, afterEntryId: cursor.entryId }
+  if (cursor && cursor.date === date) return { date, category: cursor.category, project: cursor.project, tags: cursor.tags, afterEntryId: cursor.entryId }
   return { date, tags: [] }
 }
 

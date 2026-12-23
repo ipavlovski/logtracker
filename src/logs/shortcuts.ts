@@ -42,8 +42,10 @@ const onJournal = () => journalActiveOf(panesStore.get())
 
 export const BINDINGS: Binding[] = [
   { keys: ['mod+f'], label: 'Search within pane', group: 'Search', run: (p) => openFind(p), inInputs: true },
-  { keys: ['mod+shift+f'], label: 'Search everything', group: 'Search', run: () => openSpotlight('search'), inInputs: true },
-  { keys: ['mod+k'], label: 'Tag spotlight', group: 'Search', run: () => openSpotlight('tags'), inInputs: true },
+  { keys: ['mod+shift+k'], label: 'Search everything: text, projects and tags', group: 'Search', run: () => openSpotlight('all'), inInputs: true },
+  { keys: ['mod+shift+f'], label: 'Search the text of entries and notes', group: 'Search', run: () => openSpotlight('search'), inInputs: true },
+  { keys: ['mod+k'], label: 'Search tags', group: 'Search', run: () => openSpotlight('tags'), inInputs: true },
+  { keys: ['mod+p'], label: 'Search projects', group: 'Search', run: () => openSpotlight('projects'), inInputs: true },
   { keys: ['mod+w', 'alt+w'], label: 'Close tab', group: 'Navigation', run: (p) => closeTab(p), inInputs: true },
   { keys: ['mod+shift+w', 'alt+shift+w'], label: 'Close all tabs', group: 'Navigation', run: (p) => closeAllTabs(p), inInputs: true },
   { keys: ['mod+shift+tab'], label: 'Previous tab', group: 'Navigation', run: (p) => cycleTab(p, -1), inInputs: true },

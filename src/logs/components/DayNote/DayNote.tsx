@@ -12,7 +12,7 @@ import { noteSession, type NoteStatus } from './session.ts'
 import styles from './DayNote.module.css'
 
 // A day's raw notes: a text editor above the day's entries, for writing everything down as it comes. What is worth
-// keeping in order is filed: the selected text becomes an entry (title, category, tags) and leaves the notes.
+// keeping in order is filed: the selected text becomes an entry (title, category, project, tags) and leaves the notes.
 
 const MIN_HEIGHT = 120
 /** Left for the entries under the editor. */
@@ -28,7 +28,7 @@ const STATUS: Record<NoteStatus, string> = {
 }
 
 /** What the last filing of a day was filed under: the next one starts from it. */
-let lastFiled: { date: string; category: string | null; tags: string[] } | null = null
+let lastFiled: { date: string; category: string | null; project: string | null; tags: string[] } | null = null
 
 export function DayNote({ date }: { date: string }) {
   const session = useMemo(() => noteSession(date), [date])
@@ -75,6 +75,7 @@ export function DayNote({ date }: { date: string }) {
     openNewEntry({
       date,
       category: last?.category ?? null,
+      project: last?.project ?? null,
       tags: last?.tags ?? [],
       ...splitFiled(text),
       filing: true,

@@ -4,51 +4,16 @@
   height: 100%;
 }
 
-/* The logs' part of the app's top bar (LogsTools): it takes the room the tabs leave, with search in the middle of it
-   and the buttons at its right end, a line apart from the app's Settings. The bar's own button rules
-   (App.module.css) give the buttons their size and hover; the gaps still drag the window. */
+/* The logs' part of the app's top bar (LogsTools): its buttons, after the tabs and a line apart from the app's
+   Settings. The bar's own button rules (App.module.css) give the buttons their size and hover. */
 .tools {
   display: flex;
   align-items: center;
   gap: 2px;
-  flex: 1;
+  flex: none;
   margin: 0 2px 0 8px;
   padding-right: 6px;
   border-right: 1px solid var(--border);
-}
-
-.tools .search {
-  flex: 1 1 0;
-  min-width: 120px;
-  max-width: 560px;
-  height: 26px;
-  margin: 0 auto;
-  padding: 0 6px 0 10px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text-faint);
-  font-size: 12px;
-  cursor: text;
-}
-
-.tools .search:hover {
-  border-color: var(--accent);
-  background: var(--bg);
-  color: var(--text-muted);
-}
-
-.searchText {
-  flex: 1;
-  min-width: 0;
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.search kbd {
-  flex: none;
-  font-size: 10.5px;
 }
 
 .tools .iconButton {

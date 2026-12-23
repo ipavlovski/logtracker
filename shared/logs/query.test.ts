@@ -6,6 +6,7 @@ describe('queries', () => {
     expect(queryToString({ tags: ['dev/react'], category: 'build' })).toBe('category=build&tag=dev%2Freact')
     expect(parseQuery('tag=Dev:React&category=build&untagged=1')).toEqual({ category: 'build', tags: ['dev/react'] })
     expect(normalizeQuery('tag=dev&category=build')).toBe('category=build&tag=dev')
+    expect(normalizeQuery('tag=dev&project=%20Content%20%20Catalog%20&category=build')).toBe('category=build&project=Content+Catalog&tag=dev')
     expect(parseQuery('junk')).toEqual({})
   })
 
@@ -22,6 +23,7 @@ describe('queries', () => {
     expect(queryLabel({ tags: ['dev/react'] })).toBe('#dev/react')
     expect(queryLabel({ category: 'build', tags: ['well'] })).toBe('Build · #well')
     expect(queryLabel({ uncategorized: true, untagged: true })).toBe('uncategorized · untagged')
+    expect(queryLabel({ category: 'dev', project: 'Content Catalog', tags: ['revit'] })).toBe('Dev · Content Catalog · #revit')
     expect(queryLabel({})).toBe('Browse')
   })
 })

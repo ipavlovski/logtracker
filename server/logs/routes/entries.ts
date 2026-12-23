@@ -7,7 +7,7 @@ import { normalizeTag, TAG_SEP } from '../../../shared/logs/tags.ts'
 import type { CreateEntryBody, EntryQuery, SelectionBody, UpdateEntryBody } from '../../../shared/logs/types.ts'
 import { db } from '../../db/logs/client.ts'
 import { entries, entryTags, nodes, tags } from '../../db/logs/content-schema.ts'
-import { datesOf, entryPositionAfter, loadEntries, pruneTags, setEntryCategory, setEntryTags } from '../lib/content.ts'
+import { datesOf, entryPositionAfter, loadEntries, projectName, pruneTags, setEntryCategory, setEntryTags } from '../lib/content.ts'
 import { appendDayNote, removeFromDayNote } from '../lib/dayNotes.ts'
 import { logEvent } from '../lib/events.ts'
 import { touchDates } from '../lib/journalFiles.ts'
@@ -25,6 +25,7 @@ function parseCreate(v: unknown): CreateEntryBody {
     title: optStr(o, 'title'),
     tags: optStrArr(o, 'tags'),
     category: optStrOrNull(o, 'category'),
+    project: optStrOrNull(o, 'project'),
     afterEntryId: optStr(o, 'afterEntryId'),
     filed: o.filed === undefined ? undefined : { date: date(obj(o.filed), 'date'), text: str(obj(o.filed), 'text') },
     nodes: list?.map((n) => {
@@ -40,6 +41,7 @@ function parseUpdate(v: unknown): UpdateEntryBody {
     title: optStr(o, 'title'),
     tags: optStrArr(o, 'tags'),
     category: optStrOrNull(o, 'category'),
+    project: optStrOrNull(o, 'project'),
     archived: optBool(o, 'archived'),
     date: optDate(o, 'date'),
     position: optNum(o, 'position'),
@@ -67,6 +69,7 @@ function parseQuery(v: Record<string, string | string[]>): EntryQuery & { limit:
   return defined({
     category: one('category'),
     uncategorized: one('uncategorized') === '1' || undefined,
+    project: one('project')?.trim() || undefined,
     tags: list(v.tag).map(normalizeTag).filter(Boolean),
     untagged: one('untagged') === '1' || undefined,
     exact: one('exact') === '1' || undefined,
@@ -80,6 +83,7 @@ function queryWhere(q: EntryQuery): SQL | undefined {
   const conds: (SQL | undefined)[] = []
   if (q.category) conds.push(eq(entries.category, q.category))
   if (q.uncategorized) conds.push(isNull(entries.category))
+  if (q.project) conds.push(sql`${entries.project} = ${q.project} collate nocase`)
   for (const tag of q.tags ?? []) {
     const match = q.exact ? sql`${tags.path} = ${tag}` : sql`(${tags.path} = ${tag} or substr(${tags.path}, 1, ${tag.length + 1}) = ${tag + TAG_SEP})`
     conds.push(sql`exists (select 1 from ${entryTags} join ${tags} on ${tags.id} = ${entryTags.tagId} where ${entryTags.entryId} = ${entries.id} and ${match})`)
@@ -115,10 +119,11 @@ export const entryRoutes = new Hono()
     const id = b.id ?? randomUUID()
     const now = Date.now()
     const nodeList = (b.nodes ?? [{ content: '' }]).map((n) => ({ id: n.id ?? randomUUID(), content: n.content }))
+    const project = projectName(b.project)
     const tagList = db.transaction(() => {
       const position = entryPositionAfter(b.date, b.afterEntryId)
       db.insert(entries)
-        .values({ id, date: b.date, title: b.title ?? '', position, createdAt: now, updatedAt: now })
+        .values({ id, date: b.date, title: b.title ?? '', project, position, createdAt: now, updatedAt: now })
         .run()
       nodeList.forEach((n, i) =>
         db
@@ -129,7 +134,7 @@ export const entryRoutes = new Hono()
       if (b.category) setEntryCategory(id, b.category)
       return setEntryTags(id, b.tags ?? [])
     })
-    logEvent('entry', id, 'create', { date: b.date, title: b.title ?? '', tags: tagList, ...(b.category && { category: b.category }) })
+    logEvent('entry', id, 'create', { date: b.date, title: b.title ?? '', tags: tagList, ...(b.category && { category: b.category }), ...(project && { project }) })
     for (const n of nodeList) logEvent('node', n.id, 'create', { entryId: id, content: n.content })
     touchDates(b.date)
     // Filed from a day's notes: the text left them (the window takes it out). Undoing the entry alone would lose it,
@@ -149,11 +154,13 @@ export const entryRoutes = new Hono()
     const id = c.req.param('id')
     const b = c.req.valid('json')
     const before = db.select().from(entries).where(eq(entries.id, id)).get() ?? notFound('entry')
-    const payload: Record<string, unknown> = { ...b }
+    // The project as it is stored (projectName), in the log too.
+    const project = b.project === undefined ? undefined : projectName(b.project)
+    const payload: Record<string, unknown> = { ...b, ...(project !== undefined && { project }) }
     db.transaction(() => {
-      const { tags: tagList, category, ...cols } = b
+      const { tags: tagList, category, project: _typed, ...cols } = b
       db.update(entries)
-        .set({ ...cols, updatedAt: Date.now() })
+        .set({ ...cols, ...(project !== undefined && { project }), updatedAt: Date.now() })
         .where(eq(entries.id, id))
         .run()
       // The category first: the tags are stored without it (withoutCategory).

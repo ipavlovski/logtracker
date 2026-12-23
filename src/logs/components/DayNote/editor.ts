@@ -5,12 +5,13 @@ import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/sea
 import { EditorState, type Extension } from '@codemirror/state'
 import { drawSelection, dropCursor, EditorView, highlightActiveLine, keymap, placeholder, rectangularSelection, type ViewUpdate } from '@codemirror/view'
 import { tags as t } from '@lezer/highlight'
+import { runCommand } from '../../state/commands.ts'
 
 // The day's notes editor (CodeMirror 6): plain markdown text as in a code editor. Multiple cursors, Ctrl+D, moving
 // and duplicating lines, find and replace (Ctrl+F while typing in it), undo history, lists that continue on Enter.
 
 /** The editor's keys the Logs tab or the app uses for something else (shortcuts.ts, App.tsx): left to them. */
-const TAKEN = new Set(['Mod-[', 'Mod-]', 'Mod-/', 'Mod-i', 'Ctrl-m'])
+const TAKEN = new Set(['Mod-[', 'Mod-]', 'Mod-/', 'Mod-i', 'Ctrl-m', 'Shift-Mod-k'])
 
 const KEYS = keymap.of([
   // As in Sublime Text.
@@ -18,6 +19,8 @@ const KEYS = keymap.of([
   { key: 'Mod-Shift-ArrowDown', run: moveLineDown },
   { key: 'Mod-Shift-d', run: copyLineDown },
   { key: 'Mod-l', run: selectLine },
+  // With text selected: file it as an entry (as Ctrl+Shift+E). Without, the editor's own (a new line below).
+  { key: 'Mod-Enter', run: (view) => !view.state.selection.main.empty && (runCommand('note.file'), true) },
   indentWithTab,
   ...searchKeymap,
   ...historyKeymap,

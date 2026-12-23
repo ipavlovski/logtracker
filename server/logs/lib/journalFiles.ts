@@ -67,6 +67,7 @@ export function renderJournal(date: string, list: EntryDTO[], note = ''): string
     out.push(`## ${e.title || '(untitled)'}`)
     if (e.source) out.push(`url:: ${e.source.url}`)
     if (e.category) out.push(`category:: ${e.category}`)
+    if (e.project) out.push(`project:: ${e.project}`)
     if (e.tags.length) out.push(`tags:: ${e.tags.join(', ')}`)
     if (e.archived) out.push('archived:: true')
     out.push(`id:: ${e.id}`, '')

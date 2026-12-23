@@ -20,7 +20,7 @@ import { useStore } from './state/store.ts'
 import { TabActiveContext } from './state/tabActive.ts'
 import { inTextField, redo, undo } from './state/history.ts'
 import { useReminders } from './reminders.ts'
-import { dismissToast, openPalette, openSettings, openShortcuts, openThemes, openTab, prefsStore, TAB_TITLES, TABS, uiStore, type TabId } from './state/ui.ts'
+import { dismissToast, openPalette, openSettings, openShortcuts, openThemes, openTab, prefsStore, toggleDashboard, TAB_TITLES, TABS, uiStore, type TabId } from './state/ui.ts'
 import { updatesStore } from './state/updates.ts'
 import { useAppliedTheme } from './themes/state.ts'
 import styles from './App.module.css'
@@ -57,7 +57,7 @@ export function App() {
   if (!opened.includes(tab)) setOpened([...opened, tab])
 
   useReminders()
-  // Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y undo and redo in the open tab; Ctrl+1…9, 0 switch tabs; Ctrl+, opens Settings; Ctrl+/ lists the shortcuts; Ctrl+Shift+T picks a theme; Ctrl+Shift+P opens the command palette (keep
+  // Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y undo and redo in the open tab; Ctrl+1…9 switch tabs, Ctrl+0 is the Dashboard and Ctrl+Space goes to it and back; Ctrl+, opens Settings; Ctrl+/ lists the shortcuts; Ctrl+Shift+T picks a theme; Ctrl+Shift+P opens the command palette (keep
   // Shortcuts.tsx in step).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -86,7 +86,12 @@ export function App() {
         e.preventDefault()
         openShortcuts(!uiStore.get().shortcuts)
       }
-      const n = '1234567890'.indexOf(e.key)
+      if (e.code === 'Space') {
+        e.preventDefault()
+        toggleDashboard()
+      }
+      // TABS starts with the Dashboard: its index is each tab's digit (tabDigit).
+      const n = '0123456789'.indexOf(e.key)
       if (n >= 0 && TABS[n]) {
         e.preventDefault()
         openTab(TABS[n])
@@ -99,13 +104,13 @@ export function App() {
   return (
     <div className={styles.app}>
       <header className={styles.topbar}>
-        <button className={`${styles.brand} ${tab === 'dashboard' ? styles.active : ''}`} aria-current={tab === 'dashboard' ? 'page' : undefined} onClick={() => openTab('dashboard')} title="Dashboard (Ctrl+1)">
+        <button className={`${styles.brand} ${tab === 'dashboard' ? styles.active : ''}`} aria-current={tab === 'dashboard' ? 'page' : undefined} onClick={() => openTab('dashboard')} title="Dashboard (Ctrl+0, or Ctrl+Space to go there and back)">
           logtracker
         </button>
-        <nav className={`${styles.tabs} ${tab === 'logs' ? styles.packed : ''}`} role="tablist">
+        <nav className={styles.tabs} role="tablist">
           {TABS.map((t, i) =>
             t === 'dashboard' ? null : (
-              <button key={t} role="tab" aria-selected={t === tab} className={t === tab ? styles.active : ''} onClick={() => openTab(t)} title={`${TAB_TITLES[t]} (Ctrl+${(i + 1) % 10})`}>
+              <button key={t} role="tab" aria-selected={t === tab} className={t === tab ? styles.active : ''} onClick={() => openTab(t)} title={`${TAB_TITLES[t]} (Ctrl+${i})`}>
                 {TAB_ICONS[t]}
                 <span>{TAB_LABELS[t] ?? TAB_TITLES[t]}</span>
               </button>
