@@ -47,7 +47,7 @@ export interface EntryDTO {
   id: string
   /** At most one; null when uncategorized. */
   category: string | null
-  /** What it is part of, by name (at most one); null when it has none. */
+  /** What it is part of: a project's path, "tidewater/quote-request" (at most one); null when it has none. */
   project: string | null
   /** Journal day, YYYY-MM-DD. */
   date: string
@@ -76,7 +76,7 @@ export interface CategoryInfo {
   items: number
 }
 
-/** A project: a name some entries carry. */
+/** A project: a path some entries carry (shared/logs/projects.ts). */
 export interface ProjectInfo {
   name: string
   /** Unarchived entries of it. */

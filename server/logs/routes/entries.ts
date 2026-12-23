@@ -3,6 +3,7 @@ import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { validator } from 'hono/validator'
 import { isIsoDate } from '../../../shared/dates.ts'
+import { cleanProject, PROJECT_SEP } from '../../../shared/logs/projects.ts'
 import { normalizeTag, TAG_SEP } from '../../../shared/logs/tags.ts'
 import type { CreateEntryBody, EntryQuery, SelectionBody, UpdateEntryBody } from '../../../shared/logs/types.ts'
 import { db } from '../../db/logs/client.ts'
@@ -69,7 +70,7 @@ function parseQuery(v: Record<string, string | string[]>): EntryQuery & { limit:
   return defined({
     category: one('category'),
     uncategorized: one('uncategorized') === '1' || undefined,
-    project: one('project')?.trim() || undefined,
+    project: cleanProject(one('project')) || undefined,
     tags: list(v.tag).map(normalizeTag).filter(Boolean),
     untagged: one('untagged') === '1' || undefined,
     exact: one('exact') === '1' || undefined,
@@ -83,7 +84,8 @@ function queryWhere(q: EntryQuery): SQL | undefined {
   const conds: (SQL | undefined)[] = []
   if (q.category) conds.push(eq(entries.category, q.category))
   if (q.uncategorized) conds.push(isNull(entries.category))
-  if (q.project) conds.push(sql`${entries.project} = ${q.project} collate nocase`)
+  // The project and its sub-projects.
+  if (q.project) conds.push(sql`(${entries.project} = ${q.project} collate nocase or substr(${entries.project}, 1, ${q.project.length + 1}) = ${q.project + PROJECT_SEP} collate nocase)`)
   for (const tag of q.tags ?? []) {
     const match = q.exact ? sql`${tags.path} = ${tag}` : sql`(${tags.path} = ${tag} or substr(${tags.path}, 1, ${tag.length + 1}) = ${tag + TAG_SEP})`
     conds.push(sql`exists (select 1 from ${entryTags} join ${tags} on ${tags.id} = ${entryTags.tagId} where ${entryTags.entryId} = ${entries.id} and ${match})`)

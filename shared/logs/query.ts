@@ -1,3 +1,4 @@
+import { cleanProject } from './projects.ts'
 import { normalizeTag } from './tags.ts'
 
 // What a tags pane tab shows: entries narrowed by any of their metadata. Written into the tab's key (and GET
@@ -7,7 +8,7 @@ export interface Query {
   category?: string
   /** Only entries without a category. */
   uncategorized?: boolean
-  /** Entries of this project. */
+  /** Entries of this project and its sub-projects. */
   project?: string
   /** Entries with every one of them (and their subtrees). */
   tags?: string[]
@@ -36,7 +37,7 @@ export function parseQuery(s: string): Query {
   const category = p.get('category')?.trim()
   if (category) q.category = category
   else if (p.get('uncategorized') === '1') q.uncategorized = true
-  const project = p.get('project')?.replace(/\s+/g, ' ').trim()
+  const project = cleanProject(p.get('project'))
   if (project) q.project = project
   const typeTags = p.getAll('type').flatMap((t) => TYPE_TAGS[t] ?? [])
   const tags = [...new Set([...p.getAll('tag'), ...typeTags].map(normalizeTag).filter(Boolean))]

@@ -13,17 +13,32 @@
   background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
-.label {
+/* The path's levels, each its own link. */
+.path {
+  white-space: nowrap;
+  color: var(--accent);
+}
+
+.path button {
   border: none;
   background: none;
-  color: var(--accent);
-  padding: 0 8px;
+  color: inherit;
+  padding: 0;
   font: inherit;
   cursor: pointer;
 }
 
-.label:hover {
+.path button:hover {
   text-decoration: underline;
+}
+
+.sep {
+  color: color-mix(in srgb, var(--accent) 55%, transparent);
+  padding: 0 1px;
+}
+
+.label {
+  padding: 0 8px;
 }
 
 .remove {

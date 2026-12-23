@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { cleanProject, PROJECT_SEP, projectLevels } from '../../../../shared/logs/projects.ts'
 import { openQuery } from '../../state/panes.ts'
 import { useProjects } from '../../state/projects.ts'
 import { ConfirmNew } from '../ConfirmNew/ConfirmNew.tsx'
@@ -15,10 +16,9 @@ interface Props {
   onFocus?: () => void
 }
 
-/** A project's name as it is kept: on one line, single spaces. */
-export const cleanProject = (raw: string | null | undefined) => (raw ?? '').replace(/\s+/g, ' ').trim()
+export { cleanProject }
 
-/** No project has this name yet (in any case). */
+/** No project has this path yet (in any case), nor has one under it. */
 export const isNewProject = (projects: { name: string }[], name: string) => !projects.some((p) => p.name.toLowerCase() === name.toLowerCase())
 
 /** Projects with the typed text in their name: the ones that start with it first, then by name. */
@@ -35,7 +35,8 @@ function suggest(projects: { name: string }[], text: string, limit: number): str
 /**
  * The entry's project: a name, typed or picked from the ones in use. They are suggested while typing, as tags are: the
  * rest of the best match shows faint after the caret (Tab, or → at the end, takes it), ↑/↓ and Enter pick from the list.
- * In an entry's line a project is a label: a click opens everything of the project in the tags pane, its × takes it
+ * A project is a path ("tidewater/quote-request"). In an entry's line it is a label: a click on a level opens
+ * everything of that project and its sub-projects in the tags pane, its × takes it
  * off the entry, and then another can be typed; a name no project has yet is asked about first (a no leaves it in the field, to be corrected).
  */
 export function ProjectInput({ value, onChange, className, placeholder = 'project', live, onFocus }: Props) {
@@ -104,9 +105,7 @@ export function ProjectInput({ value, onChange, className, placeholder = 'projec
   if (!live && value && draft === null)
     return (
       <span className={`${styles.chip} ${className ?? ''}`}>
-        <button className={styles.label} title={`Project: ${value} · click to open`} onClick={(e) => openQuery({ project: value }, { newTab: e.ctrlKey || e.metaKey })}>
-          {value}
-        </button>
+        <ProjectPath path={value} className={styles.label} />
         <button className={styles.remove} title="No project" aria-label={`Remove the project ${value}`} onClick={() => onChange(null)}>
           ×
         </button>
@@ -201,6 +200,32 @@ export function ProjectInput({ value, onChange, className, placeholder = 'projec
           }}
         />
       )}
+    </span>
+  )
+}
+
+/**
+ * A project's path, each level a link to that project (with its sub-projects) in the tags pane: in
+ * "tidewater/quote-request", "tidewater" opens the whole project and "quote-request" that part of it.
+ */
+export function ProjectPath({ path, className }: { path: string; className?: string }) {
+  return (
+    <span className={`${styles.path} ${className ?? ''}`}>
+      {projectLevels(path).map((level, i) => (
+        <span key={level.path}>
+          {i > 0 && <span className={styles.sep}>{PROJECT_SEP}</span>}
+          <button
+            type="button"
+            title={`Project: ${level.path} · click to open`}
+            onClick={(e) => {
+              e.stopPropagation()
+              openQuery({ project: level.path }, { newTab: e.ctrlKey || e.metaKey })
+            }}
+          >
+            {level.name}
+          </button>
+        </span>
+      ))}
     </span>
   )
 }

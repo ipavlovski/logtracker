@@ -287,7 +287,7 @@
   margin-top: 2px;
 }
 
-/* An entry's project, before its tags: opens everything of the project. */
+/* An entry's project, before its tags: each level of its path opens that project (ProjectPath). */
 .entryProject {
   font-family: var(--font-mono);
   font-size: 12px;
@@ -298,7 +298,6 @@
   border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
   border-radius: 4px;
   padding: 0 8px;
-  cursor: pointer;
 }
 
 .entryProject:hover {

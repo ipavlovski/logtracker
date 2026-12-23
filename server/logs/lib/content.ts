@@ -2,6 +2,7 @@ import path from 'node:path'
 import { and, asc, eq, inArray, isNotNull, sql, type SQL } from 'drizzle-orm'
 import { handlerFor, hostOf } from '../../../shared/logs/handlers.ts'
 import type { CategoryInfo, EntryDTO, ProjectInfo, EntrySource, ImageDTO, NodeDTO } from '../../../shared/logs/types.ts'
+import { cleanProject, PROJECT_SEP, projectLevels } from '../../../shared/logs/projects.ts'
 import { isUnder, normalizeTag, TAG_SEP, withoutCategory } from '../../../shared/logs/tags.ts'
 import { db } from '../../db/logs/client.ts'
 import { categories, entries, entryTags, images, itemCategories, itemTags, nodes, tagRules, tags } from '../../db/logs/content-schema.ts'
@@ -233,7 +234,7 @@ function datesForCategory(name: string): string[] {
 
 // ── projects ───────────────────────────────────────────────────────────────
 
-/** The projects entries carry, by name, with how many entries each has. */
+/** The projects entries carry (their whole paths), by name, with how many entries each has. */
 export function listProjects(): ProjectInfo[] {
   return db
     .select({
@@ -249,14 +250,25 @@ export function listProjects(): ProjectInfo[] {
 }
 
 /**
- * A project's name as stored: trimmed, on one line, single spaces; null for none. A name that differs from a
- * project's only by case is that project, spelled as it already is.
+ * A project's path as stored (cleanProject); null for none. Levels that differ from an existing project's only by
+ * case are that project's, spelled as they already are: "Tidewater/new" under "tidewater" is "tidewater/new".
  */
 export function projectName(raw: string | null | undefined): string | null {
-  const name = (raw ?? '').replace(/\s+/g, ' ').trim()
+  const name = cleanProject(raw)
   if (!name) return null
-  const known = db.select({ project: entries.project }).from(entries).where(sql`${entries.project} = ${name} collate nocase`).limit(1).get()
-  return known?.project ?? name
+  const levels = projectLevels(name)
+  // The longest run of levels some project has already, from the top.
+  for (let i = levels.length - 1; i >= 0; i--) {
+    const prefix = levels[i]!.path
+    const known = db
+      .select({ project: entries.project })
+      .from(entries)
+      .where(sql`${entries.project} = ${prefix} collate nocase or substr(${entries.project}, 1, ${prefix.length + 1}) = ${prefix + PROJECT_SEP} collate nocase`)
+      .limit(1)
+      .get()?.project
+    if (known) return known.slice(0, prefix.length) + name.slice(prefix.length)
+  }
+  return name
 }
 
 // ── tags ───────────────────────────────────────────────────────────────────

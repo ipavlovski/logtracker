@@ -20,7 +20,7 @@ export const entries = sqliteTable(
   {
     id: text('id').primaryKey(),
     category: text('category').references(() => categories.name, { onUpdate: 'cascade', onDelete: 'set null' }),
-    project: text('project'), // what it is part of, by name as typed (at most one); free-form, unlike the categories
+    project: text('project'), // what it is part of: a project's path as typed, "a/b" (at most one); free-form, unlike the categories
     date: text('date').notNull(), // YYYY-MM-DD journal day
     title: text('title').notNull().default(''),
     position: real('position').notNull(), // fractional order within the day, so inserts never renumber neighbours

@@ -18,6 +18,7 @@ import { ImageGallery, MediaThumb } from '../ImageGallery/ImageGallery.tsx'
 import { gridItems, ImageGrid } from '../ImageGrid/ImageGrid.tsx'
 import { Markdown, mark } from '../Markdown/Markdown.tsx'
 import { SourceLine, SourceTitle } from '../Source/Source.tsx'
+import { ProjectPath } from '../ProjectInput/ProjectInput.tsx'
 import { TagChip } from '../TagChip/TagChip.tsx'
 import { Elsewhere } from './Elsewhere.tsx'
 import { startTagOp } from './tagOps.ts'
@@ -263,9 +264,7 @@ export function QueryView({ tabKey, query, find }: { tabKey: string; query: Quer
                           </button>
                         )}
                         {entry.project && (
-                          <button className={styles.entryProject} title={`Everything of the project ${entry.project} (Ctrl+click: in a new tab)`} onClick={(e) => (e.stopPropagation(), openQuery({ project: entry.project! }, { newTab: e.ctrlKey || e.metaKey }))}>
-                            {entry.project}
-                          </button>
+                          <ProjectPath path={entry.project} className={styles.entryProject} />
                         )}
                         {entry.tags.map((t) => (
                           <TagChip key={t} tag={t} />

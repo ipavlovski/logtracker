@@ -205,6 +205,13 @@ describe('categories and tags', () => {
     expect((await req<EntryDTO>('PATCH', `/api/logs/entries/${b.id}`, { title: 'Roof' })).project).toBe('Shed')
     expect((await req<EntryDTO>('PATCH', `/api/logs/entries/${b.id}`, { project: '' })).project).toBeNull()
     expect((await req<EntryDTO>('PATCH', `/api/logs/entries/${a.id}`, { project: null })).project).toBeNull()
+    // Projects are paths: a sub-project takes its project's spelling, and the project's query has its sub-projects.
+    expect((await req<EntryDTO>('PATCH', `/api/logs/entries/${a.id}`, { project: 'Tidewater' })).project).toBe('Tidewater')
+    expect((await req<EntryDTO>('PATCH', `/api/logs/entries/${b.id}`, { project: ' tidewater / Quote  request /' })).project).toBe('Tidewater/Quote request')
+    expect((await req<EntryDTO>('PATCH', `/api/logs/entries/${c.id}`, { project: 'Tidewaterfront' })).project).toBe('Tidewaterfront')
+    const under = async (project: string) => (await req<{ entries: EntryDTO[] }>('GET', `/api/logs/entries?project=${encodeURIComponent(project)}`)).entries.map((e) => e.id).sort()
+    expect(await under('tidewater')).toEqual([a.id, b.id].sort())
+    expect(await under('Tidewater/quote request')).toEqual([b.id])
   })
 
   it("stores an entry's tags without its category, however they get there", async () => {
