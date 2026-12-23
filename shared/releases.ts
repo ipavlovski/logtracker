@@ -8,7 +8,7 @@ export const GITHUB_REPO = 'logtracker'
 
 export interface Release {
   tag: string
-  /** App version (semver): 0.2.0, or 0.2.0-dev.3 for the dev build v0.2.0.3. */
+  /** App version (semver): 0.5.0, or 0.5.1-dev.3 for the dev build v0.5.0.3. */
   version: string
   dev: boolean
   title: string

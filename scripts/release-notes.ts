@@ -13,8 +13,9 @@ const version = tagVersion(tag)
 if (!version) throw new Error(`${tag} is not a release tag (vX.Y.Z or vX.Y.Z.N)`)
 const release = (JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }).version
 const dev = version.includes('-')
-const expected = dev ? devSeries(release) : release
-if (version.split('-')[0] !== expected) throw new Error(`${tag} doesn't match package.json ${release}: expected v${expected}${dev ? '.N' : ''}`)
+// A dev build is numbered under the release it follows (v0.5.0.N while package.json says 0.5.0).
+const matches = dev ? tag.startsWith(`v${devSeries(release)}.`) : version === release
+if (!matches) throw new Error(`${tag} doesn't match package.json ${release}: expected v${dev ? `${devSeries(release)}.N` : release}`)
 
 const lines = (s: string) => s.split('\n').filter(Boolean)
 const earlier = sortTags(lines(git('tag', '--merged', tag))).filter((t) => t !== tag)
@@ -29,7 +30,8 @@ const commits: Commit[] = git('log', '--format=%h%x1f%s%x1f%b%x1e', previous ? `
     return { hash: hash!, subject: subject!, body: body ?? '' }
   })
   .filter((c) => !/^Release \d/.test(c.subject))
-const devTags = dev ? [] : sortDevTags(earlier).filter((t) => tagVersion(t)!.startsWith(`${version}-`))
+// The dev builds a release rolls up: the ones numbered under the release before it.
+const devTags = dev || !previous ? [] : sortDevTags(earlier).filter((t) => t.startsWith(`${previous}.`))
 
 writeFileSync(notesFile, releaseNotes({ tag, previous, commits, devTags, release }))
 console.log(`version=${version}\ntitle=Logtracker ${versionLabel(version)}${dev ? ' (dev build)' : ''}\nprerelease=${dev}`)

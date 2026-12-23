@@ -29,7 +29,7 @@ export interface ClipboardFile {
 }
 
 export interface AppInfo {
-  /** Semver: 0.1.0, 0.2.0-dev.3 (a dev build), 0.2.0-preview.3 (LogtrackerDev). */
+  /** Semver: 0.5.0, 0.5.1-dev.3 (the dev build 0.5.0.3), 0.5.1-preview.3 (LogtrackerDev). */
   version: string
   /** "dev" is LogtrackerDev, which is updated by pnpm preview rather than from GitHub. */
   channel: 'release' | 'dev'

@@ -1,13 +1,13 @@
 // Builds the working tree as LogtrackerDev (electron/channel.ts) and (re)starts it on Windows, next to the
 // released Logtracker. Usage: pnpm preview  (from WSL, or from a Windows shell)
 //
-// Version: previews are labelled with the dev build they lead up to (shared/versions.ts): with main at 0.1.0 and
-// v0.2.0.2 the last dev build, 0.2.0.3-preview. Nothing is tagged; `pnpm release:dev` does that.
+// Version: previews are labelled with the dev build they lead up to (shared/versions.ts): with main at 0.5.0 and
+// v0.5.0.2 the last dev build, 0.5.0.3-preview. Nothing is tagged; `pnpm release:dev` does that.
 
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { git, out, run, uncommitted } from './lib/run.ts'
-import { devSeries, nextDevNumber } from '../shared/versions.ts'
+import { devSeries, nextDevNumber, previewSemver } from '../shared/versions.ts'
 
 const EXE = 'LogtrackerDev.exe'
 const WSL = process.platform === 'linux' && !!out('sh', ['-c', 'command -v wslpath'], { ok: true })
@@ -45,7 +45,7 @@ run('pnpm', [
   '--dir',
   '--config',
   'electron-builder.dev.yml',
-  `-c.extraMetadata.version=${series}-preview.${n}`,
+  `-c.extraMetadata.version=${previewSemver(series, n)}`,
   `-c.buildVersion=${series}.${n}`,
 ])
 const built = path.resolve('release-dev/win-unpacked')

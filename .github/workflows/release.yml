@@ -28,13 +28,13 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-      # Fails unless the tag matches package.json (vX.Y.Z, or vX.(Y+1).0.N for a dev build).
+      # Fails unless the tag matches package.json (vX.Y.Z, or vX.Y.Z.N for a dev build on top of it).
       - name: Version and release notes
         id: meta
         run: pnpm exec tsx scripts/release-notes.ts "$GITHUB_REF_NAME" notes.md >> "$GITHUB_OUTPUT"
       - run: pnpm test
       - run: pnpm build:electron
-      # The app's version comes from the tag: a dev build v0.2.0.3 is 0.2.0-dev.3 (semver, as the updater needs).
+      # The app's version comes from the tag: a dev build v0.5.0.3 is 0.5.1-dev.3 (semver, as the updater needs).
       - run: pnpm exec electron-builder --win --publish never -c.extraMetadata.version=${{ steps.meta.outputs.version }}
       # Published here rather than by electron-builder, which would name the release after the semver version.
       - name: Publish the release

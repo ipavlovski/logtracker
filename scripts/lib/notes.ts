@@ -26,7 +26,7 @@ export function releaseNotes(o: { tag: string; previous?: string; commits: Commi
   const parts: string[] = []
   parts.push(
     dev
-      ? `Dev build of ${version.split('-')[0]} (the current release is ${o.release}). Install it from the app's Updates window.`
+      ? `Dev build ${versionLabel(version)}, on top of the release ${o.release}. Install it from the app's Updates window.`
       : o.devTags?.length
         ? `Rolls up the dev builds ${o.devTags.map(label).join(', ')}.`
         : '',

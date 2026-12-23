@@ -257,8 +257,8 @@ The desktop app (Windows) is Electron around the same code: the main process run
   `%LOCALAPPDATA%\Programs\LogtrackerDev`, closing a running one first (gracefully, so the database is closed), and
   starts it, and copies the capture extension (see the Logs tab). It has its own settings (`%APPDATA%\LogtrackerDev`),
   data folder (`Documents\LogtrackerDev`), port 3013 and no auto-update.
-- **Versions**: releases are `X.Y.Z`; dev builds count towards the next minor (with main at 0.3.0 they are 0.4.0.1,
-  0.4.0.2, …; `shared/versions.ts`). Previews are labelled with the dev build they lead up to (`0.4.0.1-preview`).
+- **Versions**: releases are `X.Y.Z`; dev builds are numbered after the release they follow (with main at 0.5.0 they are
+  0.5.0.1, 0.5.0.2, …; `shared/versions.ts`). Previews are labelled with the dev build they lead up to (`0.5.0.1-preview`).
 - **Releases**: `pnpm release:dev` tags dev builds (GitHub pre-releases), `pnpm release` tags releases (fast-forwarding
   `main` to `dev`), and a pushed tag runs `.github/workflows/release.yml`, which builds the installer and publishes it
   to the GitHub Releases of `ipavlovski/logtracker`. Installed apps update from there (dev builds only from the

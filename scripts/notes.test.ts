@@ -12,12 +12,12 @@ describe('release notes', () => {
       { hash: 'abc1234', subject: 'Add the Activity tab', body: '- 5-minute bins\n- sessions' },
       { hash: 'def5678', subject: 'Fix a typo', body: '' },
     ]
-    expect(releaseNotes({ tag: 'v0.2.0.2', previous: 'v0.2.0.1', commits, release: '0.1.0' })).toBe(
-      "Dev build of 0.2.0 (the current release is 0.1.0). Install it from the app's Updates window.\n\n" +
+    expect(releaseNotes({ tag: 'v0.2.0.2', previous: 'v0.2.0.1', commits, release: '0.2.0' })).toBe(
+      "Dev build 0.2.0.2, on top of the release 0.2.0. Install it from the app's Updates window.\n\n" +
         '## Changes since 0.2.0.1\n\n- Add the Activity tab (abc1234)\n  - 5-minute bins\n  - sessions\n- Fix a typo (def5678)\n',
     )
-    expect(releaseNotes({ tag: 'v0.2.0', previous: 'v0.1.0', commits: [], devTags: ['v0.2.0.1', 'v0.2.0.2'], release: '0.2.0' })).toBe(
-      'Rolls up the dev builds 0.2.0.1, 0.2.0.2.\n\n## Changes since 0.1.0\n\n- No changes\n',
+    expect(releaseNotes({ tag: 'v0.2.0', previous: 'v0.1.0', commits: [], devTags: ['v0.1.0.1', 'v0.1.0.2'], release: '0.2.0' })).toBe(
+      'Rolls up the dev builds 0.1.0.1, 0.1.0.2.\n\n## Changes since 0.1.0\n\n- No changes\n',
     )
   })
 })
