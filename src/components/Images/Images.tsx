@@ -6,7 +6,7 @@ import { mediaFiles, pasteMedia } from '../../logs/media.ts'
 import { uploadForm } from '../../logs/thumbs.ts'
 import { useHistoryTick } from '../../state/history.ts'
 import { useTabActive } from '../../state/tabActive.ts'
-import { notify } from '../../state/ui.ts'
+import { inform, notify } from '../../state/ui.ts'
 import { TagCell } from '../Taxonomy/Taxonomy.tsx'
 import { FromLogs } from './FromLogs.tsx'
 import { align, bounds, boxOf, fit, intersects, pack, sameHeight, scale, zoomAt, type Box, type View } from './layout.ts'
@@ -35,6 +35,28 @@ type Drag =
   | { kind: 'move'; sx: number; sy: number; dx: number; dy: number; moved: boolean; clicked: string | null }
   | { kind: 'size'; sx: number; f: number; from: Box }
   | { kind: 'marquee'; sx: number; sy: number; x: number; y: number; add: boolean }
+
+/**
+ * Puts an image on the system clipboard, as it is stored (not flipped, turned or greyed as on the board): a PNG, the
+ * one image type the clipboard takes. Of a gif or a video, its still.
+ */
+function copyImage(item: BoardItemDTO): Promise<void> {
+  const src = isVideo(item) ? item.thumbUrl : item.url
+  if (!src) return Promise.reject(new Error('a video without a still has no image to copy'))
+  const png = async () => {
+    const res = await fetch(src)
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const blob = await res.blob()
+    if (blob.type === 'image/png') return blob
+    const bitmap = await createImageBitmap(blob)
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
+    bitmap.close()
+    return canvas.convertToBlob({ type: 'image/png' })
+  }
+  // Given as a promise, so the write starts within the key press that asked for it.
+  return navigator.clipboard.write([new ClipboardItem({ 'image/png': png() })])
+}
 
 export function Images() {
   const active = useTabActive()
@@ -347,6 +369,14 @@ function Canvas({ board, active, history, onCount }: { board: BoardDTO; active: 
       if (mod && e.code === 'KeyA') {
         e.preventDefault()
         setSel(new Set(items.map((i) => i.id)))
+      } else if (mod && e.code === 'KeyC' && !e.shiftKey && !e.altKey && selected.length && !window.getSelection()?.toString()) {
+        // The selected image, to the clipboard (text selected on the page is copied as usual instead).
+        e.preventDefault()
+        const item = [...selected].sort((a, b) => b.z - a.z)[0]!
+        copyImage(item).then(
+          () => inform(selected.length > 1 ? `Copied the top one of the ${selected.length} selected (the clipboard holds one image).` : isVideo(item) ? 'Copied the video’s still image.' : 'Copied the image.'),
+          (err: Error) => notify(`The image could not be copied: ${err.message}`),
+        )
       } else if (mod || e.altKey) return
       else if (e.key === 'Delete' || e.key === 'Backspace') remove()
       else if (e.key === 'Escape') setSel(new Set())

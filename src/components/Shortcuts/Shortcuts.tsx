@@ -43,6 +43,7 @@ const GROUPS: Group[] = [
       ['Wheel', 'Zoom at the pointer'],
       ['Middle drag  Space+drag', 'Pan'],
       ['Ctrl+V', 'Paste images, gifs and videos onto the board'],
+      ['Ctrl+C', 'Copy the selected image to the clipboard'],
       ['Click  Shift+click', 'Select, add to the selection'],
       ['Ctrl+A', 'Select everything'],
       ['Arrows  Shift+Arrows', 'Nudge the selection'],
