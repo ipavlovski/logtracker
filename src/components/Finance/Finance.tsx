@@ -5,6 +5,7 @@ import { api, unwrap } from '../../api.ts'
 import { useFetch } from '../../hooks/useFetch.ts'
 import { inform, notify, validCurrency } from '../../state/ui.ts'
 import { BulkTags, SelectAll, SelectCell, useSelection } from '../Taxonomy/Selection.tsx'
+import { DateInput } from '../DatePicker/DateInput.tsx'
 import { TagCell, TagLabel, TagsField } from '../Taxonomy/Taxonomy.tsx'
 import { Modal, ModalActions } from '../Modal/Modal.tsx'
 import tab from '../Tab/Tab.module.css'
@@ -356,7 +357,7 @@ function TxEditor({ tx, accounts, onClose, onSaved }: { tx: TransactionDTO; acco
         </label>
         <label>
           Date
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateInput value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
         <label>
           Amount
@@ -422,7 +423,7 @@ function ExpenseForm({ accounts, onAdded }: { accounts: AccountDTO[]; onAdded: (
     <div className={tab.form} onKeyDown={(e) => e.key === 'Enter' && add()}>
       <label>
         Date
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <DateInput value={date} onChange={(e) => setDate(e.target.value)} />
       </label>
       <label className={tab.wide}>
         Payee
@@ -615,7 +616,7 @@ function ScheduledEditor({ payment, accounts, onClose, onSaved }: { payment: Sch
         </label>
         <label>
           Next due
-          <input type="date" value={nextDue} onChange={(e) => setNextDue(e.target.value)} />
+          <DateInput value={nextDue} onChange={(e) => setNextDue(e.target.value)} />
         </label>
         {accounts.length > 0 && (
           <label>

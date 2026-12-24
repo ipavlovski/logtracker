@@ -6,6 +6,7 @@ import { useFetch } from '../../hooks/useFetch.ts'
 import { matchesTag, tagsOf, useTagColor } from '../../state/taxonomy.ts'
 import { inform, notify, openTab } from '../../state/ui.ts'
 import { useRevision } from '../../state/bus.ts'
+import { DateInput } from '../DatePicker/DateInput.tsx'
 import { TagCell, TagSelect, TagsField } from '../Taxonomy/Taxonomy.tsx'
 import { Modal, ModalActions } from '../Modal/Modal.tsx'
 import tab from '../Tab/Tab.module.css'
@@ -385,7 +386,7 @@ function EventEditor({ initial, onClose, onSaved }: { initial: Editing; onClose:
             </label>
             <label>
               Until
-              <input type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
+              <DateInput clearable value={until} onChange={(e) => setUntil(e.target.value)} />
             </label>
           </>
         )}

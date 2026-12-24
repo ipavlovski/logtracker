@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, type ReactNode } from 'react'
 import styles from './Modal.module.css'
 
 interface Props {
@@ -15,26 +15,32 @@ interface Props {
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'
 
-/** The dialogs open, in the order they opened: Escape closes only the last (a question asked over another dialog). */
+/** The dialogs and popups open, in the order they opened: Escape closes only the last (a question asked over another dialog). */
 const stack: object[] = []
 
-export function Modal({ title, onClose, children, spotlight, large, className }: Props) {
+/** Puts the component on the stack while it is mounted; the function says whether it is the last opened. */
+export function useLayer(): () => boolean {
   const me = useRef({})
   useEffect(() => {
     const token = me.current
     stack.push(token)
     return () => void stack.splice(stack.indexOf(token), 1)
   }, [])
+  return useCallback(() => stack.at(-1) === me.current, [])
+}
+
+export function Modal({ title, onClose, children, spotlight, large, className }: Props) {
+  const isTop = useLayer()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && stack.at(-1) === me.current) {
+      if (e.key === 'Escape' && isTop()) {
         e.stopPropagation()
         onClose()
       }
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
+  }, [onClose, isTop])
 
   // Focus stays inside the dialog while it is open (Tab wraps round), and goes back to where it was when it closes.
   const dialog = useRef<HTMLDivElement>(null)

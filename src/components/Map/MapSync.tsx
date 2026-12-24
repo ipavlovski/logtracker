@@ -4,6 +4,7 @@ import type { GpsDriveStatus } from '../../../shared/types.ts'
 import { api, unwrap } from '../../api.ts'
 import { useFetch, useTicker } from '../../hooks/useFetch.ts'
 import { notify } from '../../state/ui.ts'
+import { DateInput } from '../DatePicker/DateInput.tsx'
 import { Modal } from '../Modal/Modal.tsx'
 import styles from './MapSync.module.css'
 
@@ -172,8 +173,8 @@ function AutoImport({ status, apply }: SectionProps) {
       </label>
       <div className={styles.row}>
         <span>Last imported day</span>
-        <input
-          type="date"
+        <DateInput
+          clearable
           value={status.lastDate ?? ''}
           max={today()}
           onChange={(e) => settings({ lastDate: e.target.value || null })}
@@ -238,9 +239,9 @@ function RangeImport({ status, apply }: SectionProps) {
       <h3>Older files</h3>
       <p className={styles.muted}>Import the files dated within a range; ones already here and unchanged are skipped.</p>
       <div className={styles.row}>
-        <input type="date" value={from} max={to || today()} onChange={(e) => setFrom(e.target.value)} aria-label="From" />
+        <DateInput value={from} max={to || today()} onChange={(e) => setFrom(e.target.value)} aria-label="From" />
         <span>to</span>
-        <input type="date" value={to} min={from} max={today()} onChange={(e) => setTo(e.target.value)} aria-label="To" />
+        <DateInput value={to} min={from} max={today()} onChange={(e) => setTo(e.target.value)} aria-label="To" />
         <button
           className={styles.push}
           disabled={!from || !to || from > to || !!status.running}

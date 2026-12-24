@@ -8,6 +8,7 @@ import { useDay } from '../../state/day.ts'
 import { useTagColor } from '../../state/taxonomy.ts'
 import { notify } from '../../state/ui.ts'
 import { useThemeKind } from '../../themes/state.ts'
+import { DateInput } from '../DatePicker/DateInput.tsx'
 import { TagCell } from '../Taxonomy/Taxonomy.tsx'
 import { clock, duration, isMove, isStay, KIND_CODE, KIND_LABEL, KIND_ORDER, kindColor, km, placeNamer, type Theme } from './kinds.ts'
 import { MapSync } from './MapSync.tsx'
@@ -63,8 +64,7 @@ export function MapTab() {
     <div className={styles.frame}>
       <header className={styles.header}>
         <h2>Map</h2>
-        <input
-          type="date"
+        <DateInput
           className={styles.date}
           value={date}
           onChange={(e) => e.target.value && goTo(e.target.value)}
@@ -264,7 +264,7 @@ function Day({ day, theme, onChange }: { day: GpsDayDTO; theme: Theme; onChange:
               />
               <label className={styles.through} title="A block can run over several days (a journey, a stay away): pick the last day it takes in, and it is tagged once for all of them">
                 through
-                <input type="date" key={selTrip.end} defaultValue={dayOf(selTrip.end - 1)} min={dayOf(selTrip.start)} onChange={(e) => e.target.value && e.target.value !== dayOf(selTrip.end - 1) && void through(selTrip, e.target.value)} />
+                <DateInput key={selTrip.end} defaultValue={dayOf(selTrip.end - 1)} min={dayOf(selTrip.start)} onChange={(e) => e.target.value && e.target.value !== dayOf(selTrip.end - 1) && void through(selTrip, e.target.value)} />
               </label>
               <button onClick={() => removeTrip(selTrip.id)} title="Ungroup these rows (the tags and the note go with the block)">
                 remove block

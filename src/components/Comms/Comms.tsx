@@ -5,6 +5,7 @@ import { api, unwrap } from '../../api.ts'
 import { useDebounced, useFetch } from '../../hooks/useFetch.ts'
 import { inform, notify } from '../../state/ui.ts'
 import { BulkTags, SelectAll, SelectCell, useSelection } from '../Taxonomy/Selection.tsx'
+import { DateInput } from '../DatePicker/DateInput.tsx'
 import { TagCell, TagsField } from '../Taxonomy/Taxonomy.tsx'
 import { Modal } from '../Modal/Modal.tsx'
 import tab from '../Tab/Tab.module.css'
@@ -352,7 +353,7 @@ function LogForm({ onDone }: { onDone: () => void }) {
       </label>
       <label>
         When
-        <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
+        <DateInput withTime value={at} onChange={(e) => setAt(e.target.value)} />
       </label>
       <label>
         To

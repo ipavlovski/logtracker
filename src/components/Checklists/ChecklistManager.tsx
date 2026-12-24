@@ -4,6 +4,7 @@ import { formatJournalDate, shiftDate, today } from '../../../shared/dates.ts'
 import { newId } from '../../../shared/id.ts'
 import { api, unwrap } from '../../api.ts'
 import { bumpChecklists } from '../../state/checklists.ts'
+import { DateInput } from '../DatePicker/DateInput.tsx'
 import { Modal } from '../Modal/Modal.tsx'
 import { TagsField } from '../Taxonomy/Taxonomy.tsx'
 import { starterBody, STARTERS } from './starters.ts'
@@ -380,8 +381,7 @@ function Editor({ draft, onChange }: { draft: Draft; onChange: (d: Draft) => voi
       <div className={styles.fieldRow}>
         <label>
           <span>Starts</span>
-          <input
-            type="date"
+          <DateInput
             value={draft.startDate}
             onChange={(e) => {
               const start = e.target.value
@@ -422,7 +422,7 @@ function Editor({ draft, onChange }: { draft: Draft; onChange: (d: Draft) => voi
         {endMode === 'date' && (
           <label>
             <span>Ends</span>
-            <input type="date" value={draft.endDate ?? ''} min={draft.startDate} onChange={(e) => e.target.value && set({ endDate: e.target.value })} />
+            <DateInput value={draft.endDate ?? ''} min={draft.startDate} onChange={(e) => e.target.value && set({ endDate: e.target.value })} />
           </label>
         )}
       </div>

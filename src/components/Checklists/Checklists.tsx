@@ -6,6 +6,7 @@ import { useFetch } from '../../hooks/useFetch.ts'
 import { useHistoryTick } from '../../state/history.ts'
 import { bumpChecklists, checklistsVersion, writeMark } from '../../state/checklists.ts'
 import { useStore } from '../../state/store.ts'
+import { DateInput } from '../DatePicker/DateInput.tsx'
 import { TagLabel } from '../Taxonomy/Taxonomy.tsx'
 import { ChecklistManager } from './ChecklistManager.tsx'
 import { starterBody, STARTERS } from './starters.ts'
@@ -104,7 +105,7 @@ export function ChecklistsSection({ tick }: { tick: number }) {
           <button onClick={() => setPicked(shiftDate(date, -1))} title="Previous day" aria-label="Previous day">
             ‹
           </button>
-          <input type="date" value={date} max={t} onChange={(e) => e.target.value && setPicked(e.target.value)} aria-label="Checklist day" title={`${weekday(date)}, ${formatJournalDate(date)}`} />
+          <DateInput value={date} max={t} onChange={(e) => e.target.value && setPicked(e.target.value)} aria-label="Checklist day" title={`${weekday(date)}, ${formatJournalDate(date)}`} />
           <button onClick={() => setPicked(shiftDate(date, 1))} disabled={date >= t} title="Next day" aria-label="Next day">
             ›
           </button>
