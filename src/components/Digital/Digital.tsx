@@ -9,6 +9,7 @@ import { persistedStore, useStore } from '../../state/store.ts'
 import { inform, notify } from '../../state/ui.ts'
 import type { ItemKind } from '../../../shared/taxonomy.ts'
 import { BulkTags, SelectAll, SelectCell, useSelection } from '../Taxonomy/Selection.tsx'
+import { DateInput } from '../DatePicker/DateInput.tsx'
 import { TagCell } from '../Taxonomy/Taxonomy.tsx'
 import tab from '../Tab/Tab.module.css'
 import { useFileDrop } from '../Tab/useFileDrop.ts'
@@ -94,7 +95,7 @@ export function Digital() {
           <button onClick={() => setDay(shiftDate(day, -span))} aria-label="Earlier">
             ‹
           </button>
-          <input type="date" value={day} max={today()} onChange={(e) => e.target.value && setDay(e.target.value)} className={styles.date} />
+          <DateInput value={day} max={today()} onChange={(e) => e.target.value && setDay(e.target.value)} className={styles.date} />
           <button onClick={() => setDay(shiftDate(day, span))} disabled={day >= today()} aria-label="Later">
             ›
           </button>
@@ -159,10 +160,11 @@ function Top({ view, from, to, bump, picked, onPick }: { view: 'chrome' | 'youtu
   return (
     <div className={styles.top}>
       {list.map((t) => (
-        <button key={t.name} className={picked === t.name ? styles.picked : ''} onClick={() => onPick(t.name)} title={`${t.count} ${view === 'chrome' ? 'visit(s)' : 'video(s)'}: click to list only ${t.name}`}>
+        <button key={t.name} className={picked === t.name ? styles.picked : ''} aria-pressed={picked === t.name} onClick={() => onPick(t.name)} title={`${t.count} ${view === 'chrome' ? 'visit(s)' : 'video(s)'}: click to list only ${t.name}`}>
           <span className={styles.fill} style={{ width: `${(t.count / max) * 100}%` }} />
-          <span className={styles.name}>{t.name}</span>
-          <b>{t.count}</b>
+          {/* Every site would start with it. */}
+          <span className={styles.name}>{t.name.replace(/^www\./, '')}</span>
+          <b>{t.count.toLocaleString()}</b>
         </button>
       ))}
       {data.top.length > 12 && (
