@@ -6,6 +6,7 @@ import { EditorState, type Extension } from '@codemirror/state'
 import { drawSelection, dropCursor, EditorView, highlightActiveLine, keymap, placeholder, rectangularSelection, type ViewUpdate } from '@codemirror/view'
 import { tags as t } from '@lezer/highlight'
 import { runCommand } from '../../state/commands.ts'
+import { wrapIndent } from './wrapIndent.ts'
 
 // The day's notes editor (CodeMirror 6): plain markdown text as in a code editor. Multiple cursors, Ctrl+D, moving
 // and duplicating lines, find and replace (Ctrl+F while typing in it), undo history, lists that continue on Enter.
@@ -86,6 +87,7 @@ export function noteExtensions(hooks: NoteEditorHooks): Extension[] {
     EditorState.tabSize.of(2),
     indentUnit.of('  '),
     EditorView.lineWrapping,
+    wrapIndent,
     markdown({ base: markdownLanguage, completeHTMLTags: false }),
     syntaxHighlighting(HIGHLIGHT),
     placeholder('Write here. Select text and press Ctrl+Shift+E to file it as an entry.'),
