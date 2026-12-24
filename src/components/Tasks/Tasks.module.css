@@ -68,7 +68,7 @@
   background: var(--c);
 }
 
-.line input {
+.line > input {
   flex: 1;
   min-width: 0;
   border: none;
@@ -77,11 +77,11 @@
   outline: none;
 }
 
-.line input:focus {
+.line > input:focus {
   border-bottom: 1px solid var(--border);
 }
 
-.done input {
+.done .line > input {
   color: var(--text-faint);
   text-decoration: line-through;
 }
@@ -291,7 +291,7 @@
 }
 
 /* The due date: out of the way until the task is pointed at, or has one. */
-.line input.due {
+.line > input.due {
   flex: none;
   width: 9.5em;
   font-size: 11px;
@@ -301,12 +301,12 @@
 }
 
 .task:hover input.due,
-.line input.due:focus,
-.line input.due.set {
+.line > input.due:focus,
+.line > input.due.set {
   opacity: 1;
 }
 
-.line input.due.overdue {
+.line > input.due.overdue {
   color: var(--danger);
 }
 
@@ -347,4 +347,135 @@
 
 .notes input:focus {
   border-bottom: 1px solid var(--border);
+}
+
+/* The projects at the left, the tasks beside them. */
+.layout {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  align-items: start;
+}
+
+.projects {
+  position: sticky;
+  top: 0;
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+  padding: 14px 0 14px 18px;
+  font-size: 12px;
+}
+
+.projects h3 {
+  margin: 0 0 6px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.projects ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.projects button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 8px 3px calc(8px + var(--d, 0) * 14px);
+  border: none;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+
+.projects button:hover {
+  background: var(--surface);
+}
+
+.projects button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.projects button b {
+  font-weight: 400;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.projects .idle {
+  color: var(--text-faint);
+}
+
+.projects .picked,
+.projects .picked:hover {
+  background: var(--selection);
+  color: var(--accent);
+}
+
+@media (max-width: 720px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .projects {
+    position: static;
+    max-height: 11em;
+    padding-right: 18px;
+  }
+}
+
+/* A task that is an entry of the Logs: its text, and the way there. */
+.entry {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  padding: 0 0 4px 20px;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: left;
+}
+
+.entryNote {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.entryLink {
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+.entry:hover .entryLink {
+  color: var(--accent);
+}
+
+.composerField {
+  flex: 1 1 100%;
+  display: flex;
+}
+
+.composerField input {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+  color: var(--text);
+  font-size: 12px;
 }

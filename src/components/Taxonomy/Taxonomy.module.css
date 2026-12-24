@@ -49,6 +49,7 @@
 .unsetShown {
   background: none;
   color: var(--text-faint);
+  white-space: nowrap;
 }
 
 .unset {

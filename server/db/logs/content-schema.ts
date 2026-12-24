@@ -32,6 +32,9 @@ export const entries = sqliteTable(
     icon: text('icon'),
     fields: text('fields', { mode: 'json' }).$type<CaptureFields>().notNull().default({}),
     publishedAt: integer('published_at'), // when the page says it was posted (epoch ms)
+    // An entry titled "TASK: …" is a task too (shared/tasks.ts): when it was ticked (epoch ms), and the day it is due.
+    doneAt: integer('done_at'),
+    due: text('due'),
     createdAt: integer('created_at').notNull(), // epoch ms
     updatedAt: integer('updated_at').notNull(),
   },
@@ -161,7 +164,8 @@ export const boards = sqliteTable('boards', {
 })
 
 // An image (or gif, or video) on a board: its file under data/assets, as an entry's image has, and where it sits.
-// One pulled in from Logs points at the same file (`sourceImageId` says which image it was), so nothing is copied.
+// One pulled in from Logs, or filed there, points at the same file (`sourceImageId` is the entry's image), so nothing
+// is copied. `createdAt` is when it was added: filing suggests that day.
 export const boardItems = sqliteTable(
   'board_images',
   {

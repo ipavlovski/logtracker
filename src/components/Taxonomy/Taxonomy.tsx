@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import type { ItemKind } from '../../../shared/taxonomy.ts'
+import { api, unwrap } from '../../api.ts'
 import { CategoryPicker } from '../../logs/components/CategoryPicker/CategoryPicker.tsx'
 import { TagInput } from '../../logs/components/TagInput/TagInput.tsx'
 import { categoryLabel } from '../../logs/state/categories.ts'
@@ -31,6 +32,12 @@ export function TagsField({ tags, onTags, area, onArea, autoFocus, single, place
 export function TagCell({ kind, id, tags, area, onChanged, always, max = 2, keep = [] }: { kind: ItemKind; id: string | number; tags: string[]; area: string | null; onChanged?: () => void; /** Show "+ tag" without hovering. */ always?: boolean; max?: number; /** Tags the row has that are shown elsewhere (a transaction's category): kept as they are. */ keep?: string[] }) {
   const save = (next: { tags: string[]; area: string | null }) => changeTags({ kind, ids: [id], set: [...next.tags, ...keep], area: next.area }, `tags:${kind}`).then(onChanged)
   return <Chips tags={tags} area={area} onSave={save} always={always} max={max} withArea />
+}
+
+/** The same for an entry of the Logs shown in another tab: its own tags and category change. */
+export function EntryTagCell({ id, tags, area, onChanged }: { id: string; tags: string[]; area: string | null; onChanged: () => void }) {
+  const save = (next: { tags: string[]; area: string | null }) => unwrap(api.logs.entries[':id'].$patch({ param: { id }, json: { tags: next.tags, category: next.area } })).then(onChanged)
+  return <Chips tags={tags} area={area} onSave={save} always max={2} withArea />
 }
 
 /** One tag, picked the same way (a slot of computer time has one): `onChange` gets the tag, or null. */

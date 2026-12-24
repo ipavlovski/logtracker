@@ -14,6 +14,8 @@ interface Props {
    *  Otherwise (an entry's line) the name is given when it's done: on Enter, on leaving, or picked from the list. */
   live?: boolean
   onFocus?: () => void
+  /** A click on a level of the label, instead of opening the project in the tags pane. */
+  onOpen?: (path: string) => void
 }
 
 export { cleanProject }
@@ -39,7 +41,7 @@ function suggest(projects: { name: string }[], text: string, limit: number): str
  * everything of that project and its sub-projects in the tags pane, its × takes it
  * off the entry, and then another can be typed; a name no project has yet is asked about first (a no leaves it in the field, to be corrected).
  */
-export function ProjectInput({ value, onChange, className, placeholder = 'project', live, onFocus }: Props) {
+export function ProjectInput({ value, onChange, className, placeholder = 'project', live, onFocus, onOpen }: Props) {
   const projects = useProjects()
   // What is being typed in an entry's line; null while nothing is.
   const [draft, setDraft] = useState<string | null>(null)
@@ -105,7 +107,7 @@ export function ProjectInput({ value, onChange, className, placeholder = 'projec
   if (!live && value && draft === null)
     return (
       <span className={`${styles.chip} ${className ?? ''}`}>
-        <ProjectPath path={value} className={styles.label} />
+        <ProjectPath path={value} className={styles.label} onOpen={onOpen} />
         <button className={styles.remove} title="No project" aria-label={`Remove the project ${value}`} onClick={() => onChange(null)}>
           ×
         </button>
@@ -208,7 +210,7 @@ export function ProjectInput({ value, onChange, className, placeholder = 'projec
  * A project's path, each level a link to that project (with its sub-projects) in the tags pane: in
  * "tidewater/quote-request", "tidewater" opens the whole project and "quote-request" that part of it.
  */
-export function ProjectPath({ path, className }: { path: string; className?: string }) {
+export function ProjectPath({ path, className, onOpen }: { path: string; className?: string; onOpen?: (path: string) => void }) {
   return (
     <span className={`${styles.path} ${className ?? ''}`}>
       {projectLevels(path).map((level, i) => (
@@ -216,10 +218,11 @@ export function ProjectPath({ path, className }: { path: string; className?: str
           {i > 0 && <span className={styles.sep}>{PROJECT_SEP}</span>}
           <button
             type="button"
-            title={`Project: ${level.path} · click to open`}
+            title={`Project: ${level.path} · click to ${onOpen ? 'show only it' : 'open'}`}
             onClick={(e) => {
               e.stopPropagation()
-              openQuery({ project: level.path }, { newTab: e.ctrlKey || e.metaKey })
+              if (onOpen) onOpen(level.path)
+              else openQuery({ project: level.path }, { newTab: e.ctrlKey || e.metaKey })
             }}
           >
             {level.name}

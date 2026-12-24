@@ -80,8 +80,10 @@ a tag carries to everything that carried it. Projects (before 0.5) became tags `
   An image address dropped from a web page is fetched by the app, so sites that refuse other pages their images
   work too. In Logs, an image's **▦** sends it to a board.
 - **Tasks**: every task is its own card with its tags (click them to change them), under a heading per day it
-  was added: newest day first, each day's tasks in the order they were added (**by tag** groups them by their first
-  tag instead). Enter adds another task with the same tags, kept once it has text; Backspace on an empty task deletes
+  was added: newest day first, each day's tasks in the order they were added (**by project** groups them by
+  project instead). The projects at the left, those of the entries and of the tasks, show only one's tasks. An entry
+  in Logs titled `TASK: …` is a task here too: ticking, renaming or dating it changes the entry, and × only takes the
+  `TASK:` off its title. Enter adds another task with the same tags, kept once it has text; Backspace on an empty task deletes
   it, a click on the bullet ticks it. Pointing at a task shows its due date to set; one that has passed is red. The
   "progress today" line at the bottom logs a progress note under the chosen tag, and lists today's notes to reword or
   remove. **+ task**, or

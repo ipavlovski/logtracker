@@ -82,4 +82,41 @@ describe('undo over the API', () => {
     expect(await note()).toBe('first')
     expect((await send('GET', '/api/logs/journal/2026-12-02')).json.entries.map((e: any) => e.title)).toEqual(['Idea'])
   })
+
+  it('lists entries titled "TASK: …" as tasks, and changes the entry through them', async () => {
+    const tasks = async () => (await send('GET', '/api/tasks')).json.tasks as TaskDTO[]
+    const one = async (id: string) => (await tasks()).find((t) => t.id === id)
+    const projects = async () => ((await send('GET', '/api/logs/projects')).json.projects as { name: string; active: number }[]).map((p) => [p.name, p.active])
+    const made = (await send('POST', '/api/logs/entries', { date: '2026-12-22', title: 'TASK: Collect doors', project: 'Revit', tags: ['bim'], nodes: [{ content: '- v1.4' }] })).json as { id: string }
+    await send('POST', '/api/logs/entries', { date: '2026-12-22', title: 'Task: not one', nodes: [{ content: '' }] })
+    const id = `entry:${made.id}`
+    expect((await tasks()).filter((t) => t.entry)).toMatchObject([{ id, text: 'Collect doors', project: 'Revit', tags: ['bim'], done: false, entry: { id: made.id, date: '2026-12-22', note: '- v1.4' } }])
+    expect(((await send('GET', '/api/tasks?tag=bim')).json.tasks as TaskDTO[]).map((t) => t.id)).toEqual([id])
+
+    // Ticked, moved to a project, reworded: the entry follows, and undo takes it back.
+    const entry = async () => ((await send('GET', '/api/logs/entries?date=2026-12-22')).json.entries as { id: string; title: string; project: string | null; done?: boolean }[]).find((e) => e.id === made.id)
+    await send('PATCH', `/api/tasks/${id}`, { done: true }, 'tasks')
+    expect(await entry()).toMatchObject({ done: true })
+    const day = new Date()
+    const iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
+    expect((await send('GET', `/api/progress?from=${iso}&to=${iso}`)).json.items).toContainEqual(expect.objectContaining({ kind: 'task', id, tag: 'bim', text: 'Collect doors' }))
+    await send('POST', '/api/undo', { scope: 'tasks' })
+    expect((await one(id))!.done).toBe(false)
+    await send('PATCH', `/api/tasks/${id}`, { text: 'Collect windows', project: 'revit/families', due: '2026-12-30' })
+    expect(await entry()).toMatchObject({ title: 'TASK: Collect windows', project: 'Revit/families' })
+    expect(await one(id)).toMatchObject({ due: '2026-12-30' })
+
+    // A task's project: what its tag says, until it is given one.
+    const old = (await send('POST', '/api/tasks', { text: 'old', tags: ['project/revit', 'x'] })).json as TaskDTO
+    expect(old).toMatchObject({ project: 'Revit', tags: ['project/revit', 'x'] })
+    expect((await send('PATCH', `/api/tasks/${old.id}`, { project: 'Shed' })).json).toMatchObject({ project: 'Shed', tags: ['x'] })
+    expect(await projects()).toEqual(expect.arrayContaining([['Revit/families', 1], ['Shed', 0]]))
+
+    // Taking it off the list leaves the entry.
+    await send('DELETE', `/api/tasks/${id}`, undefined, 'tasks')
+    expect(await one(id)).toBeUndefined()
+    expect(await entry()).toMatchObject({ title: 'Collect windows' })
+    await send('POST', '/api/undo', { scope: 'tasks' })
+    expect(await one(id)).toMatchObject({ text: 'Collect windows' })
+  })
 })

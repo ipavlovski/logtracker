@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { validator } from 'hono/validator'
@@ -8,8 +7,9 @@ import { normalizeTag, TAG_SEP } from '../../../shared/logs/tags.ts'
 import type { CreateEntryBody, EntryQuery, SelectionBody, UpdateEntryBody } from '../../../shared/logs/types.ts'
 import { db } from '../../db/logs/client.ts'
 import { entries, entryTags, nodes, tags } from '../../db/logs/content-schema.ts'
-import { datesOf, entryPositionAfter, loadEntries, projectName, pruneTags, setEntryCategory, setEntryTags } from '../lib/content.ts'
+import { datesOf, loadEntries, pruneTags } from '../lib/content.ts'
 import { appendDayNote, removeFromDayNote } from '../lib/dayNotes.ts'
+import { createEntry, updateEntry } from '../lib/entries.ts'
 import { logEvent } from '../lib/events.ts'
 import { touchDates } from '../lib/journalFiles.ts'
 import { bumpRevision } from '../lib/revision.ts'
@@ -118,27 +118,7 @@ export const entryRoutes = new Hono()
   )
   .post('/entries', validator('json', parseCreate), (c) => {
     const b = c.req.valid('json')
-    const id = b.id ?? randomUUID()
-    const now = Date.now()
-    const nodeList = (b.nodes ?? [{ content: '' }]).map((n) => ({ id: n.id ?? randomUUID(), content: n.content }))
-    const project = projectName(b.project)
-    const tagList = db.transaction(() => {
-      const position = entryPositionAfter(b.date, b.afterEntryId)
-      db.insert(entries)
-        .values({ id, date: b.date, title: b.title ?? '', project, position, createdAt: now, updatedAt: now })
-        .run()
-      nodeList.forEach((n, i) =>
-        db
-          .insert(nodes)
-          .values({ id: n.id, entryId: id, content: n.content, position: i + 1, createdAt: now, updatedAt: now })
-          .run(),
-      )
-      if (b.category) setEntryCategory(id, b.category)
-      return setEntryTags(id, b.tags ?? [])
-    })
-    logEvent('entry', id, 'create', { date: b.date, title: b.title ?? '', tags: tagList, ...(b.category && { category: b.category }), ...(project && { project }) })
-    for (const n of nodeList) logEvent('node', n.id, 'create', { entryId: id, content: n.content })
-    touchDates(b.date)
+    const { id } = createEntry(b)
     // Filed from a day's notes: the text left them (the window takes it out). Undoing the entry alone would lose it,
     // so undo puts it back at the end of the notes, and redo takes it out again.
     const filed = b.filed
@@ -155,23 +135,7 @@ export const entryRoutes = new Hono()
   .patch('/entries/:id', validator('json', parseUpdate), (c) => {
     const id = c.req.param('id')
     const b = c.req.valid('json')
-    const before = db.select().from(entries).where(eq(entries.id, id)).get() ?? notFound('entry')
-    // The project as it is stored (projectName), in the log too.
-    const project = b.project === undefined ? undefined : projectName(b.project)
-    const payload: Record<string, unknown> = { ...b, ...(project !== undefined && { project }) }
-    db.transaction(() => {
-      const { tags: tagList, category, project: _typed, ...cols } = b
-      db.update(entries)
-        .set({ ...cols, ...(project !== undefined && { project }), updatedAt: Date.now() })
-        .where(eq(entries.id, id))
-        .run()
-      // The category first: the tags are stored without it (withoutCategory).
-      if (category !== undefined) setEntryCategory(id, category)
-      if (tagList) payload.tags = setEntryTags(id, tagList)
-    })
-    const onlyArchive = Object.keys(b).length === 1 && b.archived !== undefined
-    logEvent('entry', id, onlyArchive ? (b.archived ? 'archive' : 'unarchive') : 'edit', payload)
-    touchDates(before.date, b.date ?? before.date)
+    updateEntry(id, b)
     return c.json(loadEntries([id])[0]!)
   })
   .delete('/entries/:id', (c) => {

@@ -179,6 +179,7 @@ export const tasks = sqliteTable(
     doneAt: integer('done_at'), // epoch ms; null while open
     position: real('position').notNull(), // fractional order
     due: text('due'), // YYYY-MM-DD
+    project: text('project'), // a project's path, as an entry's (content.db); none: what a `project/…` tag says
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
   },

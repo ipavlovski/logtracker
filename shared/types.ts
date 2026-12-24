@@ -225,6 +225,10 @@ export interface TaskDTO {
   /** What it is tagged with and filed under (shared/taxonomy.ts); the Tasks tab groups by the first tag. */
   tags: string[]
   area: string | null
+  /** The project it is part of, a path as an entry's is. */
+  project: string | null
+  /** The entry it is, when it is one titled "TASK: …" in Logs (shared/tasks.ts): its day, and its text. */
+  entry: { id: string; date: string; note: string; archived: boolean } | null
   text: string
   done: boolean
   /** Epoch ms it was ticked; null while open. */

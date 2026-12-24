@@ -59,6 +59,8 @@ export interface EntryDTO {
   tags: string[]
   /** Its children, which hold its content. */
   nodes: NodeDTO[]
+  /** A task (its title starts with "TASK:") that is ticked in the Tasks tab. */
+  done?: boolean
   /** Set when it was captured from a page. */
   source: EntrySource | null
   createdAt: number

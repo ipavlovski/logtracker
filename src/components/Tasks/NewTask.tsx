@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react'
+import { projectOfTags, withoutProjectTags } from '../../../shared/tasks.ts'
 import { api, unwrap } from '../../api.ts'
+import { ConfirmNew } from '../../logs/components/ConfirmNew/ConfirmNew.tsx'
+import { cleanProject, isNewProject, ProjectInput } from '../../logs/components/ProjectInput/ProjectInput.tsx'
+import { useProjects } from '../../logs/state/projects.ts'
 import { emitChange } from '../../state/bus.ts'
 import { notify } from '../../state/ui.ts'
 import { Modal, ModalActions } from '../Modal/Modal.tsx'
@@ -7,10 +11,11 @@ import { TagsField } from '../Taxonomy/Taxonomy.tsx'
 import { PendingStrip, readClipboard, uploadMedia } from './TaskMedia.tsx'
 import styles from './Tasks.module.css'
 
-// The new-task composer, opened by "+ task" or by pasting into the Tasks tab: the task's text, its tags (new ones
+// The new-task composer, opened by "+ task" or by pasting into the Tasks tab: the task's text, its project, its tags (new ones
 // are made by typing them) and any pictures or videos pasted. Pasting into it adds more. Enter adds the task.
 
 const LAST = 'logtracker.tasks.tags'
+const LAST_PROJECT = 'logtracker.tasks.project'
 
 /** The tags the last task was added with: the next one starts from them. */
 export function lastTags(): string[] {
@@ -35,10 +40,15 @@ export const oneLine = (text: string) =>
     .filter(Boolean)
     .join(' ')
 
-export function NewTask({ draft, onClose }: { draft: Draft; onClose: () => void }) {
+/** `project`: the one the list shows only, for the task to start in. */
+export function NewTask({ draft, project: shown, onClose }: { draft: Draft; project: string | null; onClose: () => void }) {
   const [text, setText] = useState(oneLine(draft.text))
   const [files, setFiles] = useState(draft.files)
-  const [tags, setTags] = useState(lastTags)
+  const [project, setProject] = useState(() => shown ?? localStorage.getItem(LAST_PROJECT) ?? projectOfTags(lastTags()))
+  const projects = useProjects()
+  // A project nothing has yet is asked about first.
+  const [asking, setAsking] = useState<string | null>(null)
+  const [tags, setTags] = useState(() => withoutProjectTags(lastTags()))
   const [area, setArea] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const textRef = useRef<HTMLInputElement>(null)
@@ -56,12 +66,16 @@ export function NewTask({ draft, onClose }: { draft: Draft; onClose: () => void 
     if (clip.text.trim() && !text.trim()) setText(oneLine(clip.text))
   }
 
-  const add = async () => {
+  const add = async (sure = false) => {
     if (!ready) return
+    const name = cleanProject(project)
+    if (name && !sure && isNewProject(projects, name)) return setAsking(name)
+    setAsking(null)
     setBusy(true)
     try {
-      const t = await unwrap(api.tasks.$post({ json: { text: text.trim(), tags, area } }))
+      const t = await unwrap(api.tasks.$post({ json: { text: text.trim(), project: name || null, tags, area } }))
       localStorage.setItem(LAST, JSON.stringify(tags))
+      localStorage.setItem(LAST_PROJECT, name)
       try {
         await uploadMedia(t.id, files)
       } catch (err) {
@@ -89,7 +103,10 @@ export function NewTask({ draft, onClose }: { draft: Draft; onClose: () => void 
         />
         <PendingStrip files={files} onRemove={(f) => setFiles((l) => l.filter((x) => x !== f))} />
         <div className={styles.composerProject}>
-          <TagsField tags={tags} onTags={setTags} area={area} onArea={setArea} placeholder="tags, e.g. project/house" />
+          <span className={styles.composerField}>
+            <ProjectInput value={project} onChange={setProject} placeholder="project" live />
+          </span>
+          <TagsField tags={tags} onTags={setTags} area={area} onArea={setArea} placeholder="tags" />
         </div>
         <span className={styles.composerHint}>Paste a screenshot, GIF or video to attach it</span>
       </div>
@@ -99,6 +116,7 @@ export function NewTask({ draft, onClose }: { draft: Draft; onClose: () => void 
           {busy ? 'Adding…' : 'Add task'}
         </button>
       </ModalActions>
+      {asking && <ConfirmNew kind="project" name={asking} onYes={() => void add(true)} onNo={() => setAsking(null)} />}
     </Modal>
   )
 }

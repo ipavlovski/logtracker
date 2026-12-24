@@ -5,6 +5,7 @@ import { newId } from '../../shared/id.ts'
 import { db } from '../db/client.ts'
 import { aiChats, checklistItems, checklistMarks, checklists, checklistWeekdays, tasks, webVisits, ytWatches } from '../db/schema.ts'
 import type { Tagged } from '../../shared/taxonomy.ts'
+import { entryTasksDone } from './tasks.ts'
 import { dropItems, retag, tagged, taggedOne, tagNew, tagsFor, untagged } from './taxonomy.ts'
 import { notFound } from './validate.ts'
 
@@ -179,12 +180,15 @@ function autoCounts(sources: Set<string>, from: string, to: string): Map<string,
   if (sources.has('tasks-done'))
     tallyDays(
       'tasks-done',
-      db
-        .select({ at: tasks.doneAt })
-        .from(tasks)
-        .where(and(isNotNull(tasks.doneAt), gte(tasks.doneAt, start), lt(tasks.doneAt, end)))
-        .all()
-        .map((r) => r.at!),
+      [
+        ...db
+          .select({ at: tasks.doneAt })
+          .from(tasks)
+          .where(and(isNotNull(tasks.doneAt), gte(tasks.doneAt, start), lt(tasks.doneAt, end)))
+          .all()
+          .map((r) => r.at!),
+        ...entryTasksDone(start, end).map((t) => t.doneAt!),
+      ],
     )
   return out
 }

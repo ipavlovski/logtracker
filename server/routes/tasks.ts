@@ -5,7 +5,7 @@ import { Readable } from 'node:stream'
 import { isIsoDate } from '../../shared/dates.ts'
 import { addMedia, deleteMedia, MAX_MEDIA, mediaFile } from '../lib/taskMedia.ts'
 import { addProgressNote, createTask, deleteProgressNote, deleteTask, listTasks, progressItems, updateProgressNote, updateTask } from '../lib/tasks.ts'
-import { bad, date, defined, obj, optBool, optNum, optStr, str, taggedBody, type Obj } from '../lib/validate.ts'
+import { bad, date, defined, obj, optBool, optNum, optStr, optStrOrNull, str, taggedBody, type Obj } from '../lib/validate.ts'
 
 function due(o: Obj): string | null | undefined {
   const v = o.due
@@ -18,17 +18,17 @@ export const taskRoutes = new Hono()
   .get('/tasks', (c) => c.json({ tasks: listTasks(c.req.query('tag')) }))
   .post(
     '/tasks',
-    validator('json', (v): { text: string; due?: string | null; tags?: string[]; area?: string | null } => {
+    validator('json', (v): { text: string; due?: string | null; project?: string | null; tags?: string[]; area?: string | null } => {
       const o = obj(v)
-      return defined({ text: str(o, 'text'), due: due(o), ...taggedBody(o) })
+      return defined({ text: str(o, 'text'), due: due(o), project: optStrOrNull(o, 'project'), ...taggedBody(o) })
     }),
     (c) => c.json(createTask(c.req.valid('json'))),
   )
   .patch(
     '/tasks/:id',
-    validator('json', (v): { text?: string; done?: boolean; due?: string | null; position?: number } => {
+    validator('json', (v): { text?: string; done?: boolean; due?: string | null; project?: string | null; position?: number } => {
       const o = obj(v)
-      return defined({ text: optStr(o, 'text'), done: optBool(o, 'done'), due: due(o), position: optNum(o, 'position') })
+      return defined({ text: optStr(o, 'text'), done: optBool(o, 'done'), due: due(o), project: optStrOrNull(o, 'project'), position: optNum(o, 'position') })
     }),
     (c) => c.json(updateTask(c.req.param('id'), c.req.valid('json'))),
   )

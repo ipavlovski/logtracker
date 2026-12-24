@@ -8,6 +8,7 @@ import { db } from '../../db/logs/client.ts'
 import { categories, entries, entryTags, images, itemCategories, itemTags, nodes, tagRules, tags } from '../../db/logs/content-schema.ts'
 import { dropCategoryTagsIn } from './categoryTags.ts'
 import { logEvent } from './events.ts'
+import { isTaskTitle } from '../../../shared/tasks.ts'
 import { bad, notFound } from '../../lib/validate.ts'
 
 type EntryRow = typeof entries.$inferSelect
@@ -106,6 +107,7 @@ export function loadEntries(ids: string[]): EntryDTO[] {
         archived: e.archived,
         tags: tagMap.get(id) ?? [],
         nodes: nodesByEntry.get(id) ?? [],
+        ...(e.doneAt != null && isTaskTitle(e.title) && { done: true }),
         source: sourceOf(e),
         createdAt: e.createdAt,
         updatedAt: e.updatedAt,

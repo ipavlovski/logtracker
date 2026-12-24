@@ -148,6 +148,12 @@ kbd {
   text-overflow: ellipsis;
 }
 
+/* An entry that is a task ("TASK: …"), ticked in the Tasks tab. */
+.ticked {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
 /* Under the title: the category, the project, then the tags. */
 .entryMeta {
   display: flex;

@@ -5,9 +5,10 @@ import { normalizeTag } from '../../../shared/logs/tags.ts'
 import type { TagInfo } from '../../../shared/logs/types.ts'
 import { db } from '../../db/logs/client.ts'
 import { entries, entryTags, itemTags, tags } from '../../db/logs/content-schema.ts'
-import { branchTag, createCategory, deleteCategory, deleteTag, listCategories, listProjects, loadEntries, moveTag, orderCategories, renameCategory, tagSubtree } from '../lib/content.ts'
+import { branchTag, createCategory, deleteCategory, deleteTag, listCategories, loadEntries, moveTag, orderCategories, renameCategory, tagSubtree } from '../lib/content.ts'
 import { logEvent } from '../lib/events.ts'
 import { touchDates } from '../lib/journalFiles.ts'
+import { allProjects } from '../../lib/tasks.ts'
 import { bad, obj, optStrArr, str, type Obj } from '../../lib/validate.ts'
 
 function tagField(o: Obj, k: string): string {
@@ -43,7 +44,7 @@ function tagInfos(): TagInfo[] {
 
 export const tagRoutes = new Hono()
   .get('/tags', (c) => c.json({ tags: tagInfos() }))
-  .get('/projects', (c) => c.json({ projects: listProjects() }))
+  .get('/projects', (c) => c.json({ projects: allProjects() }))
   // ── categories ──
   .get('/categories', (c) => c.json({ categories: listCategories() }))
   .post(

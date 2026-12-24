@@ -164,8 +164,8 @@ function EntryTitle({
   if (!editing)
     return (
       <div
-        className={`${styles.title} ${entry.title || entry.source ? '' : styles.placeholder}`}
-        title={entry.title || undefined}
+        className={`${styles.title} ${entry.title || entry.source ? '' : styles.placeholder} ${entry.done ? styles.ticked : ''}`}
+        title={entry.done ? `${entry.title}\nDone (ticked in the Tasks tab)` : entry.title || undefined}
         tabIndex={0}
         onMouseDown={(e) => foldOnShiftClick(e, toggleFold)}
         onClick={(e) => !e.shiftKey && day.focusTo({ kind: 'title', entryId: entry.id, caret: 'end' })}
