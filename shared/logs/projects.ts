@@ -23,6 +23,10 @@ const lower = (s: string) => s.toLowerCase()
 /** `path` is the project `root` or one of its sub-projects (in any case). */
 export const isUnderProject = (path: string, root: string) => lower(path) === lower(root) || lower(path).startsWith(lower(root) + PROJECT_SEP)
 
+/** The sub-projects at every depth under `root`, each with its path from there: tidewater/quote/roof → quote/roof. */
+export const subProjects = <P extends { name: string }>(projects: P[], root: string): (P & { label: string })[] =>
+  projects.filter((p) => lower(p.name) !== lower(root) && isUnderProject(p.name, root)).map((p) => ({ ...p, label: p.name.slice(root.length + 1) }))
+
 /**
  * Every project there is: the ones entries carry and the levels above them (tidewater, when only tidewater/quote has
  * entries), each with the entries of its whole subtree, by name.

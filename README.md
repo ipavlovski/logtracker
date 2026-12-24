@@ -179,6 +179,8 @@ logs' shortcut list (`Shift+?`) and the **Logs settings**.
 - **Archive**: entries and nodes can be archived; the tags pane hides them unless “archived” is on.
 - **App shortcuts** (`Ctrl+Shift+?`) draws an app's hotkeys on a keyboard, from entries tagged `shortcuts/<app>`, one
   per line: `- ctrl+shift+s -> save as`.
+- **Project**: a path too (`tidewater/quote-request`), at most one per entry. In the tags pane, a project lists its
+  sub-projects under its name: a click shows only that one's entries, and a second click (or *All*) the whole project.
 
 **Keyboard**: the logs' shortcuts work while the tab is open; the app's own (`Ctrl+1` … `Ctrl+0`, `Ctrl+,`, `Ctrl+/`)
 win. `Alt+1` / `Alt+2` focus the canvas / tags pane and `Ctrl+T` minimizes or restores the tags pane. On the journal,

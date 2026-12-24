@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type MouseEvent } from 'react'
 import { formatJournalDate } from '../../../../shared/dates.ts'
+import { projectLevels, subProjects } from '../../../../shared/logs/projects.ts'
 import { ancestors, tagName } from '../../../../shared/logs/tags.ts'
-import type { EntryDTO } from '../../../../shared/logs/types.ts'
+import type { EntryDTO, ProjectInfo } from '../../../../shared/logs/types.ts'
 import { thumbOf } from '../../entryView.ts'
 import { api, unwrap } from '../../api.ts'
 import { useFetch } from '../../../hooks/useFetch.ts'
@@ -12,6 +13,7 @@ import { useCommand } from '../../state/commands.ts'
 import { requestReveal } from '../../state/journal.ts'
 import { queryToString, type Query } from '../../../../shared/logs/query.ts'
 import { openDate, openQuery, openTag, setTabQuery } from '../../state/panes.ts'
+import { useProjects } from '../../state/projects.ts'
 import { useStore } from '../../../state/store.ts'
 import { notify, prefsStore, setPref } from '../../state/ui.ts'
 import { ImageGallery, MediaThumb } from '../ImageGallery/ImageGallery.tsx'
@@ -53,6 +55,12 @@ export function QueryView({ tabKey, query, find }: { tabKey: string; query: Quer
   // A view of one tag (in any category): its crumbs and the tag's operations.
   const tag = base.tags?.length === 1 && queryToString({ tags: base.tags }) === baseId ? base.tags[0]! : null
   useEffect(() => setSel(new Set()), [queryId])
+  // A project's whole tree: its top level in the header, the sub-projects in a bar under it. One that isn't known (not
+  // loaded yet, or gone) has its whole path in the header instead.
+  const projects = useProjects()
+  const root = query.project ? projectLevels(query.project)[0]!.path : ''
+  const subs = useMemo(() => (root ? subProjects(projects, root) : []), [projects, root])
+  const inBar = subs.some((p) => sameProject(p.name, query.project))
 
   // The newest PAGE entries, until all of them are asked for.
   const [whole, setWhole] = useState(false)
@@ -170,7 +178,7 @@ export function QueryView({ tabKey, query, find }: { tabKey: string; query: Quer
             <span>{tagName(tag)}</span>
           </h2>
         ) : (
-          <Facets tabKey={tabKey} query={query} withoutCategory={byCategory} />
+          <Facets tabKey={tabKey} query={query} withoutCategory={byCategory} project={inBar ? root : query.project} />
         )}
         <span className={styles.muted}>{all ? `${all.length} ${all.length === 1 ? 'entry' : 'entries'}` : ''}</span>
         <div className={styles.toolbar}>
@@ -201,6 +209,7 @@ export function QueryView({ tabKey, query, find }: { tabKey: string; query: Quer
         </div>
       </header>
 
+      {subs.length > 0 && <ProjectBar tabKey={tabKey} query={query} root={root} subs={subs} />}
       {byCategory && fetched && <CategoryBar tabKey={tabKey} query={query} entries={fetched} />}
       {fetched && data?.more && (
         <p className={styles.capped}>
@@ -335,12 +344,45 @@ function CategoryBar({ tabKey, query, entries }: { tabKey: string; query: Query;
   )
 }
 
-/** A query's facets, each removable (the tab shows the query without it); a tag query's category is in its bar. */
-function Facets({ tabKey, query, withoutCategory }: { tabKey: string; query: Query; withoutCategory: boolean }) {
+const sameProject = (a: string, b: string | undefined) => a.toLowerCase() === b?.toLowerCase()
+
+/**
+ * A project's sub-projects, at every depth: picks the one shown (the tab's query gets it), a second click or All shows
+ * the whole project again; Ctrl+click opens it in a new tab. They stay listed while one of them is shown.
+ */
+function ProjectBar({ tabKey, query, root, subs }: { tabKey: string; query: Query; root: string; subs: (ProjectInfo & { label: string })[] }) {
+  const showArchived = useStore(prefsStore, (s) => s.showArchived)
+  // The counts are of all a project's entries: left out when the query narrows them further.
+  const counted = queryToString(query) === queryToString({ project: query.project })
+  const pick = (e: MouseEvent, project: string) =>
+    e.ctrlKey || e.metaKey ? openQuery({ ...query, project }, { newTab: true }) : setTabQuery(tabKey, { ...query, project: sameProject(project, query.project) ? root : project })
+  const whole = sameProject(root, query.project)
+  return (
+    <nav className={`${styles.categoryBar} ${styles.projectBar}`} aria-label="Filter by sub-project">
+      <button className={whole ? styles.categoryOn : ''} aria-pressed={whole} title={`Everything in ${root}`} onClick={(e) => pick(e, root)}>
+        All
+      </button>
+      {subs.map((p) => {
+        const on = sameProject(p.name, query.project)
+        return (
+          <button key={p.name} className={on ? styles.categoryOn : ''} aria-pressed={on} title={on ? `Everything in ${root} again` : `Only ${p.name} (Ctrl+click: new tab)`} onClick={(e) => pick(e, p.name)}>
+            {p.label} {counted && <span className={styles.count}>{p.active + (showArchived ? p.archived : 0)}</span>}
+          </button>
+        )
+      })}
+    </nav>
+  )
+}
+
+/**
+ * A query's facets, each removable (the tab shows the query without it); a tag query's category is in its bar, and
+ * `project` is what the project's says (its top level, when the sub-project shown is in the bar).
+ */
+function Facets({ tabKey, query, withoutCategory, project }: { tabKey: string; query: Query; withoutCategory: boolean; project: string | undefined }) {
   const facets: { label: string; without: Query }[] = [
     ...(query.category && !withoutCategory ? [{ label: categoryLabel(query.category), without: { ...query, category: undefined } }] : []),
     ...(query.uncategorized && !withoutCategory ? [{ label: 'uncategorized', without: { ...query, uncategorized: undefined } }] : []),
-    ...(query.project ? [{ label: query.project, without: { ...query, project: undefined } }] : []),
+    ...(project ? [{ label: project, without: { ...query, project: undefined } }] : []),
     ...(query.tags ?? []).map((t) => ({ label: `#${t}`, without: { ...query, tags: query.tags!.filter((x) => x !== t) } })),
     ...(query.untagged ? [{ label: 'untagged', without: { ...query, untagged: undefined } }] : []),
   ]
