@@ -172,15 +172,18 @@ logs' shortcut list (`Shift+?`) and the **Logs settings**.
   notes. Search (`Ctrl+Shift+F`) finds notes too, from an index of every title, node and note (words of three
   letters or more; shorter ones are looked for the slow way). Notes have no category, tags or images, and aren't in
   the tags pane.
+- **Calendar**: a click on the open day's tab. A day's dot says how far it is processed: green when its notes are all
+  filed and every entry has a project, yellow when entries are missing projects, orange when notes are left, red when
+  both. Archived entries don't count.
 - **Entry**: belongs to a day, has a title, at most one category and any number of tags. Its content is in child
   **nodes** (markdown and an image gallery); edits are saved a moment after typing stops and when editing ends (one
   undo step per stretch of typing).
 - **Tag**: a `/`-separated path (`system/windows/powertoys`); ancestors are implicit, and tags no entry uses are pruned.
+- **Project**: a path too (`tidewater/quote-request`), at most one per entry. In the tags pane, a project lists its
+  sub-projects under its name: a click shows only that one's entries, and a second click (or *All*) the whole project.
 - **Archive**: entries and nodes can be archived; the tags pane hides them unless “archived” is on.
 - **App shortcuts** (`Ctrl+Shift+?`) draws an app's hotkeys on a keyboard, from entries tagged `shortcuts/<app>`, one
   per line: `- ctrl+shift+s -> save as`.
-- **Project**: a path too (`tidewater/quote-request`), at most one per entry. In the tags pane, a project lists its
-  sub-projects under its name: a click shows only that one's entries, and a second click (or *All*) the whole project.
 
 **Keyboard**: the logs' shortcuts work while the tab is open; the app's own (`Ctrl+1` … `Ctrl+0`, `Ctrl+,`, `Ctrl+/`)
 win. `Alt+1` / `Alt+2` focus the canvas / tags pane and `Ctrl+T` minimizes or restores the tags pane. On the journal,

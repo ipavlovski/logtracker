@@ -1,10 +1,11 @@
-import { and, desc, eq, gte, sql } from 'drizzle-orm'
+import { and, eq, gte, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { isIsoDate } from '../../../shared/dates.ts'
-import type { DayCount } from '../../../shared/logs/types.ts'
+import type { DayCount, JournalDay } from '../../../shared/logs/types.ts'
 import { db } from '../../db/logs/client.ts'
-import { dayNotes, entries } from '../../db/logs/content-schema.ts'
+import { entries } from '../../db/logs/content-schema.ts'
 import { entriesForDate } from '../lib/content.ts'
+import { dayNoteDates } from '../lib/dayNotes.ts'
 import { bad } from '../../lib/validate.ts'
 
 export const journalRoutes = new Hono()
@@ -13,19 +14,18 @@ export const journalRoutes = new Hono()
     if (!isIsoDate(date)) bad('invalid date')
     return c.json({ date, entries: entriesForDate(date) })
   })
-  // Days that have entries or raw notes (the notes count as one), newest first, for date navigation.
+  // Days that have entries or raw notes, newest first, for date navigation.
   .get('/journal-dates', (c) => {
-    const counts = new Map(db.select({ date: dayNotes.date }).from(dayNotes).all().map((r) => [r.date, 1]))
+    const days = new Map<string, JournalDay>()
     const rows = db
-      .select({ date: entries.date, count: sql<number>`count(*)` })
+      .select({ date: entries.date, entries: sql<number>`count(*)`, unassigned: sql<number>`sum(${entries.project} is null)` })
       .from(entries)
       .where(eq(entries.archived, false))
       .groupBy(entries.date)
-      .orderBy(desc(entries.date))
       .all()
-    for (const r of rows) counts.set(r.date, (counts.get(r.date) ?? 0) + r.count)
-    const dates = [...counts].map(([date, count]) => ({ date, count })).sort((a, b) => (a.date < b.date ? 1 : -1))
-    return c.json({ dates })
+    for (const r of rows) days.set(r.date, { ...r, notes: false })
+    for (const date of dayNoteDates()) days.set(date, { ...(days.get(date) ?? { date, entries: 0, unassigned: 0 }), notes: true })
+    return c.json({ dates: [...days.values()].sort((a, b) => (a.date < b.date ? 1 : -1)) })
   })
   // Entries written per day from `from` on (for heatmaps).
   .get('/journal-activity', (c) => {

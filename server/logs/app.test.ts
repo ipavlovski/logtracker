@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { EntryDTO, NodeDTO, TagInfo } from '../../shared/logs/types.ts'
+import type { EntryDTO, NodeDTO, TagInfo, JournalDay } from '../../shared/logs/types.ts'
 
 // The db client reads LOGTRACKER_DATA_DIR at import time, so the app is imported after setting it.
 const dataDir = mkdtempSync(path.join(os.tmpdir(), 'logcadence-'))
@@ -243,8 +243,11 @@ describe("a day's raw notes", () => {
     await req('POST', '/api/logs/entries', { date: D, title: 'Filed' })
     flush()
     expect(readFileSync(file(), 'utf8')).toMatch(/^# Jun 2nd, 2026\n\nwell pump\n- call driller\n\n---\n\n## Filed\n/)
-    const { dates } = await req<{ dates: { date: string; count: number }[] }>('GET', '/api/logs/journal-dates')
-    expect(dates.find((d) => d.date === D)).toEqual({ date: D, count: 2 })
+    const journalDay = async () => (await req<{ dates: JournalDay[] }>('GET', '/api/logs/journal-dates')).dates.find((d) => d.date === D)
+    expect(await journalDay()).toEqual({ date: D, entries: 1, unassigned: 1, notes: true })
+    const assigned = await req<EntryDTO>('POST', '/api/logs/entries', { date: D, title: 'Assigned', project: 'well' })
+    expect(await journalDay()).toEqual({ date: D, entries: 2, unassigned: 1, notes: true })
+    await req('DELETE', `/api/logs/entries/${assigned.id}`)
   })
 
   it('appends on a line of its own and is found by search', async () => {

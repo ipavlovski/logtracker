@@ -203,6 +203,16 @@ export interface DayCount {
   count: number
 }
 
+/** What a journal day holds, and what of it is still to be processed. */
+export interface JournalDay {
+  date: string
+  /** Its entries (not the archived ones), and those of them without a project. */
+  entries: number
+  unassigned: number
+  /** There is text in its raw notes. */
+  notes: boolean
+}
+
 // ── Captures (pages sent by the Chrome extension) ──
 
 /** The handler a capture's url picked (shared/handlers.ts): any page, a Reddit post, a Facebook Marketplace listing. */

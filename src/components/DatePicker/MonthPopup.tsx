@@ -8,6 +8,9 @@ import styles from './MonthPopup.module.css'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
+/** What a day's dot says; the colors are in MonthPopup.module.css. */
+export type DotColor = 'green' | 'yellow' | 'orange' | 'red'
+
 interface Props {
   /** The selected day; empty for none. */
   date: string
@@ -21,15 +24,15 @@ interface Props {
   max?: string
   /** Opened from the keyboard: the selected day takes the focus. */
   focusDay?: boolean
-  /** Days with a dot. */
-  dotted?: (date: string) => boolean
+  /** The color of a day's dot; none without one. */
+  dot?: (date: string) => DotColor | undefined
   dayTitle?: (date: string) => string
   /** The buttons under the days. */
   children?: ReactNode
 }
 
 /** A month of days to pick from, for every date in the app: a date field's picker and a journal tab's calendar. */
-export function MonthPopup({ date, anchor, onClose, onPick, min, max, focusDay, dotted, dayTitle, children }: Props) {
+export function MonthPopup({ date, anchor, onClose, onPick, min, max, focusDay, dot, dayTitle, children }: Props) {
   const now = today()
   const allowed = (d: string) => (!min || d >= min) && (!max || d <= max)
   // The day the arrow keys move from.
@@ -142,12 +145,13 @@ export function MonthPopup({ date, anchor, onClose, onPick, min, max, focusDay, 
           </span>
         ))}
         {days.map((d) => {
-          const cls = [styles.day, monthOf(d).month !== view.month && styles.outside, d === date && styles.selected, d === now && styles.today, dotted?.(d) && styles.hasEntries]
+          const cls = [styles.day, monthOf(d).month !== view.month && styles.outside, d === date && styles.selected, d === now && styles.today]
           return (
             <button
               key={d}
               type="button"
               data-day={d}
+              data-dot={dot?.(d)}
               className={cls.filter(Boolean).join(' ')}
               tabIndex={d === stop ? 0 : -1}
               disabled={!allowed(d)}

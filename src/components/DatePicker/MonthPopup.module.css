@@ -73,17 +73,34 @@
   color: var(--text-faint);
 }
 
-/* A dot under the days that have entries. */
-.hasEntries::after {
+/* A dot under a day, its color saying something of it (DotColor). Colors of their own, not the theme's: in some themes
+   its warning is close to its danger, and four have to be told apart at this size. */
+.day[data-dot='green'] {
+  --dot: light-dark(#2f9e44, #51cf66);
+}
+
+.day[data-dot='yellow'] {
+  --dot: light-dark(#e0b000, #ffe04a);
+}
+
+.day[data-dot='orange'] {
+  --dot: light-dark(#f07000, #ff922b);
+}
+
+.day[data-dot='red'] {
+  --dot: light-dark(#c92a2a, #f03e3e);
+}
+
+.day[data-dot]::after {
   content: '';
   position: absolute;
   left: 50%;
   bottom: 3px;
-  width: 4px;
-  height: 4px;
-  margin-left: -2px;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--dot);
 }
 
 .calendar .today {
@@ -96,8 +113,9 @@
   color: var(--accent-text);
 }
 
-.selected.hasEntries::after {
-  background: var(--accent-text);
+/* On the accent, a ring keeps the dot's color readable. */
+.selected[data-dot]::after {
+  box-shadow: 0 0 0 1.5px var(--surface);
 }
 
 .foot {

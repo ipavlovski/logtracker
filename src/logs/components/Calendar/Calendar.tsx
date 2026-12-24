@@ -3,26 +3,29 @@ import { formatJournalDate, shiftDate, today } from '../../../../shared/dates.ts
 import { MonthPopup } from '../../../components/DatePicker/MonthPopup.tsx'
 import { useFetch } from '../../../hooks/useFetch.ts'
 import { api, unwrap } from '../../api.ts'
+import { dayStatus } from '../../dayStatus.ts'
+import { useRevision } from '../../state/bus.ts'
 import { openDate } from '../../state/panes.ts'
 
 /**
  * A day tab's calendar, under the tab (`anchor`): picks the journal's day; ctrl+click opens it in a tab of its own.
- * Days with entries carry a dot.
+ * Days with entries or notes carry a dot, colored by how far they are processed (dayStatus).
  */
 export function Calendar({ date, anchor, onClose }: { date: string; anchor: HTMLElement; onClose: () => void }) {
-  const dates = useFetch('journal-dates', (signal) => unwrap(api['journal-dates'].$get({}, { init: { signal } })))
-  const counts = useMemo(() => new Map((dates.data?.dates ?? []).map((d) => [d.date, d.count])), [dates.data])
+  const rev = useRevision()
+  const dates = useFetch(`journal-dates|${rev}`, (signal) => unwrap(api['journal-dates'].$get({}, { init: { signal } })))
+  const statuses = useMemo(() => new Map((dates.data?.dates ?? []).map((d) => [d.date, dayStatus(d)])), [dates.data])
   const pick = (d: string, newTab = false) => {
     openDate(d, { newTab, focus: true })
     onClose()
   }
   const title = (d: string) => {
-    const count = counts.get(d)
-    return `${formatJournalDate(d)}${count ? ` · ${count} ${count === 1 ? 'entry' : 'entries'}` : ''} (Ctrl+click: a tab of its own)`
+    const status = statuses.get(d)
+    return `${formatJournalDate(d)}${status ? ` · ${status.text}` : ''} (Ctrl+click: a tab of its own)`
   }
 
   return (
-    <MonthPopup date={date} anchor={anchor} onClose={onClose} onPick={pick} dotted={(d) => !!counts.get(d)} dayTitle={title}>
+    <MonthPopup date={date} anchor={anchor} onClose={onClose} onPick={pick} dot={(d) => statuses.get(d)?.dot} dayTitle={title}>
       <button onClick={() => pick(shiftDate(date, -1))} title="Previous day (Ctrl+[)">
         ‹ day
       </button>
