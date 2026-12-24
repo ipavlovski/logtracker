@@ -45,6 +45,7 @@ const GROUPS: Group[] = [
       ['Ctrl+V', 'Paste images, gifs and videos onto the board'],
       ['Ctrl+C', 'Copy the selected image to the clipboard'],
       ['Click  Shift+click', 'Select, add to the selection'],
+      ['Right-click', 'Arrange, turn, stack, lock, file or delete the selection'],
       ['Ctrl+A', 'Select everything'],
       ['Arrows  Shift+Arrows', 'Nudge the selection'],
       ['F', 'Fit the board, or the selection, in view'],

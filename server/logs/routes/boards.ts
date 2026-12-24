@@ -5,13 +5,16 @@ import { and, asc, desc, eq, inArray, like, or, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { validator } from 'hono/validator'
 import { normalizeTag } from '../../../shared/logs/tags.ts'
-import type { BoardDTO, BoardItemDTO, BoardItemPatch, LogImageDTO } from '../../../shared/logs/types.ts'
+import type { BoardDTO, BoardItemDTO, BoardItemPatch, FiledImages, LogImageDTO } from '../../../shared/logs/types.ts'
 import { ASSETS_DIR, db } from '../../db/logs/client.ts'
 import { boardItems, boards, entries, entryTags, images, nodes, tags } from '../../db/logs/content-schema.ts'
-import { bad, defined, notFound, obj, optBool, optNum, optStr, optStrArr, str, type Obj } from '../../lib/validate.ts'
+import { bad, date, defined, notFound, obj, optBool, optNum, optStr, optStrArr, optStrOrNull, str, type Obj } from '../../lib/validate.ts'
 import { extension, imageUrl, tagSubtree, toImage } from '../lib/content.ts'
+import { createEntry } from '../lib/entries.ts'
+import { logEvent } from '../lib/events.ts'
 import { saveUpload } from '../lib/media.ts'
 import { dropItems, tagged } from '../../lib/taxonomy.ts'
+import { describeStep } from '../../lib/undo.ts'
 
 // The Images tab: boards of reference images laid out by hand. A board's images are files under assets/, uploaded
 // here or pulled in from the Logs' entries (the same file, not a copy). Everything here can be undone (the routes
@@ -24,7 +27,7 @@ const DEFAULT_W = 480
 
 type ItemRow = typeof boardItems.$inferSelect
 
-const toItem = (r: ItemRow): BoardItemDTO => ({
+const toItem = (r: ItemRow, filed: BoardItemDTO['filed'] = null): BoardItemDTO => ({
   id: r.id,
   url: imageUrl(r.file),
   mime: r.mime,
@@ -39,7 +42,19 @@ const toItem = (r: ItemRow): BoardItemDTO => ({
   flipX: r.flipX,
   flipY: r.flipY,
   locked: r.locked,
+  addedAt: r.createdAt,
+  filed,
 })
+
+/** Rows as they are sent, each with the entry its image is in (none when that was deleted since). */
+function toItems(rows: ItemRow[]): BoardItemDTO[] {
+  const ids = [...new Set(rows.flatMap((r) => r.sourceImageId ?? []))]
+  const found = ids.length
+    ? db.select({ id: images.id, entryId: entries.id, date: entries.date }).from(images).innerJoin(nodes, eq(nodes.id, images.nodeId)).innerJoin(entries, eq(entries.id, nodes.entryId)).where(inArray(images.id, ids)).all()
+    : []
+  const by = new Map(found.map(({ id, ...filed }) => [id, filed]))
+  return rows.map((r) => toItem(r, by.get(r.sourceImageId ?? '')))
+}
 
 function listBoards(): BoardDTO[] {
   return tagged(
@@ -139,7 +154,7 @@ export const boardRoutes = new Hono()
   .get('/boards/:id', (c) => {
     const b = boardRow(c.req.param('id'))
     const items = db.select().from(boardItems).where(eq(boardItems.boardId, b.id)).orderBy(asc(boardItems.z), asc(boardItems.createdAt)).all()
-    return c.json({ id: b.id, title: b.title, items: items.map(toItem) })
+    return c.json({ id: b.id, title: b.title, items: toItems(items) })
   })
   .patch(
     '/boards/:id',
@@ -206,7 +221,7 @@ export const boardRoutes = new Hono()
         }
         touch(boardId)
       })
-      return c.json({ items: made.map(toItem) }, 201)
+      return c.json({ items: toItems(made) }, 201)
     },
   )
   // Moves, sizes, turns, flips, restacks or locks several images at once (one change, so one undo step).
@@ -225,6 +240,41 @@ export const boardRoutes = new Hono()
         touch(boardId)
       })
       return c.json({ ok: true })
+    },
+  )
+  // Files images as an entry in Logs: its one node holds them, in the order they were added. The same files, nothing
+  // is copied; they stay on the board unless `remove` says otherwise. One undo step.
+  .post(
+    '/boards/:id/items/file',
+    validator('json', (v) => {
+      const o = obj(v)
+      return { ids: idsOf(o, 'ids'), date: date(o, 'date'), title: optStr(o, 'title'), category: optStrOrNull(o, 'category'), project: optStrOrNull(o, 'project'), tags: optStrArr(o, 'tags'), content: optStr(o, 'content') ?? '', remove: optBool(o, 'remove') ?? false }
+    }),
+    (c) => {
+      const boardId = c.req.param('id')
+      boardRow(boardId)
+      const { ids, content, remove, ...entry } = c.req.valid('json')
+      const mine = and(eq(boardItems.boardId, boardId), inArray(boardItems.id, ids))
+      const rows = ids.length ? db.select().from(boardItems).where(mine).orderBy(asc(boardItems.createdAt), asc(boardItems.z)).all() : []
+      if (!rows.length) bad('None of these images is on the board')
+      const now = Date.now()
+      const made = db.transaction(() => {
+        const { id: entryId, nodeIds } = createEntry({ ...entry, nodes: [{ content }] })
+        const nodeId = nodeIds[0]!
+        rows.forEach((r, n) => {
+          const image = { id: randomUUID(), nodeId, file: r.file, mime: r.mime, width: r.width, height: r.height, thumb: r.thumb, position: n + 1, createdAt: now }
+          db.insert(images).values(image).run()
+          // The first is the one shown large.
+          if (n === 0) db.update(nodes).set({ activeImageId: image.id }).where(eq(nodes.id, nodeId)).run()
+          db.update(boardItems).set({ sourceImageId: image.id }).where(eq(boardItems.id, r.id)).run()
+          logEvent('image', image.id, 'create', { nodeId, file: r.file, mime: r.mime, width: r.width, height: r.height, thumb: r.thumb })
+        })
+        if (remove) db.delete(boardItems).where(mine).run()
+        touch(boardId)
+        return { entryId, date: entry.date }
+      })
+      describeStep({ label: 'File images' })
+      return c.json(made satisfies FiledImages, 201)
     },
   )
   // Takes images off the board.

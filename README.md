@@ -75,8 +75,9 @@ a tag carries to everything that carried it. Projects (before 0.5) became tags `
 - **Images**: reference boards, in the manner of PureRef. Paste (`Ctrl+V`) or drop images, gifs and videos anywhere
   on a board, or pull in images that entries already hold (**From Logs…**: the same file, not a copy). The wheel
   zooms at the pointer, the middle button or Space pans; drag to move, the corner handle to size, a drag on empty
-  board to select several. The bar packs, aligns and evens out a selection, rotates, flips, brings to the front,
-  locks and greys it. Several boards, as tabs above, each with its own tags. Everything is undone with `Ctrl+Z`.
+  board to select several. A right click packs, aligns and evens out a selection, rotates, flips, stacks and locks it,
+  or files it as an entry in Logs: the day suggested is the one the images were added on, and they stay on the board
+  unless you say otherwise. Several boards, as tabs above, each with its own tags. Everything is undone with `Ctrl+Z`.
   An image address dropped from a web page is fetched by the app, so sites that refuse other pages their images
   work too. In Logs, an image's **▦** sends it to a board.
 - **Tasks**: every task is its own card with its tags (click them to change them), under a heading per day it

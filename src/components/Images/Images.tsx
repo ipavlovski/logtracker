@@ -1,20 +1,26 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { isVideo, type BoardDTO, type BoardItemDTO, type BoardItemPatch } from '../../../shared/logs/types.ts'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { formatJournalDate } from '../../../shared/dates.ts'
+import { isVideo, type BoardDTO, type BoardItemDTO, type BoardItemPatch, type FiledImages } from '../../../shared/logs/types.ts'
 import { useFetch } from '../../hooks/useFetch.ts'
 import { api, unwrap } from '../../logs/api.ts'
 import { mediaFiles, pasteMedia } from '../../logs/media.ts'
+import { requestReveal } from '../../logs/state/journal.ts'
+import { openDate } from '../../logs/state/panes.ts'
 import { uploadForm } from '../../logs/thumbs.ts'
 import { useHistoryTick } from '../../state/history.ts'
 import { useTabActive } from '../../state/tabActive.ts'
-import { inform, notify } from '../../state/ui.ts'
+import { inform, notify, openTab } from '../../state/ui.ts'
+import { Menu, type MenuItem } from '../Menu/Menu.tsx'
 import { TagCell } from '../Taxonomy/Taxonomy.tsx'
+import { FileImages } from './FileImages.tsx'
+import { addedDays } from './filing.ts'
 import { FromLogs } from './FromLogs.tsx'
 import { align, bounds, boxOf, fit, intersects, pack, sameHeight, scale, zoomAt, type Box, type View } from './layout.ts'
 import styles from './Images.module.css'
 
 // The Images tab: boards of reference images, laid out by hand on a canvas without edges. Paste or drop images, gifs
 // and videos, or pull in images of Logs entries; pan with the middle button (or Space and drag), zoom with the wheel,
-// drag to move, drag the corner to size. Every change is a step that Ctrl+Z takes back (server/lib/undo.ts).
+// drag to move, drag the corner to size, right-click to arrange, turn or file them as an entry in Logs. Every change is a step that Ctrl+Z takes back (server/lib/undo.ts).
 // The images are plain elements in one layer that is moved and scaled as a whole; only those in view are drawn.
 
 const LAST_BOARD = 'logtracker.images.board'
@@ -149,6 +155,10 @@ function Canvas({ board, active, history, onCount }: { board: BoardDTO; active: 
   const [grey, setGrey] = useState(false)
   const [fromLogs, setFromLogs] = useState(false)
   const [busy, setBusy] = useState(0)
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const closeMenu = useCallback(() => setMenu(null), [])
+  /** The images being filed as an entry. */
+  const [filing, setFiling] = useState<BoardItemDTO[] | null>(null)
   // Shapes of images stored without their size, measured as they load.
   const [measured, setMeasured] = useState<Record<string, number>>({})
   const space = useRef(false)
@@ -186,10 +196,20 @@ function Canvas({ board, active, history, onCount }: { board: BoardDTO; active: 
     else setView({ tx: size.w / 2, ty: size.h / 2, k: 1 })
   }, [data, size, fitTo])
 
+  const load = () => unwrap(api.boards[':id'].$get({ param: { id: board.id } }))
   const fail = (err: Error) => {
     notify(err.message)
-    void unwrap(api.boards[':id'].$get({ param: { id: board.id } })).then((d) => setItems(d.items), () => {})
+    void load().then((d) => setItems(d.items), () => {})
   }
+  /** Reads again which images are filed, and nothing else: a move may still be on its way to the server. */
+  const refreshFiled = () =>
+    void load().then(
+      (d) => {
+        const filed = new Map(d.items.map((i) => [i.id, i.filed]))
+        setItems((l) => l.map((i) => ({ ...i, filed: filed.get(i.id) ?? null })))
+      },
+      () => {},
+    )
   /** Applies changes here at once and saves them as one step. */
   const change = (patches: BoardItemPatch[]) => {
     const real = patches.filter((p) => Object.keys(p).length > 1)
@@ -253,7 +273,7 @@ function Canvas({ board, active, history, onCount }: { board: BoardDTO; active: 
     if (!active || fromLogs) return
     const onPaste = (e: ClipboardEvent) => {
       const t = e.target as HTMLElement | null
-      if (t?.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('[role="dialog"]')) return
+      if (t?.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('[role="dialog"], [role="menu"]')) return
       pasteMedia(e, (files) => void addFiles(files))
     }
     document.addEventListener('paste', onPaste)
@@ -293,6 +313,8 @@ function Canvas({ board, active, history, onCount }: { board: BoardDTO; active: 
   const onPointerDown = (e: ReactPointerEvent) => {
     const target = e.target as HTMLElement
     if (target.closest('button, input')) return
+    // The right button only opens the menu (onContextMenu).
+    if (e.button === 2) return
     const { sx, sy } = local(e)
     stage.current!.setPointerCapture(e.pointerId)
     if (e.button === 1 || (e.button === 0 && space.current)) {
@@ -357,7 +379,7 @@ function Canvas({ board, active, history, onCount }: { board: BoardDTO; active: 
   // Keys, while the tab is the open one and no text box has the caret.
   useEffect(() => {
     if (!active) return
-    const typing = (e: KeyboardEvent) => (e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('[role="dialog"]')
+    const typing = (e: KeyboardEvent) => (e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('[role="dialog"], [role="menu"]')
     const down = (e: KeyboardEvent) => {
       if (typing(e)) return
       if (e.code === 'Space') {
@@ -400,6 +422,64 @@ function Canvas({ board, active, history, onCount }: { board: BoardDTO; active: 
     }
   })
 
+  // The right-click menu: for the selection, or the image under the pointer when it is not part of it.
+  const onContextMenu = (e: MouseEvent) => {
+    e.preventDefault()
+    const target = e.target as HTMLElement
+    const id = target.closest<HTMLElement>('[data-item]')?.dataset.item
+    if (!id && !target.dataset.handle) return
+    if (id && !sel.has(id)) setSel(new Set([id]))
+    setDrag(null)
+    // An entry deleted in Logs meanwhile leaves its images to be filed again.
+    refreshFiled()
+    setMenu({ x: e.clientX, y: e.clientY })
+  }
+  const allLocked = selected.length > 0 && selected.every((i) => i.locked)
+  const unfiled = selected.filter((i) => !i.filed)
+  const filedIn = selected.find((i) => i.filed)?.filed
+  const showEntry = ({ entryId, date }: FiledImages) => {
+    openTab('logs')
+    openDate(date, { focus: true })
+    requestReveal({ date, entryId, mode: 'flash' })
+  }
+  const onFiled = (made: FiledImages, removed: boolean) => {
+    if (removed) {
+      const gone = new Set(filing?.map((i) => i.id))
+      setItems((l) => l.filter((i) => !gone.has(i.id)))
+      setSel(new Set())
+    } else refreshFiled()
+    onCount()
+    inform(`Filed under ${formatJournalDate(made.date)}.`, { label: 'Show', run: () => showEntry(made) })
+  }
+  const days = addedDays(selected).map((d) => formatJournalDate(d.date))
+  const menuHeading = `${selected.length > 1 ? `${selected.length} images · added` : 'Added'} ${days.length > 1 ? `${days[0]} – ${days.at(-1)}` : days[0]}`
+  const menuGroups: MenuItem[][] = [
+    [
+      ...(unfiled.length ? [{ label: unfiled.length < selected.length ? `File the ${unfiled.length} not filed yet…` : 'File as entry…', title: 'Make an entry in Logs that holds them, under the day they were added', run: () => setFiling(unfiled) }] : []),
+      ...(filedIn && !unfiled.length ? [{ label: 'Show in Logs', title: `Filed under ${formatJournalDate(filedIn.date)}`, run: () => showEntry(filedIn) }] : []),
+    ],
+    movable.length > 1
+      ? [
+          { label: 'Pack', keys: 'P', title: 'Pack the selection into a tight block', run: () => arrange(pack) },
+          { label: 'Align left', title: 'Line the selection up on its left edge', run: () => arrange((l) => align(l, 'left')) },
+          { label: 'Align top', title: 'Line the selection up on its top edge', run: () => arrange((l) => align(l, 'top')) },
+          { label: 'Same height', title: 'Give the selection one height', run: () => arrange(sameHeight) },
+        ]
+      : [],
+    [
+      { label: 'Rotate left', run: () => each((i) => ({ rotation: (i.rotation - 90 + 360) % 360 })) },
+      { label: 'Rotate right', run: () => each((i) => ({ rotation: (i.rotation + 90) % 360 })) },
+      { label: 'Flip horizontally', run: () => each((i) => ({ flipX: !i.flipX })) },
+      { label: 'Flip vertically', run: () => each((i) => ({ flipY: !i.flipY })) },
+    ],
+    [
+      { label: 'Bring to front', run: () => restack(true) },
+      { label: 'Send to back', run: () => restack(false) },
+      { label: allLocked ? 'Unlock' : 'Lock', title: allLocked ? 'Let it be moved again' : 'Keep it where it is: dragging and the selection box pass over it', run: () => each(() => ({ locked: !allLocked })) },
+    ],
+    [{ label: 'Delete', keys: 'Del', title: 'Take off the board (Ctrl+Z brings it back)', danger: true, run: remove }],
+  ]
+
   // What is drawn: the images in view, as they are being dragged.
   const live = (i: BoardItemDTO): Box => {
     const b = box(i.id)
@@ -413,7 +493,6 @@ function Canvas({ board, active, history, onCount }: { board: BoardDTO; active: 
   const drawn = [...items].sort((a, b) => a.z - b.z || a.id.localeCompare(b.id)).filter((i) => intersects(live(i), seen))
   const selBox = bounds(movable.map(live))
   const dpr = window.devicePixelRatio || 1
-  const allLocked = selected.length > 0 && selected.every((i) => i.locked)
 
   return (
     <>
@@ -435,49 +514,9 @@ function Canvas({ board, active, history, onCount }: { board: BoardDTO; active: 
         <TagCell kind="board" id={board.id} tags={board.tags} area={board.area} onChanged={onCount} always />
         <span className={styles.spacer} />
         {selected.length > 0 && (
-          <>
-            <span className={styles.muted}>{selected.length} selected</span>
-            {movable.length > 1 && (
-              <>
-                <button onClick={() => arrange(pack)} title="Pack the selection into a tight block (P)">
-                  Pack
-                </button>
-                <button onClick={() => arrange((l) => align(l, 'left'))} title="Line the selection up on its left edge">
-                  Align left
-                </button>
-                <button onClick={() => arrange((l) => align(l, 'top'))} title="Line the selection up on its top edge">
-                  Align top
-                </button>
-                <button onClick={() => arrange(sameHeight)} title="Give the selection one height">
-                  Same height
-                </button>
-              </>
-            )}
-            <button onClick={() => each((i) => ({ rotation: (i.rotation - 90 + 360) % 360 }))} title="Turn a quarter to the left" aria-label="Rotate left">
-              ⟲
-            </button>
-            <button onClick={() => each((i) => ({ rotation: (i.rotation + 90) % 360 }))} title="Turn a quarter to the right" aria-label="Rotate right">
-              ⟳
-            </button>
-            <button onClick={() => each((i) => ({ flipX: !i.flipX }))} title="Mirror left to right">
-              Flip ↔
-            </button>
-            <button onClick={() => each((i) => ({ flipY: !i.flipY }))} title="Mirror top to bottom">
-              Flip ↕
-            </button>
-            <button onClick={() => restack(true)} title="Bring to the front">
-              Front
-            </button>
-            <button onClick={() => restack(false)} title="Send to the back">
-              Back
-            </button>
-            <button onClick={() => each(() => ({ locked: !allLocked }))} title={allLocked ? 'Let it be moved again' : 'Keep it where it is: dragging and the selection box pass over it'}>
-              {allLocked ? 'Unlock' : 'Lock'}
-            </button>
-            <button onClick={remove} title="Take off the board (Delete; Ctrl+Z brings it back)">
-              Delete
-            </button>
-          </>
+          <span className={styles.muted} title="Right-click the images to arrange, turn, file or delete them">
+            {selected.length} selected
+          </span>
         )}
         <span className={styles.muted} title="Zoom: wheel. Pan: middle button, or Space and drag.">
           {Math.round(view.k * 100)}%
@@ -498,6 +537,7 @@ function Canvas({ board, active, history, onCount }: { board: BoardDTO; active: 
         onDragOver={(e) => e.preventDefault()}
         onDrop={onDrop}
         onAuxClick={(e) => e.preventDefault()}
+        onContextMenu={onContextMenu}
       >
         <div className={styles.layer} style={{ transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.k})` }}>
           {drawn.map((i) => {
@@ -526,6 +566,8 @@ function Canvas({ board, active, history, onCount }: { board: BoardDTO; active: 
         {error && <p className={styles.hint}>{error.message}</p>}
         {data && !items.length && !busy && <p className={styles.hint}>Paste or drop images here, or add them from files or from your Logs entries. Wheel to zoom, middle button (or Space and drag) to pan.</p>}
       </div>
+      {menu && selected.length > 0 && <Menu at={menu} heading={menuHeading} groups={menuGroups} onClose={closeMenu} />}
+      {filing && <FileImages board={board} items={filing} onClose={() => setFiling(null)} onFiled={onFiled} />}
       {fromLogs && <FromLogs onClose={() => setFromLogs(false)} onAdd={addFromLogs} />}
     </>
   )

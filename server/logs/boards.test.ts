@@ -80,6 +80,39 @@ describe('boards', () => {
     await expect(json('PATCH', `/boards/${board.id}/items`, { items: [{ id: a.id, w: 0 }] })).rejects.toThrow('400')
   })
 
+  it('files images as an entry in one step, and says where they are', async () => {
+    const board = await json<BoardDTO>('POST', '/boards', { title: 'File' })
+    const items = async () => (await json<{ items: BoardItemDTO[] }>('GET', `/boards/${board.id}`)).items
+    const before = Date.now()
+    const a = await upload<BoardItemDTO>(`/boards/${board.id}/items`, { x: '0', y: '0', width: '80', height: '60' })
+    const b = await upload<BoardItemDTO>(`/boards/${board.id}/items`, { x: '500', y: '0' })
+    expect(a.addedAt).toBeGreaterThanOrEqual(before)
+    expect(a.filed).toBeNull()
+
+    type Entry = { id: string; title: string; tags: string[]; nodes: { content: string; activeImageId: string; images: { id: string; url: string }[] }[] }
+    const entriesOn = async () => (await json<{ entries: Entry[] }>('GET', '/entries?date=2026-12-07')).entries
+    const made = await json<{ entryId: string; date: string }>('POST', `/boards/${board.id}/items/file`, { ids: [b.id, a.id], date: '2026-12-07', title: 'Refs', tags: ['bim'], content: 'looks' })
+    const [entry] = await entriesOn()
+    expect(entry).toMatchObject({ id: made.entryId, title: 'Refs', tags: ['bim'], nodes: [{ content: 'looks', images: [{ url: a.url }, { url: b.url }] }] })
+    expect(entry!.nodes[0]!.activeImageId).toBe(entry!.nodes[0]!.images[0]!.id)
+    expect((await items()).map((i) => i.filed)).toEqual([made, made])
+
+    // One undo takes the entry back.
+    expect(((await (await undo()).json()) as { label: string }).label).toBe('File images')
+    expect(await entriesOn()).toEqual([])
+    expect((await items()).map((i) => i.filed)).toEqual([null, null])
+
+    // Off the board as they are filed; an entry deleted later leaves the image to file again.
+    await json('POST', `/boards/${board.id}/items/file`, { ids: [a.id], date: '2026-12-07', remove: true })
+    expect((await items()).map((i) => i.id)).toEqual([b.id])
+    const again = await json<{ entryId: string }>('POST', `/boards/${board.id}/items/file`, { ids: [b.id], date: '2026-12-07' })
+    await json('DELETE', `/entries/${again.entryId}`)
+    expect((await items())[0]!.filed).toBeNull()
+    await expect(json('POST', `/boards/${board.id}/items/file`, { ids: ['nope'], date: '2026-12-07' })).rejects.toThrow('400')
+    await expect(json('POST', `/boards/${board.id}/items/file`, { ids: [b.id], date: 'soon' })).rejects.toThrow('400')
+    await json('DELETE', `/boards/${board.id}`)
+  })
+
   it('sets aside the files no image points to, a while after, and puts them back when they are pointed to again', async () => {
     const { sweepAssets, restoreRemoved, REMOVED_DIR } = await import('./lib/media.ts')
     const { ASSETS_DIR } = await import('../db/logs/client.ts')

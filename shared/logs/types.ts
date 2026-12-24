@@ -269,6 +269,16 @@ export interface BoardItemDTO extends ImageDTO {
   flipY: boolean
   /** Can't be moved or selected by dragging until unlocked. */
   locked: boolean
+  /** When it was put on the board. */
+  addedAt: number
+  /** The entry in Logs that holds it too: where it was filed, or pulled in from. */
+  filed: { entryId: string; date: string } | null
+}
+
+/** Images of a board filed as an entry. */
+export interface FiledImages {
+  entryId: string
+  date: string
 }
 
 export type BoardItemPatch = { id: string } & Partial<Pick<BoardItemDTO, 'x' | 'y' | 'w' | 'rotation' | 'z' | 'flipX' | 'flipY' | 'locked'>>

@@ -255,3 +255,31 @@
   height: 100%;
   object-fit: cover;
 }
+
+/* Filing images: the days they were added on, and whether they leave the board. */
+.day {
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+}
+
+.day:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.day[aria-pressed='true'] {
+  color: var(--text);
+  border-color: var(--accent);
+  background: var(--selection);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
