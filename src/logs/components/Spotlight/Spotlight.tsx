@@ -14,6 +14,7 @@ import { openSpotlight, uiStore, type SpotlightMode } from '../../state/ui.ts'
 import { rankTags } from '../../tagSearch.ts'
 import { mark } from '../Markdown/Markdown.tsx'
 import { Modal } from '../../../components/Modal/Modal.tsx'
+import { markTitle } from '../TaskTitle/TaskTitle.tsx'
 import styles from './Spotlight.module.css'
 
 export function Spotlight() {
@@ -156,7 +157,7 @@ function SpotlightDialog({ mode }: { mode: SpotlightMode }) {
               <div className={`${styles.hit} ${item.hit.archived ? styles.archived : ''}`}>
                 <div className={styles.hitHead}>
                   <span className={styles.date}>{formatJournalDate(item.hit.date)}</span>
-                  <span className={styles.hitTitle}>{mark(item.hit.title || 'untitled', q)}</span>
+                  <span className={styles.hitTitle}>{markTitle(item.hit.title || 'untitled', q)}</span>
                   {item.hit.category && <span className={styles.category}>{categoryLabel(item.hit.category)}</span>}
                   {item.hit.tags.slice(0, 2).map((t) => (
                     <span key={t} className={styles.tag}>

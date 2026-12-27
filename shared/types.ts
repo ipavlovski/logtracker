@@ -133,6 +133,7 @@ export interface GpsDriveResult {
 export { CHAT_SOURCES, isChatSource, SOURCE_LABEL } from '@logtracker/ai-sources/types.ts'
 export type { ChatAttachment, ChatMessage, ChatSource, ChatSourceInfo, ChatTool, ImportCounts, ImportReport } from '@logtracker/ai-sources/types.ts'
 import type { ChatSource } from '@logtracker/ai-sources/types.ts'
+import type { TaskWord } from './tasks.ts'
 
 /** One prompt of an AI chat: when it was sent (epoch ms) and what it said, clipped. */
 export interface AiPrompt {
@@ -227,11 +228,13 @@ export interface TaskDTO {
   area: string | null
   /** The project it is part of, a path as an entry's is. */
   project: string | null
-  /** The entry it is, when it is one titled "TASK: …" in Logs (shared/tasks.ts): its day, and its text. */
+  /** The entry it is, when it is one titled "TASK: …", "NEXT: …" or "DONE: …" in Logs (shared/tasks.ts): its day, and its text. */
   entry: { id: string; date: string; note: string; archived: boolean } | null
   text: string
+  /** The word its entry's title starts with; TASK for one that is no entry. */
+  word: TaskWord
   done: boolean
-  /** Epoch ms it was ticked; null while open. */
+  /** Epoch ms it was ticked; null while open, and for an entry titled "DONE: …" that never was (nothing says when). */
   doneAt: number | null
   /** Epoch ms it was added; the Tasks tab lists tasks by it, under a heading per day. */
   createdAt: number

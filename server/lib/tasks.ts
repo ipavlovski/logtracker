@@ -1,9 +1,9 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, lt, lte, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNotNull, lt, lte, or, sql } from 'drizzle-orm'
 import { shiftDate, toIsoDate } from '../../shared/dates.ts'
 import { between, newId } from '../../shared/id.ts'
 import { isUnder, normalizeTag } from '../../shared/logs/tags.ts'
 import type { ProjectInfo } from '../../shared/logs/types.ts'
-import { isTaskTitle, projectOfTags, taskText, taskTitle, withoutProjectTags } from '../../shared/tasks.ts'
+import { projectOfTags, TASK_WORDS, taskText, taskTitle, taskWord, withoutProjectTags } from '../../shared/tasks.ts'
 import type { Tagged } from '../../shared/taxonomy.ts'
 import type { ProgressItem, ProgressNoteDTO, TaskDTO } from '../../shared/types.ts'
 import { db } from '../db/client.ts'
@@ -20,7 +20,7 @@ import { defined, notFound } from './validate.ts'
 // Tasks, listed in the order they were added; what a task is for is its project and its tags (server/lib/taxonomy.ts).
 // A task is done once ticked (doneAt); the Dashboard shows, per tag and day, the tasks done that day and the progress
 // notes written.
-// Entries of the Logs titled "TASK: …" (shared/tasks.ts) are tasks too. They are not copied: they are read from
+// Entries of the Logs titled "TASK: …", "NEXT: …" or "DONE: …" (shared/tasks.ts) are tasks too. They are not copied: they are read from
 // content.db, under the id `entry:<entry id>`, and changing one here changes the entry.
 
 type TaskRow = typeof tasks.$inferSelect
@@ -35,6 +35,7 @@ const toTask = (t: TaskRow & Tagged, media: TaskDTO['media'] = [], spell = proje
   project: t.project ?? spell(projectOfTags(t.tags)),
   entry: null,
   text: t.text,
+  word: 'TASK',
   done: t.doneAt != null,
   doneAt: t.doneAt,
   createdAt: t.createdAt,
@@ -49,9 +50,12 @@ function entryTasks(id?: string): TaskDTO[] {
   const rows = logs
     .select()
     .from(entries)
-    .where(and(sql`${entries.title} glob 'TASK:*'`, id ? eq(entries.id, id) : undefined))
+    .where(and(or(...TASK_WORDS.map((w) => sql`${entries.title} glob ${w + ':*'}`)), id ? eq(entries.id, id) : undefined))
     .all()
-    .filter((e) => isTaskTitle(e.title))
+    .flatMap((e) => {
+      const word = taskWord(e.title)
+      return word ? [{ ...e, word }] : []
+    })
   if (!rows.length) return []
   const ids = rows.map((e) => e.id)
   const tagMap = entryTagsFor(ids)
@@ -65,7 +69,8 @@ function entryTasks(id?: string): TaskDTO[] {
     project: e.project,
     entry: { id: e.id, date: e.date, note: (notes.get(e.id) ?? []).join('\n'), archived: e.archived },
     text: taskText(e.title),
-    done: e.doneAt != null,
+    word: e.word,
+    done: e.word === 'DONE' || e.doneAt != null,
     doneAt: e.doneAt,
     createdAt: e.createdAt,
     position: e.position,
@@ -124,7 +129,10 @@ export function updateTask(id: string, patch: { text?: string; done?: boolean; d
   if (entryId) {
     const before = entryTasks(entryId)[0] ?? notFound('task')
     const { text, due, project } = cols
-    updateEntry(entryId, defined({ title: text === undefined ? undefined : taskTitle(text), due, project, doneAt: done === undefined ? undefined : doneAt(before.doneAt) }))
+    // One titled "DONE: …" is open again only once its title says so.
+    const word = done === false && before.word === 'DONE' ? 'TASK' : before.word
+    const title = text === undefined && word === before.word ? undefined : taskTitle(text ?? before.text, word)
+    updateEntry(entryId, defined({ title, due, project, doneAt: done === undefined ? undefined : doneAt(before.doneAt) }))
     return entryTasks(entryId)[0]!
   }
   const before = taskRow(id)
@@ -142,7 +150,7 @@ export function updateTask(id: string, patch: { text?: string; done?: boolean; d
   return toTask(taggedOne('task', taskRow(id)), mediaByTask([id]).get(id))
 }
 
-/** Deletes a task. One that is an entry stays in Logs: only its title stops saying "TASK:". */
+/** Deletes a task. One that is an entry stays in Logs: only its title stops saying "TASK:" (or "NEXT:", "DONE:"). */
 export function deleteTask(id: string) {
   const entryId = entryIdOf(id)
   if (entryId) {

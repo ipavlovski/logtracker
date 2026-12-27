@@ -1,14 +1,21 @@
 import { cleanProject } from './logs/projects.ts'
 import { isUnder, normalizeTag } from './logs/tags.ts'
 
-// An entry of the Logs whose title starts with "TASK:" is a task too: the Tasks tab lists it with its own.
+// An entry of the Logs whose title starts with "TASK:", "NEXT:" (up next) or "DONE:" is a task too: the Tasks tab lists
+// it with its own.
 
-const PREFIX = /^TASK:(?:\s+|$)/
+export const TASK_WORDS = ['TASK', 'NEXT', 'DONE'] as const
+export type TaskWord = (typeof TASK_WORDS)[number]
 
-export const isTaskTitle = (title: string) => PREFIX.test(title)
-/** The title without its "TASK: ". */
+const PREFIX = /^(TASK|NEXT|DONE):(?:\s+|$)/
+
+/** The word that makes the title a task's; null when it isn't one's. */
+export const taskWord = (title: string) => (PREFIX.exec(title)?.[1] ?? null) as TaskWord | null
+/** What a task is filtered by: one ticked is DONE, whatever its title says. */
+export const taskState = (t: { word: TaskWord; done: boolean }): TaskWord => (t.done ? 'DONE' : t.word === 'NEXT' ? 'NEXT' : 'TASK')
+/** The title without its "TASK: " (or "NEXT: ", "DONE: "). */
 export const taskText = (title: string) => title.replace(PREFIX, '').trimEnd()
-export const taskTitle = (text: string) => `TASK: ${text.trim()}`
+export const taskTitle = (text: string, word: TaskWord = 'TASK') => `${word}: ${text.trim()}`
 
 // Tasks from before they had a project say it with a tag, "project/house".
 

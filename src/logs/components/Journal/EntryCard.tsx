@@ -1,11 +1,12 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import type { EntryDTO } from '../../../../shared/logs/types.ts'
+import { taskWord } from '../../../../shared/tasks.ts'
 import { AutoTextarea } from '../AutoTextarea/AutoTextarea.tsx'
 import { CategoryPicker } from '../CategoryPicker/CategoryPicker.tsx'
-import { mark } from '../Markdown/Markdown.tsx'
 import { ProjectInput } from '../ProjectInput/ProjectInput.tsx'
 import { SourceLine, SourceTitle } from '../Source/Source.tsx'
 import { TagInput } from '../TagInput/TagInput.tsx'
+import { markTitle } from '../TaskTitle/TaskTitle.tsx'
 import { useDayApi, type FocusTarget } from './dayContext.ts'
 import { AUTOSAVE_MS, NodeBlock } from './NodeBlock.tsx'
 import styles from './Journal.module.css'
@@ -164,7 +165,7 @@ function EntryTitle({
   if (!editing)
     return (
       <div
-        className={`${styles.title} ${entry.title || entry.source ? '' : styles.placeholder} ${entry.done ? styles.ticked : ''}`}
+        className={`${styles.title} ${entry.title || entry.source ? '' : styles.placeholder} ${entry.done && taskWord(entry.title) !== 'DONE' ? styles.ticked : ''}`}
         title={entry.done ? `${entry.title}\nDone (ticked in the Tasks tab)` : entry.title || undefined}
         tabIndex={0}
         onMouseDown={(e) => foldOnShiftClick(e, toggleFold)}
@@ -173,9 +174,9 @@ function EntryTitle({
       >
         {entry.source ? (
           // A captured page's title links to it; a click beside it edits the title.
-          <SourceTitle source={entry.source}>{entry.title ? mark(entry.title, find) : entry.source.url}</SourceTitle>
+          <SourceTitle source={entry.source}>{entry.title ? markTitle(entry.title, find) : entry.source.url}</SourceTitle>
         ) : entry.title ? (
-          mark(entry.title, find)
+          markTitle(entry.title, find)
         ) : (
           'Untitled entry'
         )}

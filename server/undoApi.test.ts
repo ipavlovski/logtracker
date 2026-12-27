@@ -112,6 +112,15 @@ describe('undo over the API', () => {
     expect((await send('PATCH', `/api/tasks/${old.id}`, { project: 'Shed' })).json).toMatchObject({ project: 'Shed', tags: ['x'] })
     expect(await projects()).toEqual(expect.arrayContaining([['Revit/families', 1], ['Shed', 0]]))
 
+    // NEXT and DONE: the word stays through a rewording, and reopening a DONE one makes it a TASK.
+    const other = async (title: string) => `entry:${((await send('POST', '/api/logs/entries', { date: '2026-12-22', title, nodes: [{ content: '' }] })).json as { id: string }).id}`
+    const [next, finished] = [await other('NEXT: Roof'), await other('DONE: Walls')]
+    expect(await one(next)).toMatchObject({ text: 'Roof', word: 'NEXT', done: false })
+    expect(await one(finished)).toMatchObject({ text: 'Walls', word: 'DONE', done: true, doneAt: null })
+    expect((await send('PATCH', `/api/tasks/${next}`, { text: 'Roof trusses' })).json).toMatchObject({ text: 'Roof trusses', word: 'NEXT' })
+    expect((await send('PATCH', `/api/tasks/${next}`, { done: true })).json).toMatchObject({ word: 'NEXT', done: true })
+    expect((await send('PATCH', `/api/tasks/${finished}`, { done: false })).json).toMatchObject({ text: 'Walls', word: 'TASK', done: false })
+
     // Taking it off the list leaves the entry.
     await send('DELETE', `/api/tasks/${id}`, undefined, 'tasks')
     expect(await one(id)).toBeUndefined()

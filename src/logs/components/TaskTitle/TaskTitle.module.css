@@ -1,0 +1,16 @@
+/* Colour only: the title keeps its width, so nothing moves when a click makes it editable. */
+.word {
+  color: var(--word);
+}
+
+.TASK {
+  --word: var(--warning);
+}
+
+.NEXT {
+  --word: var(--accent);
+}
+
+.DONE {
+  --word: var(--success);
+}

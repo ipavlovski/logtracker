@@ -18,10 +18,11 @@ import { useStore } from '../../../state/store.ts'
 import { notify, prefsStore, setPref } from '../../state/ui.ts'
 import { ImageGallery, MediaThumb } from '../ImageGallery/ImageGallery.tsx'
 import { gridItems, ImageGrid } from '../ImageGrid/ImageGrid.tsx'
-import { Markdown, mark } from '../Markdown/Markdown.tsx'
+import { Markdown } from '../Markdown/Markdown.tsx'
 import { SourceLine, SourceTitle } from '../Source/Source.tsx'
 import { ProjectPath } from '../ProjectInput/ProjectInput.tsx'
 import { TagChip } from '../TagChip/TagChip.tsx'
+import { markTitle } from '../TaskTitle/TaskTitle.tsx'
 import { Elsewhere } from './Elsewhere.tsx'
 import { startTagOp } from './tagOps.ts'
 import styles from './Tags.module.css'
@@ -258,9 +259,9 @@ export function QueryView({ tabKey, query, find }: { tabKey: string; query: Quer
                     <div className={styles.entryMain}>
                       <div className={styles.entryTitle} title={entry.title || undefined}>
                         {entry.source ? (
-                          <SourceTitle source={entry.source}>{entry.title ? mark(entry.title, q) : entry.source.url}</SourceTitle>
+                          <SourceTitle source={entry.source}>{entry.title ? markTitle(entry.title, q) : entry.source.url}</SourceTitle>
                         ) : entry.title ? (
-                          mark(entry.title, q)
+                          markTitle(entry.title, q)
                         ) : (
                           <span className={styles.muted}>untitled</span>
                         )}

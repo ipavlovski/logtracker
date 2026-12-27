@@ -148,7 +148,7 @@ kbd {
   text-overflow: ellipsis;
 }
 
-/* An entry that is a task ("TASK: …"), ticked in the Tasks tab. */
+/* An entry that is a task ("TASK: …", "NEXT: …"), ticked in the Tasks tab. */
 .ticked {
   color: var(--text-muted);
   text-decoration: line-through;
