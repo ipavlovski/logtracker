@@ -128,4 +128,53 @@ describe('undo over the API', () => {
     await send('POST', '/api/undo', { scope: 'tasks' })
     expect(await one(id)).toMatchObject({ text: 'Collect windows' })
   })
+
+  it('renames, merges and deletes a project on entries and tasks alike', async () => {
+    const entry = async (title: string, project: string) => ((await send('POST', '/api/logs/entries', { date: '2026-12-23', title, project })).json as { id: string }).id
+    await entry('whole', 'Barn')
+    await entry('video', 'Barn/video')
+    await entry('tips', 'Barn/video/tips')
+    await entry('clip', 'Barn/Clips/Tips')
+    await entry('other', 'Barnyard')
+    await send('POST', '/api/tasks', { text: 'film', project: 'Barn/video' })
+    await send('POST', '/api/tasks', { text: 'tagged', tags: ['project/barn/video', 'x'] })
+    const all = async () => {
+      const entries = (await send('GET', '/api/logs/entries?date=2026-12-23')).json.entries as { title: string; project: string | null }[]
+      const tasks = (await send('GET', '/api/tasks')).json.tasks as TaskDTO[]
+      return Object.fromEntries([...entries.map((e) => [e.title, e.project]), ...tasks.filter((t) => ['film', 'tagged'].includes(t.text)).map((t) => [t.text, t.project])])
+    }
+    const before = { whole: 'Barn', video: 'Barn/video', tips: 'Barn/video/tips', clip: 'Barn/Clips/Tips', other: 'Barnyard', film: 'Barn/video', tagged: 'Barn/video' }
+    expect(await all()).toEqual(before)
+
+    // Onto one that exists, in another case: they merge, spelled as it is, at every level.
+    const merged = await send('POST', '/api/logs/projects/rename', { from: 'barn/VIDEO', to: 'barn/clips' }, 'logs')
+    expect([merged.json, merged.step, merged.toast]).toEqual([{ project: 'Barn/Clips' }, 'Rename project', true])
+    expect(await all()).toEqual({ ...before, video: 'Barn/Clips', tips: 'Barn/Clips/Tips', film: 'Barn/Clips', tagged: 'Barn/Clips' })
+    await send('POST', '/api/undo', { scope: 'logs' })
+    expect(await all()).toEqual(before)
+
+    // Only the case, of the whole tree; what merely starts with the name stays.
+    expect((await send('POST', '/api/logs/projects/rename', { from: 'Barn', to: 'barn' }, 'logs')).json).toEqual({ project: 'barn' })
+    expect(await all()).toEqual({ whole: 'barn', video: 'barn/video', tips: 'barn/video/tips', clip: 'barn/Clips/Tips', other: 'Barnyard', film: 'barn/video', tagged: 'barn/video' })
+    await send('POST', '/api/undo', { scope: 'logs' })
+
+    // Into the project it is in.
+    await send('POST', '/api/logs/projects/merge', { from: 'Barn/video', to: 'Barn' }, 'logs')
+    expect(await all()).toMatchObject({ video: 'Barn', tips: 'Barn/tips', film: 'Barn', tagged: 'Barn' })
+    await send('POST', '/api/undo', { scope: 'logs' })
+
+    expect((await send('POST', '/api/logs/projects/rename', { from: 'Barn', to: 'barn/old' })).status).toBe(400)
+    expect((await send('POST', '/api/logs/projects/rename', { from: 'Nowhere', to: 'x' })).status).toBe(400)
+
+    // Selected entries, to a new sub-project.
+    const id = await entry('moved', 'Barn')
+    expect((await send('POST', '/api/logs/projects/assign', { entryIds: [id], to: 'barn/New' }, 'logs')).json).toEqual({ project: 'Barn/New' })
+    expect(await all()).toMatchObject({ moved: 'Barn/New', whole: 'Barn' })
+
+    // Deleted: what had it stays, without a project (a tag that said it goes too).
+    await send('POST', '/api/logs/projects/delete', { project: 'Barn' }, 'logs')
+    expect(await all()).toEqual({ whole: null, video: null, tips: null, clip: null, moved: null, other: 'Barnyard', film: null, tagged: null })
+    await send('POST', '/api/undo', { scope: 'logs' })
+    expect(await all()).toEqual({ ...before, moved: 'Barn/New' })
+  })
 })

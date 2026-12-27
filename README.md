@@ -181,7 +181,11 @@ logs' shortcut list (`Shift+?`) and the **Logs settings**.
   undo step per stretch of typing).
 - **Tag**: a `/`-separated path (`system/windows/powertoys`); ancestors are implicit, and tags no entry uses are pruned.
 - **Project**: a path too (`tidewater/quote-request`), at most one per entry. In the tags pane, a project lists its
-  sub-projects under its name: a click shows only that one's entries, and a second click (or *All*) the whole project.
+  sub-projects under its name, each depth on a line of its own (`project [1]` has one project nested in it): a click
+  shows only that one's entries, and a second click (or *All*) the whole project. **rename**, **merge**, **move** (the
+  selected entries, to another project or a new one) and **delete** act on the project shown, and a right-click on a
+  sub-project has them too. They carry its sub-projects along, and its tasks; renaming onto a project that exists
+  merges the two, and deleting one keeps its entries and tasks. `Ctrl+Z` takes any of them back.
 - **Archive**: entries and nodes can be archived; the tags pane hides them unless “archived” is on.
 - **App shortcuts** (`Ctrl+Shift+?`) draws an app's hotkeys on a keyboard, from entries tagged `shortcuts/<app>`, one
   per line: `- ctrl+shift+s -> save as`.

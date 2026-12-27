@@ -384,6 +384,19 @@
   border-color: var(--accent);
 }
 
+/* The merge dialog's project field (its suggestions lie outside it, so the input has the border). */
+.projectField input {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  border-radius: var(--radius);
+  padding: 6px 8px;
+  outline: none;
+}
+
+.projectField input:focus {
+  border-color: var(--accent);
+}
+
 .hint {
   margin: 8px 0 0;
   font-size: 12px;
@@ -463,8 +476,20 @@ button.entryCategory:hover {
   font-size: 11px;
 }
 
-/* A project's sub-projects, in the projects' color (All, the first, has none). */
-.projectBar button + button {
+/* A project's sub-projects, a line per depth. */
+.projectBar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: -4px 0 14px;
+}
+
+.projectBar .categoryBar {
+  margin: 0;
+}
+
+/* In the projects' color (All has none). */
+.projectBar .subProject {
   --cat: var(--accent);
 }
 

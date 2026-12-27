@@ -5,6 +5,7 @@ import {
   activeJournalDate,
   closeAllTabs,
   closeTab,
+  closeProjectTabs,
   closeTagTabs,
   goDayHistory,
   goHistory,
@@ -16,6 +17,7 @@ import {
   panesStore,
   pinPreviewDay,
   pinPreviewQuery,
+  renameProjectTabs,
   renameTagTabs,
   revivePanes,
   setTabQuery,
@@ -161,6 +163,19 @@ describe('tags pane', () => {
     expect(tags()).toEqual(['preview', 'q:category=dev&tag=code%2Freact'])
     expect(preview()).toBe('tag=code%2Freact%2Fhooks')
     closeTagTabs('code/react')
+    expect(tags()).toEqual(['preview', 'q:category=dev'])
+    expect(preview()).toBe('')
+  })
+
+  it('follows project renames and deletes in every query', () => {
+    openQuery({ project: 'Tidewater/video', category: 'dev' }, { newTab: true })
+    openQuery({ project: 'tidewater/video/tips' })
+    renameProjectTabs('tidewater/video', 'Tidewater/clips')
+    expect(tags()).toEqual(['preview', 'q:category=dev&project=Tidewater%2Fclips'])
+    expect(preview()).toBe('project=Tidewater%2Fclips%2Ftips')
+    closeProjectTabs('Tidewater/clips')
+    expect(preview()).toBe('project=Tidewater')
+    closeProjectTabs('Tidewater')
     expect(tags()).toEqual(['preview', 'q:category=dev'])
     expect(preview()).toBe('')
   })

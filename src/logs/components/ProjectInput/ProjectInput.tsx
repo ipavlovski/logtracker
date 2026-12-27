@@ -13,6 +13,7 @@ interface Props {
   /** A form's field: the value is the text as it is typed (the form asks about a new project when it is sent).
    *  Otherwise (an entry's line) the name is given when it's done: on Enter, on leaving, or picked from the list. */
   live?: boolean
+  autoFocus?: boolean
   onFocus?: () => void
   /** A click on a level of the label, instead of opening the project in the tags pane. */
   onOpen?: (path: string) => void
@@ -41,7 +42,7 @@ function suggest(projects: { name: string }[], text: string, limit: number): str
  * everything of that project and its sub-projects in the tags pane, its × takes it
  * off the entry, and then another can be typed; a name no project has yet is asked about first (a no leaves it in the field, to be corrected).
  */
-export function ProjectInput({ value, onChange, className, placeholder = 'project', live, onFocus, onOpen }: Props) {
+export function ProjectInput({ value, onChange, className, placeholder = 'project', live, autoFocus, onFocus, onOpen }: Props) {
   const projects = useProjects()
   // What is being typed in an entry's line; null while nothing is.
   const [draft, setDraft] = useState<string | null>(null)
@@ -122,6 +123,7 @@ export function ProjectInput({ value, onChange, className, placeholder = 'projec
       placeholder={placeholder}
       aria-label="Project"
       title={live ? undefined : 'No project (type one)'}
+      autoFocus={autoFocus}
       spellCheck={false}
       autoComplete="off"
       onFocus={() => {

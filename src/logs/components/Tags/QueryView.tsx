@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react'
 import { formatJournalDate } from '../../../../shared/dates.ts'
-import { projectLevels, subProjects } from '../../../../shared/logs/projects.ts'
+import { projectLevels, subProjectRows } from '../../../../shared/logs/projects.ts'
 import { ancestors, tagName } from '../../../../shared/logs/tags.ts'
 import type { EntryDTO, ProjectInfo } from '../../../../shared/logs/types.ts'
 import { thumbOf } from '../../entryView.ts'
@@ -15,6 +15,7 @@ import { queryToString, type Query } from '../../../../shared/logs/query.ts'
 import { openDate, openQuery, openTag, setTabQuery } from '../../state/panes.ts'
 import { useProjects } from '../../state/projects.ts'
 import { useStore } from '../../../state/store.ts'
+import { Menu } from '../../../components/Menu/Menu.tsx'
 import { notify, prefsStore, setPref } from '../../state/ui.ts'
 import { ImageGallery, MediaThumb } from '../ImageGallery/ImageGallery.tsx'
 import { gridItems, ImageGrid } from '../ImageGrid/ImageGrid.tsx'
@@ -24,7 +25,7 @@ import { ProjectPath } from '../ProjectInput/ProjectInput.tsx'
 import { TagChip } from '../TagChip/TagChip.tsx'
 import { markTitle } from '../TaskTitle/TaskTitle.tsx'
 import { Elsewhere } from './Elsewhere.tsx'
-import { startTagOp } from './tagOps.ts'
+import { startProjectOp, startTagOp } from './tagOps.ts'
 import styles from './Tags.module.css'
 
 /** URL parameters as an object, `type` and `tag` (which repeat) as arrays: as the API client sends them. */
@@ -55,13 +56,15 @@ export function QueryView({ tabKey, query, find }: { tabKey: string; query: Quer
   const baseId = queryToString(base)
   // A view of one tag (in any category): its crumbs and the tag's operations.
   const tag = base.tags?.length === 1 && queryToString({ tags: base.tags }) === baseId ? base.tags[0]! : null
+  // A view of one project: the operations are on the one shown (a sub-project, when one is picked in the bar).
+  const project = query.project && queryToString({ project: query.project }) === queryId ? query.project : null
   useEffect(() => setSel(new Set()), [queryId])
   // A project's whole tree: its top level in the header, the sub-projects in a bar under it. One that isn't known (not
   // loaded yet, or gone) has its whole path in the header instead.
   const projects = useProjects()
   const root = query.project ? projectLevels(query.project)[0]!.path : ''
-  const subs = useMemo(() => (root ? subProjects(projects, root) : []), [projects, root])
-  const inBar = subs.some((p) => sameProject(p.name, query.project))
+  const subRows = useMemo(() => (root ? subProjectRows(projects, root) : []), [projects, root])
+  const inBar = subRows.flat().some((p) => sameProject(p.name, query.project))
 
   // The newest PAGE entries, until all of them are asked for.
   const [whole, setWhole] = useState(false)
@@ -207,10 +210,30 @@ export function QueryView({ tabKey, query, find }: { tabKey: string; query: Quer
               </button>
             </>
           )}
+          {project && (
+            <>
+              <button title={`Rename ${project} (its sub-projects move along)`} onClick={() => startProjectOp({ op: 'rename', project })}>
+                rename
+              </button>
+              <button title={`Merge ${project} into another project`} onClick={() => startProjectOp({ op: 'merge', project })}>
+                merge
+              </button>
+              <button
+                disabled={!entryIdsSelected.length}
+                title={entryIdsSelected.length ? 'Move selected entries to another project, or a new sub-project' : 'Select entries first (click / shift+click)'}
+                onClick={() => startProjectOp({ op: 'move', project, entryIds: entryIdsSelected })}
+              >
+                move
+              </button>
+              <button className={styles.danger} title={`Take ${project} off its entries and tasks`} onClick={() => startProjectOp({ op: 'delete', project })}>
+                delete
+              </button>
+            </>
+          )}
         </div>
       </header>
 
-      {subs.length > 0 && <ProjectBar tabKey={tabKey} query={query} root={root} subs={subs} />}
+      {subRows.length > 0 && <ProjectBar tabKey={tabKey} query={query} root={root} rows={subRows} />}
       {byCategory && fetched && <CategoryBar tabKey={tabKey} query={query} entries={fetched} />}
       {fetched && data?.more && (
         <p className={styles.capped}>
@@ -348,29 +371,64 @@ function CategoryBar({ tabKey, query, entries }: { tabKey: string; query: Query;
 const sameProject = (a: string, b: string | undefined) => a.toLowerCase() === b?.toLowerCase()
 
 /**
- * A project's sub-projects, at every depth: picks the one shown (the tab's query gets it), a second click or All shows
+ * A project's sub-projects, each depth on a line of its own, [n] being how many a project has directly under it: picks the one shown (the tab's query gets it), a second click or All shows
  * the whole project again; Ctrl+click opens it in a new tab. They stay listed while one of them is shown.
  */
-function ProjectBar({ tabKey, query, root, subs }: { tabKey: string; query: Query; root: string; subs: (ProjectInfo & { label: string })[] }) {
+function ProjectBar({ tabKey, query, root, rows }: { tabKey: string; query: Query; root: string; rows: (ProjectInfo & { label: string; nested: number })[][] }) {
   const showArchived = useStore(prefsStore, (s) => s.showArchived)
   // The counts are of all a project's entries: left out when the query narrows them further.
   const counted = queryToString(query) === queryToString({ project: query.project })
   const pick = (e: MouseEvent, project: string) =>
     e.ctrlKey || e.metaKey ? openQuery({ ...query, project }, { newTab: true }) : setTabQuery(tabKey, { ...query, project: sameProject(project, query.project) ? root : project })
   const whole = sameProject(root, query.project)
+  // The right-click menu of a project in the bar.
+  const [menu, setMenu] = useState<{ project: string; x: number; y: number } | null>(null)
+  const closeMenu = useCallback(() => setMenu(null), [])
+  const openMenu = (e: MouseEvent, project: string) => {
+    e.preventDefault()
+    setMenu({ project, x: e.clientX, y: e.clientY })
+  }
   return (
-    <nav className={`${styles.categoryBar} ${styles.projectBar}`} aria-label="Filter by sub-project">
-      <button className={whole ? styles.categoryOn : ''} aria-pressed={whole} title={`Everything in ${root}`} onClick={(e) => pick(e, root)}>
-        All
-      </button>
-      {subs.map((p) => {
-        const on = sameProject(p.name, query.project)
-        return (
-          <button key={p.name} className={on ? styles.categoryOn : ''} aria-pressed={on} title={on ? `Everything in ${root} again` : `Only ${p.name} (Ctrl+click: new tab)`} onClick={(e) => pick(e, p.name)}>
-            {p.label} {counted && <span className={styles.count}>{p.active + (showArchived ? p.archived : 0)}</span>}
-          </button>
-        )
-      })}
+    <nav className={styles.projectBar} aria-label="Filter by sub-project">
+      {rows.map((row, i) => (
+        <div key={i} className={styles.categoryBar}>
+          {i === 0 && (
+            <button className={whole ? styles.categoryOn : ''} aria-pressed={whole} title={`Everything in ${root}`} onClick={(e) => pick(e, root)} onContextMenu={(e) => openMenu(e, root)}>
+              All
+            </button>
+          )}
+          {row.map((p) => {
+            const on = sameProject(p.name, query.project)
+            return (
+              <button
+                key={p.name}
+                className={`${styles.subProject} ${on ? styles.categoryOn : ''}`}
+                aria-pressed={on}
+                title={on ? `Everything in ${root} again` : `Only ${p.name} (Ctrl+click: new tab, right-click: rename, merge…)`}
+                onClick={(e) => pick(e, p.name)}
+                onContextMenu={(e) => openMenu(e, p.name)}
+              >
+                {p.label}
+                {p.nested > 0 && ` [${p.nested}]`} {counted && <span className={styles.count}>{p.active + (showArchived ? p.archived : 0)}</span>}
+              </button>
+            )
+          })}
+        </div>
+      ))}
+      {menu && (
+        <Menu
+          at={menu}
+          heading={menu.project}
+          groups={[
+            [
+              { label: 'Rename…', run: () => startProjectOp({ op: 'rename', project: menu.project }) },
+              { label: 'Merge into…', run: () => startProjectOp({ op: 'merge', project: menu.project }) },
+            ],
+            [{ label: 'Delete…', danger: true, run: () => startProjectOp({ op: 'delete', project: menu.project }) }],
+          ]}
+          onClose={closeMenu}
+        />
+      )}
     </nav>
   )
 }

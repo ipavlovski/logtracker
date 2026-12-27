@@ -6,6 +6,7 @@ import { Settings } from './components/Settings/Settings.tsx'
 import { AppShortcuts } from './components/Shortcuts/Shortcuts.tsx'
 import { Splitter } from './components/Splitter/Splitter.tsx'
 import { Spotlight } from './components/Spotlight/Spotlight.tsx'
+import { ProjectOpDialog } from './components/Tags/ProjectOpDialog.tsx'
 import { TagOpDialog } from './components/Tags/TagOpDialog.tsx'
 import { BINDINGS, EDITOR_KEYS, formatCombo, handleGlobalKey, NOTE_KEYS } from './shortcuts.ts'
 import { panesStore, PANES } from './state/panes.ts'
@@ -52,6 +53,7 @@ export function Logs() {
       <Spotlight />
       <NewEntryDialog />
       <TagOpDialog />
+      <ProjectOpDialog />
       <Help />
       <Settings />
       <AppShortcuts />

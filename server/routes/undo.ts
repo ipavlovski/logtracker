@@ -52,6 +52,7 @@ const NOUNS: [RegExp, string, toast?: boolean][] = [
   [/^\/logs\/nodes/, 'node'],
   [/^\/logs\/images/, 'image', true],
   [/^\/logs\/tags/, 'tags', true],
+  [/^\/logs\/projects/, 'project', true],
   [/^\/logs\/categories/, 'category', true],
 ]
 const VERBS: Record<string, string> = { POST: 'Add', PUT: 'Change', PATCH: 'Change', DELETE: 'Delete' }
@@ -61,6 +62,8 @@ export function stepLabel(method: string, path: string): { label: string; toast:
   const found = NOUNS.find(([re]) => re.test(path))
   const noun = found?.[1] ?? path.split('/').filter(Boolean)[0] ?? 'change'
   if (/^\/logs\/tags\//.test(path)) return { label: `${path.split('/')[3]![0]!.toUpperCase()}${path.split('/')[3]!.slice(1)} tag`, toast: true }
+  if (path === '/logs/projects/assign') return { label: 'Move entries to a project', toast: true }
+  if (/^\/logs\/projects\//.test(path)) return { label: `${path.split('/')[3]![0]!.toUpperCase()}${path.split('/')[3]!.slice(1)} project`, toast: true }
   if (path === '/logs/bulk-delete') return { label: 'Delete entries', toast: true }
   if (/^\/gps\/places\/[^/]+\/merge$/.test(path)) return { label: 'Merge places', toast: true }
   if (/^\/gps\/day\/[^/]+\/corrections/.test(path)) return { label: path.endsWith('/remove') ? 'Remove correction' : 'Correct the day', toast: false }

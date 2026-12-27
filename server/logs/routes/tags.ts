@@ -8,6 +8,7 @@ import { entries, entryTags, itemTags, tags } from '../../db/logs/content-schema
 import { branchTag, createCategory, deleteCategory, deleteTag, listCategories, loadEntries, moveTag, orderCategories, renameCategory, tagSubtree } from '../lib/content.ts'
 import { logEvent } from '../lib/events.ts'
 import { touchDates } from '../lib/journalFiles.ts'
+import { assignProject, deleteProject, moveProject } from '../../lib/projects.ts'
 import { allProjects } from '../../lib/tasks.ts'
 import { bad, obj, optStrArr, str, type Obj } from '../../lib/validate.ts'
 
@@ -20,6 +21,11 @@ function tagField(o: Obj, k: string): string {
 const parseMove = (v: unknown) => {
   const o = obj(v)
   return { from: tagField(o, 'from'), to: tagField(o, 'to') }
+}
+
+const parseProjectMove = (v: unknown) => {
+  const o = obj(v)
+  return { from: str(o, 'from'), to: str(o, 'to') }
 }
 
 function tagInfos(): TagInfo[] {
@@ -45,6 +51,23 @@ function tagInfos(): TagInfo[] {
 export const tagRoutes = new Hono()
   .get('/tags', (c) => c.json({ tags: tagInfos() }))
   .get('/projects', (c) => c.json({ projects: allProjects() }))
+  // Rename also moves the sub-projects; renaming onto an existing project merges into it.
+  .post('/projects/rename', validator('json', parseProjectMove), (c) => c.json({ project: moveProject(c.req.valid('json').from, c.req.valid('json').to) }))
+  .post('/projects/merge', validator('json', parseProjectMove), (c) => c.json({ project: moveProject(c.req.valid('json').from, c.req.valid('json').to) }))
+  .post(
+    '/projects/delete',
+    validator('json', (v) => ({ project: str(obj(v), 'project') })),
+    (c) => {
+      deleteProject(c.req.valid('json').project)
+      return c.json({ ok: true })
+    },
+  )
+  // Puts selected entries in a project (typically a new sub-project).
+  .post(
+    '/projects/assign',
+    validator('json', (v) => ({ to: str(obj(v), 'to'), entryIds: optStrArr(obj(v), 'entryIds') ?? [] })),
+    (c) => c.json({ project: assignProject(c.req.valid('json').entryIds, c.req.valid('json').to) }),
+  )
   // ── categories ──
   .get('/categories', (c) => c.json({ categories: listCategories() }))
   .post(

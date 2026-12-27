@@ -1,4 +1,5 @@
 import { isIsoDate, shiftDate, today } from '../../../shared/dates.ts'
+import { isUnderProject, moveProjectPath, projectLevels } from '../../../shared/logs/projects.ts'
 import { isEmptyQuery, normalizeQuery, parseQuery, queryToString, type Query } from '../../../shared/logs/query.ts'
 import { isUnder, normalizeTag } from '../../../shared/logs/tags.ts'
 import { persistedStore } from '../../state/store.ts'
@@ -443,14 +444,9 @@ export function pinPreviewQuery() {
   update('tags', (p) => pushHistory({ ...p, tabs: p.tabs.includes(key) ? p.tabs : [PRIMARY.tags, key, ...p.tabs.slice(1)], active: key }))
 }
 
-/** Rewrites the tags of every query the tags pane shows or remembers; `fn` gives a tag's new path, or null to drop it. */
-function mapQueryTags(fn: (tag: string) => string | null) {
-  const map = (query: string) => {
-    const q = parseQuery(query)
-    if (!q.tags?.length) return query
-    const tags = q.tags.map(fn).filter((t): t is string => t !== null)
-    return queryToString({ ...q, tags: [...new Set(tags)] })
-  }
+/** Rewrites every query the tags pane shows or remembers; a tab whose query comes out empty closes. */
+function mapQueries(fn: (q: Query) => Query) {
+  const map = (query: string) => queryToString(fn(parseQuery(query)))
   const mapKey = (key: string) => {
     const loc = parseKey(key)
     if (loc.kind !== 'query') return key
@@ -471,6 +467,11 @@ function mapQueryTags(fn: (tag: string) => string | null) {
   })
 }
 
+/** Rewrites the tags of the queries; `fn` gives a tag's new path, or null to drop it. */
+function mapQueryTags(fn: (tag: string) => string | null) {
+  mapQueries((q) => (q.tags?.length ? { ...q, tags: [...new Set(q.tags.map(fn).filter((t): t is string => t !== null))] } : q))
+}
+
 /** After a tag rename/merge: points the queries under `from` at the new path. */
 export function renameTagTabs(from: string, to: string) {
   mapQueryTags((t) => (isUnder(t, from) ? to + t.slice(from.length) : t))
@@ -479,6 +480,17 @@ export function renameTagTabs(from: string, to: string) {
 /** After a tag delete: the queries that were narrowed by it or its subtree aren't any more (a tab of only it closes). */
 export function closeTagTabs(tag: string) {
   mapQueryTags((t) => (isUnder(t, tag) ? null : t))
+}
+
+/** After a project rename/merge: points the queries of `from` and its sub-projects at the new path. */
+export function renameProjectTabs(from: string, to: string) {
+  mapQueries((q) => (q.project && isUnderProject(q.project, from) ? { ...q, project: moveProjectPath(q.project, from, to) } : q))
+}
+
+/** After a project delete: its queries show the project it was in; those of a top-level one lose the facet. */
+export function closeProjectTabs(path: string) {
+  const parent = projectLevels(path).at(-2)?.path
+  mapQueries((q) => (q.project && isUnderProject(q.project, path) ? { ...q, project: parent } : q))
 }
 
 export { isEmptyQuery }
